@@ -1,0 +1,1025 @@
+[
+ {
+  "name": "港珠澳大桥 青州航道桥",
+  "en": "HZMB Qingzhou Channel Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.72936,
+    "lat": 22.28303,
+    "top": 163,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "H (Chinese-knot top)"
+   },
+   {
+    "lon": 113.73386,
+    "lat": 22.28305,
+    "top": 163,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "H (Chinese-knot top)"
+   }
+  ],
+  "deck_z": 46,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.72936,
+      22.28303
+     ],
+     [
+      113.73386,
+      22.28305
+     ]
+    ],
+    "deck": 46,
+    "r": 45
+   }
+  ],
+  "base_z": 16,
+  "name_match": "港珠澳大桥",
+  "note": "",
+  "main_span": 458
+ },
+ {
+  "name": "港珠澳大桥 江海直达船航道桥",
+  "en": "HZMB Jianghai Direct Ship Channel Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.64705,
+    "lat": 22.24806,
+    "top": 110,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "dolphin (single steel mast)"
+   },
+   {
+    "lon": 113.64947,
+    "lat": 22.24866,
+    "top": 110,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "dolphin (single steel mast)"
+   },
+   {
+    "lon": 113.6519,
+    "lat": 22.24928,
+    "top": 110,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "dolphin (single steel mast)"
+   }
+  ],
+  "deck_z": 30,
+  "cable_planes": 1,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.64705,
+      22.24806
+     ],
+     [
+      113.6519,
+      22.24928
+     ]
+    ],
+    "deck": 30,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 258
+ },
+ {
+  "name": "港珠澳大桥 九洲航道桥",
+  "en": "HZMB Jiuzhou Channel Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.5954,
+    "lat": 22.21978,
+    "top": 120,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "sail"
+   },
+   {
+    "lon": 113.59753,
+    "lat": 22.22116,
+    "top": 120,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "sail"
+   }
+  ],
+  "deck_z": 44,
+  "cable_planes": 1,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.5954,
+      22.21978
+     ],
+     [
+      113.59753,
+      22.22116
+     ]
+    ],
+    "deck": 44,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 268
+ },
+ {
+  "name": "深中大桥 (伶仃洋大桥)",
+  "en": "Shenzhen–Zhongshan Bridge (Lingdingyang Bridge)",
+  "type": "suspension",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.7334,
+    "lat": 22.55786,
+    "top": 270,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   },
+   {
+    "lon": 113.71809,
+    "lat": 22.55312,
+    "top": 270,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   }
+  ],
+  "deck_z": 91,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.71809,
+      22.55312
+     ],
+     [
+      113.7334,
+      22.55786
+     ]
+    ],
+    "deck": 89,
+    "r": 45
+   }
+  ],
+  "base_z": 20,
+  "name_match": "深中大桥|深中通道",
+  "note": "",
+  "main_span": 1666,
+  "side_spans": [
+   580,
+   580
+  ],
+  "anchorages": [
+   [
+    113.73875,
+    22.559516
+   ],
+   [
+    113.712741,
+    22.551463
+   ]
+  ]
+ },
+ {
+  "name": "中山大桥 (深中通道)",
+  "en": "Zhongshan Bridge (Shenzhen–Zhongshan Link)",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.63341,
+    "lat": 22.55676,
+    "top": 213.5,
+    "pos_q": 1,
+    "h_q": 2,
+    "shape": "diamond"
+   },
+   {
+    "lon": 113.62793,
+    "lat": 22.55533,
+    "top": 213.5,
+    "pos_q": 1,
+    "h_q": 2,
+    "shape": "diamond"
+   }
+  ],
+  "deck_z": 62,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.63341,
+      22.55676
+     ],
+     [
+      113.62793,
+      22.55533
+     ]
+    ],
+    "deck": 62,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 580
+ },
+ {
+  "name": "虎门大桥",
+  "en": "Humen Pearl River Bridge",
+  "type": "suspension",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.6121,
+    "lat": 22.795,
+    "top": 150,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   },
+   {
+    "lon": 113.6194,
+    "lat": 22.7992,
+    "top": 150,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   }
+  ],
+  "deck_z": 66,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.6121,
+      22.795
+     ],
+     [
+      113.6194,
+      22.7992
+     ]
+    ],
+    "deck": 66,
+    "r": 45
+   }
+  ],
+  "base_z": 20,
+  "name_match": "虎门大桥",
+  "note": "",
+  "main_span": 888
+ },
+ {
+  "name": "虎门大桥辅航道桥",
+  "en": "Humen Bridge auxiliary channel bridge",
+  "type": "girder",
+  "status": "open",
+  "rail": false,
+  "pylons": [],
+  "deck_z": 49,
+  "cable_planes": 0,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.60305,
+      22.7894
+     ],
+     [
+      113.605,
+      22.7909
+     ]
+    ],
+    "deck": 49,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 270
+ },
+ {
+  "name": "南沙大桥 坭洲水道桥",
+  "en": "Nansha Bridge – Nizhou Channel",
+  "type": "suspension",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.55746,
+    "lat": 22.88623,
+    "top": 260,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   },
+   {
+    "lon": 113.57354,
+    "lat": 22.88318,
+    "top": 260,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   }
+  ],
+  "deck_z": 68,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.55746,
+      22.88623
+     ],
+     [
+      113.57354,
+      22.88318
+     ]
+    ],
+    "deck": 68,
+    "r": 45
+   }
+  ],
+  "base_z": 22,
+  "name_match": "南沙大桥",
+  "note": "",
+  "main_span": 1688,
+  "side_spans": [
+   658,
+   522
+  ]
+ },
+ {
+  "name": "南沙大桥 大沙水道桥",
+  "en": "Nansha Bridge – Dasha Channel",
+  "type": "suspension",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.51359,
+    "lat": 22.88088,
+    "top": 193,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   },
+   {
+    "lon": 113.52414,
+    "lat": 22.88551,
+    "top": 193,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "portal"
+   }
+  ],
+  "deck_z": 57,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.51359,
+      22.88088
+     ],
+     [
+      113.52414,
+      22.88551
+     ]
+    ],
+    "deck": 57,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 1200,
+  "side_spans": [
+   360,
+   480
+  ]
+ },
+ {
+  "name": "狮子洋大桥",
+  "en": "Shiziyang Bridge",
+  "type": "suspension",
+  "status": "construction",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.55363,
+    "lat": 22.85062,
+    "top": 342,
+    "pos_q": 2,
+    "h_q": 1,
+    "shape": "portal, double-deck truss girder"
+   },
+   {
+    "lon": 113.57397,
+    "lat": 22.85626,
+    "top": 342,
+    "pos_q": 2,
+    "h_q": 1,
+    "shape": "portal, double-deck truss girder"
+   }
+  ],
+  "deck_z": 70,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.55363,
+      22.85062
+     ],
+     [
+      113.57397,
+      22.85626
+     ]
+    ],
+    "deck": 70,
+    "r": 45
+   }
+  ],
+  "base_z": 24,
+  "name_match": "狮子洋大桥|狮子洋通道",
+  "note": "towers topped out 2026-03-26; no main cables yet (2026-10); opening planned 2028",
+  "main_span": 2180
+ },
+ {
+  "name": "黄茅海大桥",
+  "en": "Huangmaohai Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.08418,
+    "lat": 22.00726,
+    "top": 254.7,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "single column, narrow waist"
+   },
+   {
+    "lon": 113.09081,
+    "lat": 22.00933,
+    "top": 254.7,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "single column, narrow waist"
+   },
+   {
+    "lon": 113.09748,
+    "lat": 22.01136,
+    "top": 254.7,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "single column, narrow waist"
+   }
+  ],
+  "deck_z": 66,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.08418,
+      22.00726
+     ],
+     [
+      113.09081,
+      22.00933
+     ],
+     [
+      113.09748,
+      22.01136
+     ]
+    ],
+    "deck": 66,
+    "r": 45
+   }
+  ],
+  "base_z": 20,
+  "name_match": "黄茅海大桥",
+  "note": "",
+  "main_span": 720
+ },
+ {
+  "name": "高栏港大桥",
+  "en": "Gaolan Port Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.11813,
+    "lat": 22.01958,
+    "top": 254.7,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "single column, narrow waist"
+   },
+   {
+    "lon": 113.12436,
+    "lat": 22.02263,
+    "top": 254.7,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "single column, narrow waist"
+   }
+  ],
+  "deck_z": 70,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.11813,
+      22.01958
+     ],
+     [
+      113.12436,
+      22.02263
+     ]
+    ],
+    "deck": 70,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 700
+ },
+ {
+  "name": "青馬大橋",
+  "en": "Tsing Ma Bridge",
+  "type": "suspension",
+  "status": "open",
+  "rail": true,
+  "pylons": [
+   {
+    "lon": 114.067645,
+    "lat": 22.349335,
+    "top": 206,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "portal"
+   },
+   {
+    "lon": 114.080455,
+    "lat": 22.352905,
+    "top": 206,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "portal"
+   }
+  ],
+  "deck_z": 70,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      114.067645,
+      22.349335
+     ],
+     [
+      114.080455,
+      22.352905
+     ]
+    ],
+    "deck": 70,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 1377,
+  "rail_deck_drop": 7
+ },
+ {
+  "name": "汲水門大橋",
+  "en": "Kap Shui Mun Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": true,
+  "pylons": [
+   {
+    "lon": 114.05722,
+    "lat": 22.34527,
+    "top": 150,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "H"
+   },
+   {
+    "lon": 114.05382,
+    "lat": 22.34304,
+    "top": 150,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "H"
+   }
+  ],
+  "deck_z": 56,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      114.05722,
+      22.34527
+     ],
+     [
+      114.05382,
+      22.34304
+     ]
+    ],
+    "deck": 56,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 430,
+  "rail_deck_drop": 7
+ },
+ {
+  "name": "汀九橋",
+  "en": "Ting Kau Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 114.07788,
+    "lat": 22.36762,
+    "top": 170,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "single mast"
+   },
+   {
+    "lon": 114.0798,
+    "lat": 22.364,
+    "top": 198,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "single mast"
+   },
+   {
+    "lon": 114.08185,
+    "lat": 22.36015,
+    "top": 163,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "single mast"
+   }
+  ],
+  "deck_z": 70,
+  "cable_planes": 4,
+  "spans": [
+   {
+    "axis": [
+     [
+      114.07788,
+      22.36762
+     ],
+     [
+      114.08185,
+      22.36015
+     ]
+    ],
+    "deck": 70,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 475,
+  "side_spans": [
+   127,
+   448,
+   475,
+   127
+  ]
+ },
+ {
+  "name": "昂船洲大橋",
+  "en": "Stonecutters Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 114.12236,
+    "lat": 22.32283,
+    "top": 298,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "single tapered mast (steel top)"
+   },
+   {
+    "lon": 114.11474,
+    "lat": 22.32868,
+    "top": 298,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "single tapered mast (steel top)"
+   }
+  ],
+  "deck_z": 80,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      114.12236,
+      22.32283
+     ],
+     [
+      114.11474,
+      22.32868
+     ]
+    ],
+    "deck": 80,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "",
+  "main_span": 1018
+ },
+ {
+  "name": "深圳灣公路大橋",
+  "en": "Shenzhen Bay Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.95592,
+    "lat": 22.47591,
+    "top": 158.7,
+    "pos_q": 0,
+    "h_q": 0,
+    "shape": "single inclined mast"
+   },
+   {
+    "lon": 113.94833,
+    "lat": 22.48537,
+    "top": 139,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "single inclined mast"
+   }
+  ],
+  "deck_z": 42,
+  "cable_planes": 1,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.9549,
+      22.4772
+     ],
+     [
+      113.9569,
+      22.4747
+     ]
+    ],
+    "deck": 42,
+    "r": 45
+   },
+   {
+    "axis": [
+     [
+      113.9492,
+      22.4843
+     ],
+     [
+      113.9474,
+      22.4865
+     ]
+    ],
+    "deck": 42,
+    "r": 45
+   }
+  ],
+  "base_z": 14,
+  "name_match": "深圳灣公路大橋|深圳湾公路大桥|深圳灣大橋|深圳湾大桥",
+  "note": "",
+  "main_span": 210
+ },
+ {
+  "name": "西灣大橋",
+  "en": "Sai Van Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": true,
+  "pylons": [
+   {
+    "lon": 113.534283,
+    "lat": 22.176143,
+    "top": 85,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "M-shaped twin"
+   },
+   {
+    "lon": 113.535027,
+    "lat": 22.174699,
+    "top": 85,
+    "pos_q": 1,
+    "h_q": 1,
+    "shape": "M-shaped twin"
+   }
+  ],
+  "deck_z": 36,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.534283,
+      22.176143
+     ],
+     [
+      113.535027,
+      22.174699
+     ]
+    ],
+    "deck": 36,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "clearance 28 m above the highest tide (Macau Official Gazette 2022/50) = 29.6 m msl + double-deck box girder",
+  "main_span": 180,
+  "rail_deck_drop": 6.4
+ },
+ {
+  "name": "友誼大橋",
+  "en": "Friendship Bridge",
+  "type": "cable-stayed",
+  "status": "open",
+  "rail": false,
+  "pylons": [],
+  "deck_z": 34,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.56334,
+      22.18948
+     ],
+     [
+      113.56334,
+      22.19048
+     ]
+    ],
+    "deck": 34,
+    "r": 45
+   },
+   {
+    "axis": [
+     [
+      113.56336,
+      22.1799
+     ],
+     [
+      113.56336,
+      22.1809
+     ]
+    ],
+    "deck": 34,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "two humps; clearance 30 m above the highest tide (Macau Official Gazette 2022/50) + girder c. 2.4 m; navigation openings read from Sentinel-2",
+  "main_span": 112
+ },
+ {
+  "name": "澳門大橋",
+  "en": "Macau Bridge",
+  "type": "truss girder",
+  "status": "open",
+  "rail": false,
+  "pylons": [],
+  "deck_z": 36,
+  "cable_planes": 0,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.57302,
+      22.185
+     ],
+     [
+      113.57327,
+      22.1763
+     ]
+    ],
+    "deck": 36,
+    "r": 45
+   }
+  ],
+  "base_z": null,
+  "name_match": null,
+  "note": "two navigation spans of 280 m (centres 22.1837 and 22.1775 N, Sentinel-2), clearance 30 m above 2.344 m msl, structures below 53 m (dsop.gov.mo monitoring report 2025); girder c. 3.5 m",
+  "main_span": 280
+ },
+ {
+  "name": "珠江黄埔大桥 南汊悬索桥",
+  "en": "Huangpu Bridge – south branch",
+  "type": "suspension",
+  "status": "open",
+  "rail": false,
+  "pylons": [
+   {
+    "lon": 113.47298,
+    "lat": 23.06715,
+    "top": 192.5,
+    "pos_q": 1,
+    "h_q": 2,
+    "shape": "portal"
+   },
+   {
+    "lon": 113.47857,
+    "lat": 23.07544,
+    "top": 192.5,
+    "pos_q": 1,
+    "h_q": 2,
+    "shape": "portal"
+   }
+  ],
+  "deck_z": 66,
+  "cable_planes": 2,
+  "spans": [
+   {
+    "axis": [
+     [
+      113.47298,
+      23.06715
+     ],
+     [
+      113.47857,
+      23.07544
+     ]
+    ],
+    "deck": 66,
+    "r": 45
+   }
+  ],
+  "base_z": 16,
+  "name_match": "黄埔大桥",
+  "note": "",
+  "main_span": 1108
+ }
+]

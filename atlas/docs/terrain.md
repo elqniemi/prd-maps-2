@@ -1,0 +1,201 @@
+# Terrain (src/terrain → data/derived)
+All rasters: PRDTM, extent x −150000…135000, y −120000…120000 (dem_hk5: Hong Kong only). Heights in metres above mean sea level (msl = HKPD − 1.23).
+
+| file | content | real detail |
+|---|---|---|
+| `dem_10.tif` f4 | bare ground + seabed, crisp 10 m shoreline, level ponds, lakes and rivers. **Use this one outside Hong Kong** | land 30 m, shoreline from vectors, seabed ≈ 460 m |
+| `dem_30.tif` f4 | same surface sampled at 30 m, for overviews | as above |
+| `dem_hk5.tif` f4 | Hong Kong at 5 m, joined to shoreline, seabed and mainland | 5 m on land, seabed ≈ 460 m |
+| `dem_q_30.tif` u1 | quality, see below | |
+| `landcover_10.tif` u1 | 1 water 2 trees 3 grass/shrub 4 crops 5 fishpond 6 built-up 7 bare 8 mangrove/wetland 9 tidal flat | 10 m |
+| `canopy_4.tif` u1 | tree height in m, no trees on roofs and water | ≈ 1.2 m source, stored at 4 m |
+| `albedo_10.tif` 3×u1 | natural colour, dry season | 10 m |
+| `land_mask_10.tif` u1 | 1 land 0 water; breakwaters are land | 10 m |
+| `water_poly.parquet` | shoreline as polygons (WKB, PRDTM): kind 1 sea 2 river/canal 3 lake/reservoir 4 pond 0 breakwater (subtract from the water) | vector |
+
+## Final versions (frozen, UTC)
+| file | written | bytes |
+|---|---|---|
+| `dem_10.tif` | 2026-12-25 22:43 | 629,541,815 |
+| `dem_30.tif` | 2026-12-25 22:43 | 96,998,612 |
+| `dem_hk5.tif` | 2026-12-25 22:44 | 405,618,893 |
+| `dem_q_30.tif` | 2026-12-25 22:43 | 1,573,330 |
+| `landcover_10.tif` | 2026-12-25 22:57 | 42,162,242 |
+| `canopy_4.tif` | 2026-12-25 18:11 | 911,865,857 |
+| `albedo_10.tif` | 2026-12-25 22:31 | 1,374,792,514 |
+| `land_mask_10.tif` | 2026-12-25 20:52 | 4,164,229 |
+| `water_poly.parquet` | 2026-12-25 20:52 | 15,062,410 |
+
+Faulty versions were live on 2026-12-25: `dem_10`/`dem_30` 22:27–22:43 and the mainland strip of `dem_hk5` 22:28–22:44 (slopes beside water cut too low), `landcover_10` 22:47–22:57 (water above 40 m shown as bare). Results computed from them must be redone; this includes the `src/ground/all.sh` run of 22:48–22:54, which read the faulty land cover.
+
+## Quality (dem_q_30)
+0 Hong Kong official ground; 1 surface model with learned correction, or water level of the surface model; 2 same, built-up area; 3 reclamation younger than the radar data: level estimated (3.5–6 m); 4 seabed interpolated from GEBCO; 5 river depth from depth values mapped in OSM; 6 river depth unknown: placeholder (0.6 m at the bank, slightly deeper in the middle).
+Depth contours are only meaningful where q = 4, and there not finer than about 5 m interval; leave them out where q = 5 or 6 and inside harbours.
+
+## Sources
+| data | used for | date | licence |
+|---|---|---|---|
+| Copernicus DEM GLO-30 (surface model, radar) | land outside Hong Kong | 2011–2015 | free, attribution "© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA" |
+| Ground of the project generated-hk-twin-game (`data/terrain.hk`; from Lands Department data) | Hong Kong land | see docs/hktwin.md | see docs/hktwin.md |
+| Lands Department HKSAR 5 m DTM (CSDI) | land outline, gaps | file 2022 | CSDI / DATA.GOV.HK terms, attribution |
+| Lands Department Building Outline, BaseHeight | check | 2026-12 | same |
+| CEDD 2020 LiDAR DTM 0.5 m, 9 sample tiles | check | 2020 | same |
+| GEBCO_2025 grid (its gaps: 2024, 2026) | seabed | 15″ ≈ 460 m, whole metres | public domain, attribution |
+| Overture Maps water, OpenStreetMap (coast, water, breakwaters, depths, summits, land use) | shoreline, levels, classes | 2026 | ODbL |
+| ESA WorldCover v200 | land cover base | 2021 | CC BY 4.0 |
+| Sentinel-2 quarterly cloudless mosaics (Copernicus L3 MCQ), Q4 2023, 2024, 2025 | colour, wetness | 2023–2025 | Copernicus free data, "contains modified Copernicus Sentinel data" |
+| Meta / WRI canopy height v2 | tree height | mostly 2018–2020 images | CC BY 4.0 |
+| Global Mangrove Watch v4 | mangrove | 2025 | CC BY 4.0 |
+| GWL_FCS30D | tidal flats | 2022 | CC BY 4.0 |
+
+## Method
+1. **Bare ground outside Hong Kong.** GLO-30 shows roofs, treetops and viaducts. Its error against the 5 m Hong Kong ground was learned with gradient-boosted trees (`s7e_debias.py`; 1.2 million cells of 30 m; inputs: canopy height, roof share, built volume, bridge share, height above several lower envelopes, slope; no coordinates). The correction cannot exceed what trees, roofs or decks in the cell can add, so small wooded hills in cities stay. Flat districts are then smoothed towards the open cells. 80-odd built-over hills (Penha, Monte, …) are restored where a summit height in OSM confirms the surface model. Built-up ground below 1.8 m is raised softly (excavations and radar shadow in the 2011–2015 data).
+2. **Hong Kong.** Ground of generated-hk-twin-game, 1.23 m subtracted; missing piers and quays filled from the nearest ground. Two leftover mounds flattened by hand (Nam Cheong D1, Tin Shui Wai E). Blended with the mainland over 300 m.
+3. **Water.** Shoreline from vectors. One level per lake or pond polygon; tidal water at 0 with the seabed below; rivers follow the smoothed level of the surface model. The seabed rises to −0.6 m at the shore over 150 m (Hong Kong 70 m); this strip is a drawing rule, not a survey. Breakwater crests are set to 3.8 m where no survey exists. On built-up shores outside Hong Kong the ground is at most 3 m above the water at its edge and rises no steeper than 45° behind it (fading out 50–100 m from the water), because the 30 m model smears hillsides onto shore roads.
+4. **Seabed.** GEBCO, isolated spikes removed, whole-metre steps smoothed. GEBCO_2026 only fills gaps, because it has rectangular patches and blobs in the estuary. Dredged channels appear only as far as GEBCO shows them.
+
+## Checks
+**Hong Kong** (heights of `dem_hk5` / `dem_10` minus reference)
+
+| reference | dem_hk5 | dem_10 | before (official 5 m DTM, msl) |
+|---|---|---|---|
+| 197,616 building base levels: median / half within / 95 % within | 0.00 / 0.07 / 3.0 m | 0.04 / 0.26 / 3.7 m | +1.02 / 1.09 / 7.6 m |
+| 287 surveyed station exits: median; more than 2 m off; more than 5 m off | −0.17 m; 42; 19 | −0.18 m; 43; 19 (dem_30) | |
+
+The base levels are partly an input of the Hong Kong ground, so the first row is a consistency check. Independent check against nine CEDD 2020 LiDAR tiles: median −0.26 to +0.33 m in seven tiles, +1.0 and +1.6 m in two wooded ones; the official DTM was +0.9 to +6.7 m there. Most exits more than 5 m off lie on podiums, decks or in cuttings; Kwun Tong C2 is unexplained.
+
+**Learned correction, cross-validated in Hong Kong** (3 km blocks held out; metres, + = still too high)
+
+| class (30 m cells) | 10 % / median / 90 % | mean absolute error |
+|---|---|---|
+| flat city, roof share 0.05–0.2 | −1.3 / 0.0 / +1.2 | 0.8 |
+| 0.2–0.35 | −1.7 / −0.2 / +1.0 | 0.9 |
+| 0.35–0.5 | −1.7 / −0.1 / +2.2 | 1.2 |
+| above 0.5 | −2.3 / −0.4 / +2.3 | 1.5 |
+| city next to hills | | 1.4–2.4 |
+| hills | | 2.0 |
+
+The raw surface model is about 10 m too high (median) in the densest class.
+
+**Twenty dense spots per city, before and after.** This shows the change, not the accuracy: there is no official ground in these cities. "Open ground" is the median of the surface model on open cells within 400 m, where there are any.
+
+| medians | surface model | dem_30 before | now |
+|---|---|---|---|
+| Shenzhen | 12.6 | 8.8 | 4.7 |
+| Guangzhou | 10.4 | 5.5 | 6.0 |
+| Macau, Zhuhai | 12.2 | 5.9 | 5.0 |
+
+| city | nearest station (distance) | surface model | dem_30 before | new ground | open ground within 400 m |
+|---|---|---|---|---|---|
+| SZ | 塘朗 (457 m) | 56.6 | 57.5 | 40.3 | 66.2 |
+| SZ | 赤湾 (2051 m) | 19.2 | 19.4 | 3.1 |  |
+| SZ | 深大南 (355 m) | 4.3 | 6.0 | 3.5 | 8.7 |
+| SZ | 宝安中心 (327 m) | 1.9 | 2.0 | 1.5 | 4.6 |
+| SZ | 下沙 (506 m) | 13.7 | 8.8 | 6.4 | 8.5 |
+| SZ | 南油西 (399 m) | 11.2 | 13.3 | 1.7 |  |
+| SZ | 会展中心 (421 m) | 33.4 | 10.5 | 7.3 | 10.3 |
+| SZ | 白石洲北 (368 m) | 13.7 | 14.9 | 12.4 |  |
+| SZ | 后海 (216 m) | 13.0 | 6.4 | 4.3 | 6.5 |
+| SZ | 向西村 (142 m) | 6.4 | 8.8 | 5.1 |  |
+| SZ | 宝体 (316 m) | 5.8 | 5.4 | 3.0 |  |
+| SZ | 沙尾 (380 m) | 12.2 | 7.9 | 5.9 |  |
+| SZ | 大芬 (340 m) | 76.9 | 75.7 | 65.1 |  |
+| SZ | 高新园 (453 m) | 2.2 | 3.6 | 2.6 | 6.1 |
+| SZ | 南光 (107 m) | 17.2 | 10.2 | 6.6 | 4.1 |
+| SZ | 华强北 (139 m) | 17.0 | 11.8 | 11.4 |  |
+| SZ | 桂湾 (232 m) | 7.2 | 4.0 | 4.0 | 4.1 |
+| SZ | 甲岸 (492 m) | 9.3 | 6.1 | 3.8 |  |
+| SZ | 兴东 (300 m) | 20.3 | 19.9 | 18.3 |  |
+| SZ | 文汇 (276 m) | 7.3 | 6.8 | 3.2 |  |
+| GZ | 花城大道 (415 m) | 2.2 | 2.8 | 1.6 | 1.6 |
+| GZ | 广州塔 (65 m) | 10.3 | 4.7 | 6.0 | 4.6 |
+| GZ | 燕岗 (477 m) | 39.5 | 7.6 | 17.5 |  |
+| GZ | 广钢公园 (545 m) | 22.3 | 8.7 | 10.6 | 9.8 |
+| GZ | 市二宫 (728 m) | 16.2 | 4.6 | 6.2 |  |
+| GZ | 滘口 (533 m) | 3.0 | 2.3 | 1.7 |  |
+| GZ | 石牌南 (292 m) | 9.7 | 6.6 | 3.0 |  |
+| GZ | 沙河顶 (631 m) | 21.8 | 23.3 | 18.1 |  |
+| GZ | 宝岗大道 (566 m) | 33.6 | 8.8 | 9.6 |  |
+| GZ | 林和西 (275 m) | 24.3 | 14.2 | 9.9 | 8.2 |
+| GZ | 罗冲围 (345 m) | 10.5 | 3.5 | 3.6 |  |
+| GZ | 滨江东路 (284 m) | 9.8 | 4.6 | 2.2 |  |
+| GZ | 珠江新城 (365 m) | 5.0 | 3.2 | 1.4 |  |
+| GZ | 杨箕 (377 m) | 10.2 | 6.4 | 3.7 |  |
+| GZ | 龙口西 (102 m) | 12.2 | 10.3 | 6.5 |  |
+| GZ | 芳村 (407 m) | 9.3 | 3.0 | 4.6 |  |
+| GZ | 农讲所 (400 m) | 21.4 | 9.4 | 6.1 |  |
+| GZ | 棣园 (348 m) | 9.3 | 4.2 | 6.1 |  |
+| GZ | 江南西 (242 m) | 8.5 | 7.9 | 3.6 |  |
+| GZ | 沙园 (581 m) | 16.8 | 4.4 | 8.5 |  |
+| MO_ZH | 路氹東 (197 m) | 11.2 | 8.1 | 5.3 | 5.4 |
+| MO_ZH | 新口岸 (505 m) | 2.5 | 2.3 | 1.3 |  |
+| MO_ZH | 筷子基 (999 m) | 26.1 | 5.8 | 9.2 |  |
+| MO_ZH | 運動場 (610 m) | 5.5 | 6.7 | 4.5 |  |
+| MO_ZH | 東方明珠 (704 m) | 25.6 | 2.7 | 5.0 |  |
+| MO_ZH | 排角 (274 m) | 24.1 | 4.6 | 1.8 | 5.6 |
+| MO_ZH | 南灣 (321 m) | 20.9 | 5.2 | 2.1 |  |
+| MO_ZH | 前山 (86 m) | 4.2 | 4.2 | 3.8 | 4.2 |
+| MO_ZH | 前山 (836 m) | 7.8 | 6.6 | 5.7 | 7.1 |
+| MO_ZH | 路氹西 (351 m) | 5.9 | 5.2 | 4.8 | 5.8 |
+| MO_ZH | 市民運動公園 (46 m) | 12.1 | 5.0 | 4.4 | 12.2 |
+| MO_ZH | 十字门 (438 m) | -2.7 | 6.0 | 2.0 | 4.9 |
+| MO_ZH | 新口岸 (520 m) | 9.9 | 3.2 | 1.7 | 4.3 |
+| MO_ZH | 內港 (576 m) | 20.1 | 8.9 | 10.4 |  |
+| MO_ZH | 前山 (904 m) | 10.7 | 6.4 | 6.3 | -4.0 |
+| MO_ZH | 前山 (1719 m) | 21.8 | 18.8 | 14.3 |  |
+| MO_ZH | 柠溪 (3567 m) | 12.3 | 13.0 | 6.0 |  |
+| MO_ZH | 西灣 (161 m) | 31.4 | 14.8 | 32.4 | 3.9 |
+| MO_ZH | 馬會 (164 m) | 27.7 | 28.7 | 20.3 | 4.4 |
+| MO_ZH | 拱北 (507 m) | 13.8 | 4.5 | 4.9 | 4.6 |
+
+Yangang (Guangzhou, 7.6 → 17.5 m) is a real low rise (Yanzigang, Shigang, Fenggang): the surface model shows 15–18 m on open spots such as the station exits and the stadium. The spot itself lies under a tower group and is probably still 2–4 m too high.
+
+
+## Known weaknesses
+- Outside Hong Kong there is no official ground to test against. The numbers above are cross-validated inside Hong Kong; Guangzhou and Shenzhen can differ. OSM heights in the mainland cities are too few and too inconsistent to serve as a check.
+- Terrain outside Hong Kong cannot show anything smaller than about 30–60 m: no embankments, terraces or street-level steps. Earthworks after 2015 are missing except for mapped reclamation.
+- Seabed detail is about 460 m. Victoria Harbour, typhoon shelters and quay walls are not resolved.
+- Natural steep shores (southern islands, mountain reservoirs) can show a wall at the water line, where the mapped coast and the radar model are offset.
+- Two or three small hilltops in Macau (Monte, Mong Há) have a dimple about one cell (30 m) wide.
+- Wooded islets in Nam Van lake (Macau) are mapped as such in OSM; they are not errors of the water layer.
+- `albedo_10`: thin cloud shadows and bluish shaded slopes are reduced, not gone. New reclamation north of Taipa looks half flooded, as it was in the pictures. Water colour is smoothed (160 m) and is not a measurement.
+- Water levels of the smaller ponds are derived from the bank and can be off by 1–2 m.
+
+## Blocked or unusable
+- `open.hkmapservice.gov.hk` (refused by the network proxy, HTTP 403): iB20000 vector map, may contain submarine contours: `https://open.hkmapservice.gov.hk/OpenData/directDownload?productName=iB20000&sheetName=Fullset_Seamless&productFormat=FGDB`
+- `extensions.duckdb.org` (refused): DuckDB spatial extension; not needed in the end.
+- `bulkdata.csdi.gov.hk` works, but at about 10 kB/s per connection. The full CEDD 2020 LiDAR set (3,253 tiles, about 18 GB, `https://bulkdata.csdi.gov.hk/cedd/lidar/2020dtm/<file>`) was therefore not loaded; only sample tiles.
+- Not tried, because not on the list of allowed hosts: `www.landsd.gov.hk` (`/landsd_psi_data/SMO/data/Whole_HK_DTM_5m.zip`, same DTM as CSDI), `sdportal.cedd.gov.hk` (LiDAR portal).
+- No open bathymetry for Hong Kong waters was found on CSDI or DATA.GOV.HK by title search.
+
+## Rebuild
+`s1_fetch_base.py`, `s2_water.py`, `s2_water.py patch`, `s4_buildings.py`, `s5_canopy.py`, `s6_aux30.py`, `s6b_vol30.py`, `s7_hk5.py`, `s7b_osm_depth.py`, then `s8_dem.py` (steps decks30 base ground hkclean fields fields2 grids hk5; name single steps to run only those), `s10_landcover.py`, `s9_albedo.py balance`, `s9_albedo.py render`. Quick-looks: `preview.py`, `quick.py`.
+After a change of buildings or bridges: `s6b_vol30.py`, then `s8_dem.py decks30 base ground fields fields2 grids hk5` (about 1 h).
+`s7c_hkground.py` is an unused alternative for Hong Kong (official DTM corrected with building base levels).
+
+`s9_albedo.py fix` runs once after `render` (not twice on the same file): removes two brightness seams inside the source mosaics (north of Boluo and of Zhaoqing, steps of 0.004–0.006 reflectance in blue), damps the blue cast of shaded forest and gives small waters the colour of the nearest water with an estimate. `s10b_breakwaters.py in.tif out.tif` runs after `s10_landcover.py` (2,887 cells, water to bare).
+The correction model is trained by `s7d_hktwin.py`, `s7g_truth.py`, `s7f_fit.py`; the table of dense spots comes from `check_spots.py`.
+After a new `dem_30.tif` or `landcover_10.tif`: `src/ground/all.sh data/raw/osm/prd.osm.pbf skip-areas` (`src/ground/build.py` reads both).
+
+## Deleted raw and intermediate files
+All in `data/raw/terrain`, deleted on 2026-12-25 to free disk.
+
+| file | get it back with |
+|---|---|
+| `hk5/Digital Terrain Model.tif` (498 MB) | unpack `hk5/dtm5.zip` (kept) in `hk5/`; origin `https://static.csdi.gov.hk/csdi-webpage/download/common/e9a836d098a3a9ccf55a7f61f69a93e71923c722fb94ddf7b36be83a67b99140` |
+| `hk5/lt/*.tif` (LiDAR check tiles 11NE14D, 11NE18D, 11NW19A, 11SE19A, 11SW7C, 6NW10C, 7NW18C, 7SE11C, 9SE18D) | `https://bulkdata.csdi.gov.hk/cedd/lidar/2020dtm/<file>`; names in `hk5/lidar_idx.geojson` (kept) |
+| `s2_2023Q4_40.npy`, `s2_2024Q4_40.npy`, `s2_2025Q4_40.npy` | `s3b_quarter40.py 2023/Q4` and so on (network); 2024 is needed by `s9_albedo.py` render and fix |
+| `hk5_twin.tif` | `s7d_hktwin.py` from `data/raw/hktwin/hk_ground_5m_hkpd.tif` |
+| `ground30s.npy`, `near30.npy` | `s8_dem.py ground` |
+| `land_c30.npy`, `z30.npy` | `s8_dem.py fields` |
+| `bed_c30.npy`, `riverlevel_c30.npy`, `tidal30.npy` | `s8_dem.py fields2` |
+
+So a new build of the final rasters starts at `s8_dem.py ground fields fields2 grids hk5` (about 20 min, offline).
+
+## Inputs cut from the OSM extract (`data/raw/osm/prd.osm.pbf`)
+Each: `osmium tags-filter prd.osm.pbf <tags> -o x.osm.pbf`, then `osmium export x.osm.pbf -f geojson -o <file>`.
+- `breakwaters.geojson`: `nwr/man_made=breakwater,groyne,pier`
+- `osm_ele.geojson`: `nwr/ele`
+- argument of `s10_landcover.py` (add `--geometry-types=polygon`): `nwr/natural=wetland,beach,shoal,sand,bare_rock,mud nwr/landuse=aquaculture,salt_pond,farmland,orchard,paddy nwr/water=fishpond,salt_pool nwr/wetland nwr/place=islet`
+
+GEBCO grids (`gebco2024.npy`, `gebco2025.npy`, `gebco2026.npy`, kept): cut from the mirror `us-west-2.opendata.source.coop/ausantarctic/gebco`.

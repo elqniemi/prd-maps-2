@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>珠江三角洲 Pearl River Delta</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<canvas id="map" tabindex="0" aria-label="Map"></canvas>
+<div id="find"><input id="q" type="search" placeholder="Search 搜尋 搜索" autocomplete="off" spellcheck="false" aria-label="Search"><ul id="hits" hidden></ul></div>
+<div id="zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">–</button></div>
+<div id="bar">
+ <div class="seg" role="group" aria-label="Light"><button data-set="night" data-v="0">日 Day</button><button data-set="night" data-v="1">夜 Night</button></div>
+ <div class="seg" role="group" aria-label="Map"><button data-set="real" data-v="0">路線 Lines</button><button data-set="real" data-v="1">實景 Real city</button></div>
+ <div class="seg tog" role="group" aria-label="Layers"><button data-t="cut">剖面 Cut-aways</button><button data-t="planned">規劃 Planned</button><button data-t="labels">名稱 Labels</button></div>
+</div>
+<div id="foot"><button id="credit" aria-expanded="false"></button><div id="scale"><span></span><i></i></div><svg id="north" viewBox="0 0 20 28" aria-label="North"><g transform="rotate(-14.5 10 15)"><path d="M10 7 15 25 10 20.5z" fill="currentColor"/><path d="M10 7 5 25 10 20.5z" fill="none" stroke="currentColor"/><text x="10" y="5.4" text-anchor="middle" font-size="7" font-weight="700" fill="currentColor">N</text></g></svg></div>
+<section id="card" hidden></section>
+<section id="plate" hidden><header></header><div id="stage"><img alt=""></div></section>
+<script src="data/meta.js"></script><script src="data/stations.js"></script><script src="app.js"></script>
+</body></html>

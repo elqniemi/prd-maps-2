@@ -1,0 +1,84 @@
+# Module buildings
+
+Code: `src/buildings/` – `fetch.py` (downloads) → `prep.py` (20 km blocks in PRDTM) → `hk.py` (official Hong Kong) → `join.py` (GBA match + features) → `model.py` (height model + validation) → `build.py` (assembly, `merge`) → `set_lm.py` (landmark ids; rerun whenever `data/models/index*.json` changes) → `preview.py`.
+
+## Sources and licences
+| Source | Used for | Licence |
+|---|---|---|
+| Overture Maps 2026-12-16 buildings + building_part (s3 overturemaps-us-west-2) – 428 k OpenStreetMap + 6.4 M footprints of the CLSM East Asian Buildings dataset (doi:10.5281/zenodo.8174931) | footprints, tags, names, parts | ODbL 1.0 (OSM) / CC BY 4.0 (East Asian Buildings) |
+| Lands Department HKSAR, "Building Outline (Public)" v2026-12-21, EPSG:2326, levels in mPD | all Hong Kong outlines, base/top levels, podium/tower split, names | DATA.GOV.HK / CSDI terms: free re-use incl. commercial with attribution to the HKSAR Government as the source and owner of the IP |
+| GlobalBuildingAtlas LoD1 (TUM, doi:10.14459/2025mp1782307), parquet mirror on source.coop | heights outside Hong Kong, footprints where Overture has none | **CC BY-NC 4.0 (non-commercial)** – a commercial edition must drop it |
+| OpenStreetMap 2026-12-20 | land use for classification | ODbL 1.0 |
+| dem_30.tif, landcover_10.tif (terrain module) | ground level under raised HK decks; built-up check for GBA-only footprints | see terrain |
+
+Attribution line: "Buildings: © OpenStreetMap contributors, Overture Maps, East Asian Buildings (Shi et al.), GlobalBuildingAtlas (TUM), Lands Department HKSAR".
+
+OSM tags (material, construction status, roof direction) are read from the planet extract: `data/raw/buildings/osm_btags.parquet`.
+
+## Output (data/derived)
+Contract of SPEC.md. `bld_items.npy` sorted by 2 km tile of the bbox centre (row-major from SW), `bld_tiles.npy` (start,count). Outer rings CCW, holes CW, open. `h` = highest point incl. roof above ground, `h0` = underside, eaves = `h − roofh`. Podium and tower are separate items (tower `h0` = podium-side base).
+`q`: 0 official level, 1 OSM height / floor count, 2 model with GBA height, 3 model without GBA (context only).
+`bld_ids.parquet`: row i ↔ item i: `oid` (Overture id; for HK the best-overlapping Overture building), `name`, `name_en`, `csuid` (LandsD id), `h_source`. `bld_lm.json`: landmark slug → `lm` id.
+
+`bld_attr.npy` (row i ↔ item i): `floors u1` + `floors_src u1` (1 = tagged; no estimates) · `fmat`, `rmat u1` façade/roof material (1 glass 2 mirror glass 3 concrete 4 brick 5 metal 6 stone 7 plaster 8 tile 9 wood 10 plastic 11 eternit 12 grass 13 copper 14 slate, 0 unknown) · `rdir i2` roof direction in degrees from N (−1 none) · `status u1` (1 under construction: height is the PLANNED height; 2 ruin) · `fix u1` (1 = raised volume without anything below, extended to the ground; 2 = slender small footprint set to a low height; 3 = slender footprint capped at 3 × short side).
+
+## Method
+- Heights: official (HK) > OSM height (rejected when it contradicts the floor count grossly) > floors × 3.2 m (residential) / 4 m (office, retail) / 4.5 m (industrial) > `known_towers.json` > model. The model is a monotone gradient boosting on GBA height, footprint shape, land use, neighbourhood density and the nearest tagged buildings; upper tail re-stretched by quantile matching, soft ceiling 140–185 m for untagged buildings.
+- HK: height = TopHeight − ground; ground = base level of the supporting podium, or the DEM where a tower stands > 9 m above flat ground without a mapped podium. Outlines without levels (open-sided and temporary structures): 3.8 m roof / 3 m (q 2). OSM buildings in HK that the official set lacks are kept only when tagged.
+- Footprints: 0.3 m simplification; machine footprints overlapped > 45 % by OSM ones dropped, otherwise cut; duplicates removed; underground and `bridge` dropped; `roof`/carport become thin slabs; buildings with parts covering > 60 % use the parts.
+- `data/raw/buildings/gba.parquet` was deleted after conversion; `fetch.py gba` loads it again (needed only for `prep.py`). `build.py` alone needs only `blk` and `feat`.
+- GBA footprints without any Overture building: added when 70–20 000 m² and on built-up land cover.
+- `cls`: tag > names > land use + size + height. Roofs: tag; temples/ancestral halls hipped/gabled; low narrow warehouses low gable; ≤ 2-storey small rectangular houses partly gabled (25 % in the urban core, 65 % outside – statistical, not observed).
+- Tower/podium: OSM `building:part` first. An untagged outline that contains tagged towers is set to podium height (≤ 22 m). For footprints > 1,200 m² and > 40 m without parts, separate GBA polygons inside the outline become the towers when they cover 6–55 % of it; podium = height of the other GBA polygons, else 18 m (limits 8–30 m), q 2. Outlines without such evidence stay single extrusions (weakness below).
+- Clean-up in the merge step: GBA-only footprints touching other buildings > 8 % dropped; volumes entirely inside a taller one and exact doubles removed; volumes floating without support or neighbouring tower extended to the ground (`fix`); untagged footprints limited to a slenderness h ≤ 5·√A + 3 (3.4·√A + 3 below 150 m²); freestanding footprints whose floor tag gives h > 9·√A fall back to the model.
+- Slender small footprints: below 150 m², height > 3 × short side, no official, mapped or floor-tag height → 3.2–6 m where alone or in parks, squares and road reserves (`fix` 2), else capped at 3 × short side (`fix` 3). Exempt: mapped chimneys, masts, towers, pagodas, watch towers (Kaiping) and Hong Kong. Set low / capped: Shenzhen 4,592 / 32,085 · Guangzhou 7,110 / 54,486 · Foshan 897 / 903 · Dongguan 941 / 9,229 · Macau–Zhuhai 927 / 3,475 · Zhongshan 426 / 1,422 · Huizhou 720 / 4,185 · Jiangmen–Kaiping 494 / 1,082 · Zhaoqing 357 / 1,358 · rest 428 / 3,054 · Hong Kong 484 / 3,435 (outlines without official level only).
+- Underground stations (`ugst.py`): outlines flagged underground or level < 0 (about 750) and 22 unflagged ones found by station node, name and height are not extruded; surface and elevated stations stay.
+- Landmark ids: `replaces` list plus footprints covered ≥ 70 % by the mesh; meshes of bridges never clear buildings. `hk_roofs.py` (after `merge`) applies OSM roof tags matched to official Hong Kong outlines (4,540 roofs).
+- `qa.py [list]` prints overlaps, floating volumes, the 200 most slender buildings and large single extrusions per city; `towers_check.py` compares known towers.
+
+## Height validation
+Two tests on buildings with known height: *spatial hold-out* (all tags of a 2 km cell hidden) and *in-fill* (only the building itself hidden – the usual case in the cities).
+
+**mainland+Macau OSM tags** (MAE in m; bias = median error)
+
+| height class | n | raw GBA | final, spatial hold-out | final, in-fill | bias GBA | bias hold-out | bias in-fill |
+|---|---|---|---|---|---|---|---|
+| 0-6 | 803 | 9.9 | 11.0 | 9.1 | +3.8 | +8.5 | +6.8 |
+| 6-12 | 3782 | 9.2 | 8.3 | 6.2 | +1.1 | +5.2 | +3.0 |
+| 12-20 | 6676 | 9.3 | 6.6 | 4.7 | -1.6 | +2.4 | +0.9 |
+| 20-30 | 8994 | 10.1 | 7.1 | 4.2 | -5.1 | -0.5 | -0.5 |
+| 30-50 | 3779 | 17.5 | 16.4 | 11.2 | -9.0 | -6.1 | -2.9 |
+| 50-80 | 3382 | 23.3 | 23.1 | 18.4 | -11.4 | +3.1 | +2.3 |
+| 80-120 | 6612 | 39.0 | 21.8 | 17.8 | -34.2 | -3.2 | +0.7 |
+| 120-180 | 1575 | 78.3 | 54.2 | 44.1 | -74.8 | -47.9 | -28.2 |
+| 180-1000 | 351 | 146.4 | 127.8 | 120.6 | -137.3 | -124.9 | -109.4 |
+| all | 35954 | 21.5 | 15.7 | 12.1 | -4.8 | +0.6 | +0.3 |
+
+**Hong Kong official** (MAE in m; bias = median error)
+
+| height class | n | raw GBA | final, spatial hold-out | final, in-fill | bias GBA | bias hold-out | bias in-fill |
+|---|---|---|---|---|---|---|---|
+| 0-6 | 2132 | 8.1 | 6.9 | 6.4 | +0.9 | +2.5 | +2.3 |
+| 6-12 | 8891 | 5.4 | 2.9 | 2.5 | -1.9 | -0.1 | +0.0 |
+| 12-20 | 1831 | 20.3 | 11.9 | 10.9 | +3.7 | +3.0 | +2.1 |
+| 20-30 | 1249 | 17.8 | 10.4 | 8.6 | +6.4 | +0.9 | +0.1 |
+| 30-50 | 2262 | 19.6 | 17.4 | 13.5 | +10.7 | +4.5 | +1.2 |
+| 50-80 | 2918 | 21.0 | 20.3 | 17.6 | +3.4 | +0.8 | +1.0 |
+| 80-120 | 2783 | 24.0 | 22.4 | 19.3 | -4.7 | -5.1 | -2.4 |
+| 120-180 | 766 | 41.3 | 45.3 | 37.0 | -33.2 | -41.4 | -26.6 |
+| 180-1000 | 76 | 99.5 | 94.6 | 89.7 | -88.2 | -88.7 | -81.5 |
+| all | 22908 | 14.7 | 12.2 | 10.4 | -0.8 | +0.2 | +0.2 |
+
+Dense small mainland buildings (urban villages): true median 16.6 m, GBA 12.6 m, final 16.3 m (hold-out) / 17.1 m (in-fill).
+
+## Counts
+7,398,868 volumes, 35.3 M vertices. Height source: model with GBA 4,667,808 · model without GBA 2,076,862 · GBA-only footprint 253,227 · Lands Department 234,594 · rule 121,396 · OSM floors 32,354 · OSM height 12,625 · known list 2. Quality: q0 234,594 · q1 44,594 · q2 5,042,818 · q3 2,076,862. Under construction (planned height) 1,814, ruins 257.
+
+## Weaknesses
+- Mainland buildings above 120 m without a height tag are too low (table above); the known supertalls are landmark meshes or tagged.
+- Large podium-and-tower complexes without parts or separate GBA polygons stay one block (> 2,500 m² and > 50 m: Guangzhou 267, Shenzhen 223, Foshan 65, Macau–Zhuhai 64, Dongguan 9).
+- Baishizhou and similar dense villages may still be 3–5 m low, because GBA is low there.
+- Gable roofs of small houses are statistical, colours by class unless tagged.
+
+## Blocked hosts
+Not reachable when tried: api.csdi.gov.hk, api.hkmapservice.gov.hk, geodata.gov.hk (portal.csdi.gov.hk, static.data.gov.hk, data.gov.hk were opened later), zenodo.org, figshare.com, mediatum.ub.tum.de (GBA, East Asian Buildings originals; mirrors used), www.cadastre.gov.mo (Macau buildings), overpass-api.de, jeodpp.jrc.ec.europa.eu (GHSL), download.geoservice.dlr.de (WSF 3D), query.wikidata.org, en.wikipedia.org, huggingface.co. Google Open Buildings temporal has no coverage here.

@@ -1,0 +1,17 @@
+{
+ "title": "Foshan, Zumiao and Lingnan Tiandi",
+ "lon": 113.10785,
+ "lat": 23.03112,
+ "z": 37,
+ "look": [
+  113.10862,
+  23.0319,
+  6
+ ],
+ "hfov": 60,
+ "range": 8000,
+ "sun": [
+  222,
+  44
+ ]
+}

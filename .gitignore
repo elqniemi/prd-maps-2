@@ -1,0 +1,32 @@
+# renders, models and downloads stay out of git
+out/
+data/raw/
+data/derived/
+data/models/
+data/stations/
+data/tmp*/
+data/locks/
+data/backup/
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.tif
+*.svg
+*.npy
+*.npz
+*.pkl
+*.parquet
+*.pbf
+*.glb
+*.wkb
+*.log
+# build output
+target*/
+__pycache__/
+*.pyc
+node_modules/
+*.whl
+# local settings
+.env*

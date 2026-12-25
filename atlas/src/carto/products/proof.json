@@ -1,0 +1,19 @@
+{
+ "camera": {
+  "heading": 12,
+  "phi": 55,
+  "S": 5.0,
+  "ve": 1.0,
+  "u0": 60620.8,
+  "v0": -46694.4
+ },
+ "size_mm": [
+  163.84,
+  163.84
+ ],
+ "layers": {
+  "base": "/home/user/prd-atlas/out/proof/base",
+  "cut": "/home/user/prd-atlas/out/proof/cut"
+ },
+ "out": "/home/user/prd-atlas/data/tmp_carto/proof"
+}

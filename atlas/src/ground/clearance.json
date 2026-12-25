@@ -1,0 +1,263 @@
+{
+ "west_river": [
+  [
+   112.45,
+   23.05
+  ],
+  [
+   112.55,
+   23.06
+  ],
+  [
+   112.68,
+   23.165
+  ],
+  [
+   112.8,
+   23.167
+  ],
+  [
+   112.85,
+   23.05
+  ],
+  [
+   112.863,
+   22.975
+  ],
+  [
+   112.91,
+   22.88
+  ],
+  [
+   112.95,
+   22.84
+  ],
+  [
+   113.02,
+   22.808
+  ],
+  [
+   113.07,
+   22.78
+  ],
+  [
+   113.1,
+   22.7
+  ],
+  [
+   113.166,
+   22.6
+  ],
+  [
+   113.18,
+   22.58
+  ],
+  [
+   113.25,
+   22.42
+  ],
+  [
+   113.3,
+   22.3
+  ],
+  [
+   113.394,
+   22.21
+  ],
+  [
+   113.43,
+   22.15
+  ]
+ ],
+ "bridges": [
+  {
+   "name": "洪鹤大桥",
+   "lon": 113.4257,
+   "lat": 22.164,
+   "r": 1800,
+   "clear": 32,
+   "q": 1,
+   "source": "MSA chart correction 2026-08-0231: 32 m x 420 m"
+  },
+  {
+   "name": "洪鹤大桥 (Hongwan)",
+   "lon": 113.44,
+   "lat": 22.172,
+   "r": 1200,
+   "clear": 32,
+   "q": 1,
+   "source": "same"
+  },
+  {
+   "name": "金海大桥",
+   "lon": 113.4603,
+   "lat": 22.0966,
+   "r": 2500,
+   "clear": 24.7,
+   "q": 1,
+   "source": "deck level 30.2 m (bridge_overrides.json); press gives 28 m clearance, not compatible with the published tower heights"
+  },
+  {
+   "name": "珠海大桥",
+   "lon": 113.4099,
+   "lat": 22.1868,
+   "r": 900,
+   "clear": 22,
+   "q": 1,
+   "source": "Baidu Baike: 22 m"
+  },
+  {
+   "name": "江顺大桥",
+   "lon": 113.0694,
+   "lat": 22.7809,
+   "r": 900,
+   "clear": 22,
+   "q": 1,
+   "source": "Wikipedia zh: >= 22 m, class I"
+  },
+  {
+   "name": "九江大桥",
+   "lon": 113.0208,
+   "lat": 22.8083,
+   "r": 900,
+   "clear": 22,
+   "q": 1,
+   "source": "Baidu Baike: 22 m"
+  },
+  {
+   "name": "新光大桥",
+   "lon": 113.3216,
+   "lat": 23.053,
+   "r": 800,
+   "clear": 34,
+   "q": 1,
+   "source": "cces.net.cn, cnbridge.cn: 34 m x 210 m"
+  },
+  {
+   "name": "番禺大桥",
+   "lon": 113.3352,
+   "lat": 23.048,
+   "r": 900,
+   "clear": 34,
+   "q": 1,
+   "source": "Wikipedia zh: 34 m"
+  },
+  {
+   "name": "丫髻沙大桥",
+   "lon": 113.269,
+   "lat": 23.0605,
+   "r": 700,
+   "clear": 34,
+   "q": 1,
+   "source": "cnbridge.cn: 34 m x 137 m"
+  },
+  {
+   "name": "红莲大桥",
+   "lon": 113.5912,
+   "lat": 22.6956,
+   "r": 900,
+   "clear": 26,
+   "q": 1,
+   "source": "MSA notice 2025/1393: 26 m"
+  },
+  {
+   "name": "南沙港铁路洪奇沥水道特大桥",
+   "lon": 113.4544,
+   "lat": 22.7251,
+   "r": 700,
+   "clear": 24,
+   "q": 1,
+   "source": "300 x 24 m (press)"
+  },
+  {
+   "name": "广澳高速洪奇沥大桥",
+   "lon": 113.4679,
+   "lat": 22.7231,
+   "r": 600,
+   "clear": 20,
+   "q": 1,
+   "source": "Guangdong transport dept. letter 2024: 20 / 24 m"
+  },
+  {
+   "name": "番中大桥 (广中江高速)",
+   "lon": 113.3739,
+   "lat": 22.7671,
+   "r": 900,
+   "clear": 22,
+   "q": 2,
+   "source": "same waterway class"
+  },
+  {
+   "name": "富龙西江特大桥",
+   "lon": 112.84,
+   "lat": 22.996,
+   "r": 1500,
+   "clear": 22,
+   "q": 2,
+   "source": "class I West River standard"
+  },
+  {
+   "name": "明珠湾大桥",
+   "lon": 113.5573,
+   "lat": 22.7424,
+   "r": 900,
+   "clear": 24,
+   "q": 1,
+   "source": "Baidu Baike: 24 m x 420 m (level of the lower deck)"
+  },
+  {
+   "name": "鹤洞大桥",
+   "lon": 113.24826,
+   "lat": 23.08233,
+   "r": 500,
+   "clear": 34,
+   "q": 1,
+   "source": "press, encyclopaedia: 34 m"
+  },
+  {
+   "name": "海印大桥",
+   "lon": 113.28185,
+   "lat": 23.1124,
+   "r": 300,
+   "clear": 8.7,
+   "q": 1,
+   "source": "Wikipedia yue: 8.7 m"
+  },
+  {
+   "name": "猎德大桥",
+   "lon": 113.32847,
+   "lat": 23.1133,
+   "r": 300,
+   "clear": 10,
+   "q": 2,
+   "source": "summary of the design drawings (co188.com): 10 m; Baidu Baike 14.35 m is the height of a pier"
+  },
+  {
+   "name": "解放大桥",
+   "lon": 113.25892,
+   "lat": 23.11378,
+   "r": 250,
+   "clear": 8.7,
+   "q": 2,
+   "source": "cruise operator page: 8.7 m"
+  },
+  {
+   "name": "黄埔大桥 (北汊)",
+   "lon": 113.48313,
+   "lat": 23.08228,
+   "r": 500,
+   "clear": 55,
+   "q": 1,
+   "source": "structurae.net: 55 m x 280 m"
+  },
+  {
+   "name": "东平大桥",
+   "lon": 113.11789,
+   "lat": 22.97707,
+   "r": 400,
+   "clear": 18,
+   "q": 1,
+   "source": "Wikipedia zh: > 18 m x 180 m"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+import sys,pyarrow.dataset as ds,pyarrow.fs as fs,pyarrow.compute as pc,pyarrow.parquet as pq,time
+theme,typ,cols=sys.argv[1],sys.argv[2],sys.argv[3].split(',')
+f=fs.S3FileSystem(anonymous=True,region='us-west-2')
+t=time.time()
+d=ds.dataset(f'overturemaps-us-west-2/release/2026-12-16.0/theme={theme}/type={typ}/',filesystem=f,format='parquet')
+B=(111.9,21.4,115.6,24.4)
+b=lambda k:pc.field('bbox',k)
+flt=(b('xmin')<B[2])&(b('xmax')>B[0])&(b('ymin')<B[3])&(b('ymax')>B[1])
+tb=d.to_table(columns=cols,filter=flt)
+pq.write_table(tb,f'{sys.argv[4]}/ov_{typ}.parquet'); print(typ,tb.num_rows,time.time()-t)

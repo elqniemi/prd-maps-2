@@ -1,0 +1,100 @@
+//! Night edition from the same visibility pass: baked street-light grid, lit windows, signs, vehicle lights, bloom.
+//! Unit: relative radiance 1.0 = 60 cd/m2 (a lit office window); illuminance in lux.
+use crate::{io::*, raster::*, tile::*, util::*, world::*};
+use std::path::Path;
+/// point-like records in spatial order with bounding boxes per block of 512
+pub struct Pts { pub it: Items, bb: Vec<[f32; 4]> }
+impl Pts {
+    pub fn open(p: &Path) -> Option<Pts> { let it = Items::open(p).map_err(|e| eprintln!("  {e}")).ok()?; let bb = (0..it.n).step_by(512).map(|a| (a..(a + 512).min(it.n)).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, i| { let (x, y) = (it.f(i, "x"), it.f(i, "y")); [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)] })).collect(); eprintln!("  {}: {}", p.file_name().unwrap().to_string_lossy(), it.n); Some(Pts { it, bb }) }
+    pub fn query(&self, b: [f64; 4], mut f: impl FnMut(usize)) { let b = b.map(|v| v as f32); for (k, q) in self.bb.iter().enumerate() { if q[0] <= b[2] && q[2] >= b[0] && q[1] <= b[3] && q[3] >= b[1] { for i in k * 512..((k + 1) * 512).min(self.it.n) { let (x, y) = (self.it.f(i, "x"), self.it.f(i, "y")); if x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] { f(i) } } } } }
+}
+/// one sign panel ready to draw
+#[derive(Clone, Copy)] pub struct Sign { pub p: [[f64; 3]; 4], pub w: f32, pub h: f32, pub mean: V3, pub bg: V3, pub fg: V3, pub lb: f32, pub lf: f32, pub seed: u32, pub fl: u8, pub n: V3 }
+impl<'a> Tile<'a> {
+    pub fn gather_signs(&mut self, v: &View, cast: [f64; 4], ve: f64) {
+        let w = self.w; let Some(s) = &w.signs else { return }; if self.pm > 2.0 { return } let i4 = &s.it; let mut out = vec![];
+        s.query(cast, |i| {
+            let (x, y, z) = (i4.f(i, "x") as f64, i4.f(i, "y") as f64, i4.f(i, "z") as f64 * ve); if self.clipped(x, y) || self.in_cut(x, y, z) || self.at_glass(x, y) { return }
+            let (nx, ny) = (i4.f(i, "nx") as f64, i4.f(i, "ny") as f64); let (wd, ht) = (i4.f(i, "w") as f64, i4.f(i, "h") as f64); let fl = i4.u1(i, "flags"); let off = { let (a, b) = (x - nx * 0.6, y - ny * 0.6); let mut r = 0.3; if let Some(q) = &w.bld { q.query([a, b, a, b], |k| if w.skip.contains(&(k as u32)) { r = 1.8 }) } r }; let near = if off > 1.0 { 2.5 } else { 0.0 }; let pj = &v.p; let (ox, oy, z) = (x + nx * off - pj.n * near, y + ny * off - pj.c * near, z + near * pj.sp / pj.cp.max(0.2)); /* along the line of sight: same place in the picture, in front of the wall */ let (tx, ty) = (-ny * wd * 0.5, nx * wd * 0.5); let hz = ht * 0.5 * ve;
+            let c = |k: &str| i4.rgb(i, k); let p = [[ox - tx, oy - ty, z - hz], [ox + tx, oy + ty, z - hz], [ox + tx, oy + ty, z + hz], [ox - tx, oy - ty, z + hz]];
+            out.push(Sign { p, w: wd as f32, h: ht as f32, mean: V3(i4.f(i, "r"), i4.f(i, "g"), i4.f(i, "b")), bg: lin(c("bg")), fg: lin(c("fg")), lb: i4.f(i, "lb"), lf: i4.f(i, "lf"), seed: seed_xy(x + z, y, 74), fl, n: V3(nx as f32, ny as f32, 0.0) })
+        }); if w.night { self.glow = out.clone() } out.retain(|q| { let m = |k: usize| (q.p[0][k] + q.p[2][k]) * 0.5; seen(v, m(0), m(1), m(2), 12.0 + (q.w.max(q.h) * 0.6) as f64) }); self.signs = out
+    }
+    pub fn draw_signs<S: Sink>(&self, v: &View, s: &mut S) { for (i, q) in self.signs.iter().enumerate() { let m = q.p.map(|p| { let (u, g) = v.p.ug(p[0], p[1]); [u, g, p[2]] }); v.tri(s, [m[0], m[1], m[2]], pk(SIGN, i), true); v.tri(s, [m[0], m[2], m[3]], pk(SIGN, i), true) } }
+}
+/// sign colour at a point of the panel: letters as block strokes where a character is resolved, else the mean
+pub fn sign_at(s: &Sign, a: f32, h: f32, pm: f32) -> (V3, V3) {
+    let v = s.fl & 2 != 0 || s.h > 1.6 * s.w; let ch = (if v { s.w } else { s.h }) * 0.62; let mean_e = { let l = s.mean.lum().max(1e-3); s.mean * (0.55 * (1.0 - (-l / 1.6).exp()) / l) }; let lum = |c: V3, l: f32| c * (l / c.lum().max(0.05));
+    if ch < 1.8 * pm { let t = 0.3; return (s.bg.mix(s.fg, t), mean_e) }
+    if s.fl & 16 != 0 { let t = fbm(a / s.w * 2.5 + (s.seed & 255) as f32, h / s.w * 2.5, s.seed); let c = V3(vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 1), vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 2), vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 3)); return (c * 0.4, mean_e.mix(c * (1.6 * mean_e.lum() / c.lum().max(0.1)), 0.7) * (0.5 + t)) }
+    let (al, ac) = if v { (h, a) } else { (a, h) }; let (ll, lc) = if v { (s.h, s.w) } else { (s.w, s.h) }; let m = ((ll / (ch * 1.15)) as i32).max(1); let p = ll / m as f32; let i = (al / p).floor(); let (fx, fy) = ((al / p - i - 0.5) * p / ch + 0.5, (ac - lc * 0.5) / ch + 0.5);
+    let mut on = 0.0; if (0.0..1.0).contains(&fx) && (0.0..1.0).contains(&fy) { let (gx, gy) = ((fx * 5.0) as i32, (fy * 5.0) as i32); let q = hash2(i as i32 * 7 + gx, gy, s.seed); let bar = (gy % 2 == 0 && f01(q) < 0.78) || (gx % 2 == 0 && f01(hash1(q)) < 0.62); if bar { on = 1.0 } }
+    let lum = |c: V3, l: f32| lum(c, 0.62 * (1.0 - (-l / 1.6).exp())); let day = if s.fl & 8 != 0 { s.fg } else { s.bg.mix(s.fg, on) }; (day, lum(s.bg, s.lb).mix(lum(s.fg, s.lf), on))
+}
+/// illuminance on the ground (lux, rgb) and façade floodlighting, plan view
+pub struct Lights { v: View, e: Vec<V3>, up: Vec<V3>, pub dots: Vec<(f64, f64, f32, V3)> }
+impl Lights {
+    /// b = u0,u1,g0,g1
+    pub fn build(t: &Tile, b: [f64; 4]) -> Lights {
+        let w = t.w; let ds = (t.pm * 1.25).max(0.8); let v = View::cover(Proj { sp: 1.0, cp: 0.0, ..w.proj }, ds, b[0], b[1], b[2], b[3], 8); let n = v.nx * v.ny; let mut o = Lights { v, e: vec![V3::default(); n], up: vec![], dots: vec![] };
+        let wb = corners(&v.p, b[0] - 60.0, b[1] + 60.0, b[2] - 60.0, b[3] + 60.0);
+        if let Some(l) = &w.lights { let i4 = &l.it; l.query(wb, |i| {
+            let (x, y, z) = (i4.f(i, "x") as f64, i4.f(i, "y") as f64, i4.f(i, "z")); let c = V3(i4.f(i, "r"), i4.f(i, "g"), i4.f(i, "b")); let pw = i4.f(i, "power"); let kind = i4.u1(i, "kind"); let zg = t.ter.z(x, y).max(0.0);
+            if t.sc.iter().any(|&q| w.stcuts[q].open && w.stcuts[q].c.has(x, y)) { return } // street lamps do not hang over an opening
+            match kind { 1 => { if o.up.is_empty() { o.up = vec![V3::default(); n] } o.splat(true, x, y, 10.0, pw * 0.5, c) } 6 => if !t.at_glass(x, y) { o.dots.push((x, y, z, c * 3.0)) }, 8 | 9 => { o.dots.push((x, y, z, c * 4.0)); o.splat(false, x, y, 5.0, pw, c) } _ => { let mut h = (z - zg).clamp(3.5, 40.0); if h > 16.0 && kind == 0 { h = 10.0 } let r = 1.2 * h; let (dx, dy) = (i4.f(i, "dirx") as f64, i4.f(i, "diry") as f64); o.splat(false, x + dx * 0.4 * h as f64, y + dy * 0.4 * h as f64, h.max(r * 0.8), pw, c); if kind == 0 || kind == 2 { o.dots.push((x, y, z, c * if kind == 2 { 10.0 } else { 6.0 })) } } }
+        }) }
+        // signs light the pavement in front of them
+        for s in &t.glow { let (x, y) = ((s.p[0][0] + s.p[1][0]) * 0.5, (s.p[0][1] + s.p[1][1]) * 0.5); let h = ((s.p[0][2] + s.p[2][2]) * 0.5) as f32 - t.ter.z(x, y); let k = 60.0 * std::f32::consts::PI * s.w * s.h * 0.35; let m = s.mean; let l = m.lum().max(1e-3); let r = h.clamp(2.5, 14.0); o.splat(false, x + (s.n.0 * r * 0.7) as f64, y + (s.n.1 * r * 0.7) as f64, r, k * l, m * (1.0 / l)) }
+        for b in &t.blds { if b.unit == 12 && b.cls != 9 { let f = (b.hl + 7.0) as f64; o.splat(false, b.cx + b.ax as f64 * f, b.cy + b.ay as f64 * f, 3.2, 700.0, V3(1.0, 0.93, 0.80)); let r = (b.hl + 1.5) as f64; o.splat(false, b.cx - b.ax as f64 * r, b.cy - b.ay as f64 * r, 1.8, 40.0, V3(2.6, 0.25, 0.10)) } }
+        o
+    }
+    /// cut-off lamp of `pw` lumen at height h over flat ground
+    fn splat(&mut self, up: bool, x: f64, y: f64, h: f32, pw: f32, c: V3) {
+        let v = self.v; let (sx, sy) = v.xy2s(x, y, 0.0); let r = ((h * 4.5).min(60.0) as f64 / v.ds).max(1.0); let ds = v.ds as f32; let k = pw / std::f32::consts::PI * h * h; let ny = v.ny; let cap = pw / (ds * ds).max(1.0); let g = if up { &mut self.up } else { &mut self.e };
+        for i in (sx - r).max(0.0) as usize..((sx + r).max(0.0) as usize).min(v.nx) { for j in (sy - r).max(0.0) as usize..((sy + r).max(0.0) as usize).min(ny) { let (dx, dy) = ((i as f64 + 0.5 - sx) as f32 * ds, (j as f64 + 0.5 - sy) as f32 * ds); let d2 = dx * dx + dy * dy; let f = 1.0 - (d2 / (r as f32 * ds).powi(2)).min(1.0); let q = d2 + h * h; g[i * ny + j] += c * ((k / (q * q)).min(cap) * f * f) } }
+    }
+    fn at(&self, a: &[V3], u: f64, g: f64) -> V3 { if a.is_empty() { return V3::default() } let v = &self.v; let (x, y) = ((v.sx(u) - 0.5).clamp(0.0, v.nx as f64 - 1.01), (v.sy(g) - 0.5).clamp(0.0, v.ny as f64 - 1.01)); let k = x as usize * v.ny + y as usize; let (fx, fy) = (x.fract() as f32, y.fract() as f32); a[k].mix(a[k + v.ny], fx).mix(a[k + 1].mix(a[k + v.ny + 1], fx), fy) }
+    pub fn sig(&self, h: &mut crate::sig::H) { for c in self.e.iter().chain(&self.up) { h.c(*c) } for d in &self.dots { h.f(d.0); h.f(d.1); h.fs(&[d.2]); h.c(d.3) } }
+    /// lux at a point: hz = height above ground, up = upward-facing share
+    pub fn lux(&self, u: f64, g: f64, hz: f32) -> V3 { let e = self.at(&self.e, u, g); e * (-(hz - 1.0).max(0.0) / 6.0).exp() + self.at(&self.up, u, g) * (-hz.max(0.0) / 30.0).exp() }
+}
+/// colour of light by temperature class: 0 warm .. 1 cool white
+pub fn temp(t: f32) -> V3 { V3(1.32, 0.94, 0.52).mix(V3(0.93, 1.0, 1.16), t) }
+/// lit windows of an extruded building. `lv` = observed brightness of the district 0..1
+#[allow(clippy::too_many_arguments)]
+pub fn windows(b: &Bld, s: f32, h: f32, len: f32, top: f32, fw: f32, fh: f32, px: f32, py: f32, lv: f32) -> V3 {
+    if b.unit > 0 || h < 0.0 { return V3::default() } let sd = b.seed; let tall = b.h; let mut cls = b.cls; if cls == 0 { cls = if tall > 60.0 { 1 } else if tall > 24.0 { 2 } else { 3 } }
+    if h < 4.6 && !matches!(cls, 6 | 8 | 9 | 10) && lv > 0.22 { let bay = 4.5; let i = (s / bay).floor() as i32; let r = hash2(i, 77, sd); if f01(r) < 0.25 + 0.6 * lv { let m = pulse(s, bay, 0.08, 0.92, fw) * pulse(h, 40.0, 0.01, 0.085, fh); return temp(f01(hash1(r))) * (m * (0.5 + 1.8 * f01(hash1(r ^ 9))) * lv.max(0.4)) } return V3::default() }
+    if top - h < 1.0 { return V3::default() }
+    match cls { 12 => { let r = hash2((s / 6.0).floor() as i32, (h / 3.6).floor() as i32, sd); if f01(r) < 0.06 { temp(0.8) * 0.5 } else { V3::default() } } 4 => grid_glow(sd, s, h, 4.0, 1.5, 9.0, 0.30 + 0.22 * lv, 0.40, 0.46, fw, fh, px, py), 5 => grid_glow(sd, s, h, 4.0, if tall > 30.0 { 1.5 } else { 4.0 }, 4.0, 0.35 + 0.3 * lv, 0.36, 0.30, fw, fh, px, py), 6 | 8 | 9 | 10 => grid_glow(sd, s, h, 5.0, 6.0, 6.0, 0.08 + 0.10 * lv, 0.26, 0.80, fw, fh, px, py),
+        _ => { let vil = cls == 3; let fl = if vil { 3.3 } else { 2.85 + 0.35 * rnd(sd, 32) }; let bay = if vil { 3.2 + 0.9 * rnd(sd, 7) } else { 2.7 + 2.3 * rnd(sd, 7) }; let bw = len / (len / bay).round().max(1.0); grid_glow(sd, s, h, fl, bw, bw, if vil { 0.24 + 0.2 * lv } else { 0.36 }, 0.25, 0.15, fw, fh, px, py) } }
+}
+/// lit cells: fl storey, bw window pitch, zone = width sharing one switch
+#[allow(clippy::too_many_arguments)]
+pub fn grid_glow(sd: u32, s: f32, h: f32, fl: f32, bw: f32, zone: f32, p: f32, l: f32, cool: f32, fw: f32, fh: f32, px: f32, py: f32) -> V3 {
+    let (pf, _) = crate::facade::lod(fl, 2.4 * py); let (pw, _) = crate::facade::lod(bw, 2.4 * px); let curtain = zone > bw; let near = pw <= bw * 1.01; let j = (h / pf).floor() as i32; let v = if curtain { pulse(h, pf, 0.20, 0.90, fh) } else { pulse(h, pf, 0.28, 0.80, fh) }; let u = if near { if curtain { pulse(s, pw, 0.07, 0.97, fw) } else { pulse(s, pw, 0.22, 0.74, fw) } } else { pulse(s, pw, 0.12, 0.88, fw) * if curtain { 0.92 } else { 0.65 } };
+    // offices: tenants of differing width on every floor, each with its own hours, lamps and level; homes: single rooms
+    let zone = if curtain { zone * [0.7, 1.0, 1.7, 2.6][(hash2(j / 2, 11, sd) >> 9) as usize & 3] } else { zone }; let zw = zone.max(pw); let i = (s / zw + if curtain { f01(hash2(j, 5, sd)) } else { 0.0 }).floor() as i32; let q = hash2(i, j, sd ^ 0x51); let m = (zw / zone * pf / fl).max(1.0); let whole = f01(hash2(j, 3, sd ^ 0x77)); let occ = 0.6 + 0.8 * rnd(sd, 61); let p = p * occ; let p = if curtain { if whole < p * 0.35 { 0.85 } else if whole < p * 0.35 + 0.45 { p * 1.25 } else { p * 0.30 } } else { p };
+    let a = if m < 1.5 { if f01(q) < p { let v = f01(hash1(q)); if curtain { 0.16 + 1.05 * v * v } else { 0.18 + 1.15 * v * v } } else if curtain && f01(q) < p + 0.22 { 0.07 } else { 0.012 } } else { ((p + (f01(q) - 0.5) * 1.7 * (p * (1.0 - p)).sqrt() / m.sqrt() * 1.6).max(0.02)) * 0.72 }; let house = (rnd(sd, 62) - 0.5) * 0.35;
+    let t = (cool + if curtain { house } else { 0.0 } + (f01(hash1(q ^ 31)) - 0.5) * if curtain { 0.60 } else { 0.55 } / m.sqrt()).clamp(0.0, 0.88); let ceil = if near && py < 0.7 { let e = h / pf - j as f32; if curtain { 0.30 + 1.0 * smooth(0.30, 0.88, e) } else { 0.62 + 0.75 * smooth(0.35, 0.9, e) } } else { 0.85 }; let pane = if near && curtain { let r = f01(hash2((s / pw).floor() as i32, j, sd ^ 0x19)); if r < 0.13 { 0.30 } else { 0.62 + 0.62 * r } } else { 1.0 }; temp(t) * (a * l * u * v * ceil * pane)
+}
+/// lamps and lit windows of vehicles, trains, vessels
+pub fn vehicle_glow(b: &Bld, s: f32, h: f32, len: f32, fwd: f32, pm: f32) -> V3 {
+    let band = |a: f32, z: f32| smooth(a - 0.25 * pm, a + 0.25 * pm, h) * (1.0 - smooth(z - 0.25 * pm, z + 0.25 * pm, h)); let cab = V3(1.0, 0.98, 0.90);
+    match b.unit { 11 => { if fwd.abs() > 0.5 { let lead = (fwd > 0.0 && b.seed & 2 != 0) || (fwd < 0.0 && b.seed & 1 != 0); return if lead { let e = band(0.9, 1.4) * pulse(s, len, 0.08, 0.28, 0.5 * pm).max(pulse(s, len, 0.72, 0.92, 0.5 * pm)); (if fwd > 0.0 { V3(1.0, 0.97, 0.9) * 6.0 } else { V3(2.4, 0.12, 0.05) }) * e + cab * (0.25 * band(1.6, 3.0)) } else { V3::default() } } let two = b.cls == 3 && b.seed & 4 != 0; let w = if two { band(1.2, 2.1) + band(3.05, 3.95) } else { band(1.65, 2.75) }; cab * (w * 0.95) }
+        12 if b.cls != 9 => { if fwd.abs() > 0.5 { let e = band(0.35, 0.85) * (pulse(s, len, 0.04, 0.30, 0.5 * pm) + pulse(s, len, 0.70, 0.96, 0.5 * pm)).min(1.0); (if fwd > 0.0 { V3(1.05, 0.98, 0.85) * 7.0 } else { V3(3.0, 0.14, 0.06) }) * e } else if b.cls == 2 { cab * (0.6 * (band(0.9, 1.9) + if b.h > 3.8 { band(2.6, 3.6) } else { 0.0 })) } else { V3::default() } }
+        13 if b.cls == 2 => { V3(1.15, 0.98, 0.70) * (0.9 * pulse(h, 2.5, 0.32, 0.72, (0.87 * pm).max(0.2)) * pulse(s, 1.8, 0.1, 0.85, 0.5 * pm)) } _ => V3::default() }
+}
+/// separable Gaussian blur of a w*h image
+fn gauss(a: &[V3], w: usize, h: usize, sg: f32) -> Vec<V3> {
+    let r = (sg * 2.6).ceil() as usize; let k: Vec<f32> = (0..=2 * r).map(|i| { let i = i as f32 - r as f32; (-i * i / (2.0 * sg * sg)).exp() }).collect(); let t: f32 = k.iter().sum(); let k: Vec<f32> = k.iter().map(|q| q / t).collect(); let n = w * 3; let fl = |a: &[V3]| -> Vec<f32> { a.iter().flat_map(|q| [q.0, q.1, q.2]).collect() }; let a = fl(a); let mut b = vec![0f32; n * h]; let mut p = vec![0f32; (w + 2 * r) * 3];
+    for y in 0..h { let s = &a[y * n..(y + 1) * n]; for x in 0..w + 2 * r { let q = x.clamp(r, r + w - 1) - r; p[x * 3..x * 3 + 3].copy_from_slice(&s[q * 3..q * 3 + 3]) } let o = &mut b[y * n..(y + 1) * n]; for (i, &kk) in k.iter().enumerate() { for (o, &q) in o.iter_mut().zip(&p[i * 3..i * 3 + n]) { *o += q * kk } } }
+    let mut c = vec![V3::default(); w * h]; let mut l = vec![0f32; n]; for y in 0..h { l.fill(0.0); for (i, &kk) in k.iter().enumerate() { let q = (y + i).clamp(r, r + h - 1) - r; for (o, &q) in l.iter_mut().zip(&b[q * n..(q + 1) * n]) { *o += q * kk } } for (o, q) in c[y * w..(y + 1) * w].iter_mut().zip(l.chunks_exact(3)) { *o = V3(q[0], q[1], q[2]) } } c
+}
+/// margin in pixels that `finish` needs around a tile
+pub const MARGIN: usize = 24;
+/// glare, then display transform; input and output linear, w*h incl. margins
+pub fn finish(a: Vec<V3>, w: usize, h: usize, ex: f32) -> Vec<V3> {
+    let br: Vec<V3> = a.iter().map(|c| { let l = c.lum(); *c * smooth(0.10, 1.2, l) }).collect(); let g1 = gauss(&br, w, h, 1.7); let g2 = gauss(&g1, w, h, 7.0);
+    a.iter().zip(g1.iter().zip(&g2)).map(|(c, (p, q))| { let x = (*c + *p * 0.16 + *q * 0.13) * ex; let f = |v: f32| 1.0 - (-v).exp(); let m = x.lum(); let y = V3(f(x.0), f(x.1), f(x.2)); y.mix(V3(f(m), f(m), f(m)), 0.06) }).collect()
+}

@@ -1,0 +1,18 @@
+{
+ "title": "Fishponds and villages of Doumen",
+ "lon": 113.3142,
+ "lat": 22.2592,
+ "z": 210,
+ "look": [
+  113.3215,
+  22.2685,
+  3
+ ],
+ "hfov": 66,
+ "range": 12000,
+ "sun": [
+  300,
+  16
+ ],
+ "wind": 0.5
+}

@@ -1,0 +1,97 @@
+# Module ground – areas, lines, points, big bridges
+
+Code: `src/ground/extract.py` (OSM pbf → parquet), `classes.py` (class enumeration), `bridges_src.py` (big-bridge data), `build.py` (npy output), `deckfix.py` + `bridge_overrides.json` + `clearance.json` (bridge corrections), `hktwin_dec.py` (reader of the official Hong Kong packs), `hkstreet.py` (Hong Kong street layer), `hkmerge.py` (official Hong Kong data into ln_/pt_), `detail.py`, `gendoc.py` (this file).
+Rebuild everything in the right order: `src/ground/all.sh <osm.pbf>` (about 5 min, up to 3 GB; do not run it beside another heavy job). Abutment heights depend on the terrain: rerun after a new `dem_30.tif`.
+
+## Sources
+- OpenStreetMap planet extract of 2026-12-20 for lon 111.9–115.6, lat 21.4–24.4 (all tags). Licence: ODbL 1.0 – attribution "© OpenStreetMap contributors".
+- `dem_30.tif` (terrain module) for bridge abutment heights.
+- Hong Kong surveys, taken from the compact packs in the user's own project (docs/hktwin.md): Highways Department (pavement, street-name plates, trees, lamp posts, channels, gullies, manholes, planters), Transport Department (Traffic Aids Drawings v2: lane paint, crossings, signals, railings), Lands Department (3D pedestrian network, iB1000 walls and fences, 3D-BIT00 decks), Leisure and Cultural Services Department (park trees). DATA.GOV.HK terms: free re-use, attribution to the HKSAR Government as owner of the IP.
+- Big-bridge spans, tower tops and deck heights: published figures (see `src/ground/bridges_src.py`); tower positions in Hong Kong from the LandsD Building Outline (official outlines of the tower legs).
+
+## Files (data/derived)
+- `ar_items.npy` structured `x0,y0,x1,y1 f4 | ring0 u4 | nring u2 | cls u1 | pr u1 | area f4 | h f4 | layer i1 | seed u4 | q u1`; `ar_rings.npy` u4 [M,2] (vertex start, count; first ring outer CCW, holes CW, open), `ar_verts.npy` f4 [K,2].
+  **Items are already in painter's order** (`pr` ascending, then large before small): draw them in index order. `h` only for storage tanks (47) and tagged piers.
+- `ln_items.npy` structured `x0,y0,x1,y1 f4 | cls u1 | width f4 | layer i1 | flags u1 | lanes u1 | v0 u4 | nv u4 | h f4 | seed u4`; `ln_verts.npy` f4 [K,3] x,y,z.
+  flags: 1 bridge, 2 tunnel, 4 one-way, 8 watercourse centreline that already lies in mapped water (skip when drawing), 16 viaduct, 32 stair or approach ramp that joins a footbridge (z filled, draw as stair/ramp slab on supports), 64 embankment (with 1: raised road on fill, no piers), 128 cutting (with 1: road up to 20 m below the 30 m terrain, z filled; a renderer that keeps lines above the terrain shows it on the surface). z = absolute deck height for bridges, NaN = drape on terrain (~400 odd bridges such as pipelines and dams stay NaN; tunnels are also NaN: draw dashed or hide). Bridge vertices are at most 20 m apart. `h` = tagged height (walls, tree rows, power lines), 0 unknown.
+  Items sorted by 2 km tile of the bbox centre.
+- `ar_tiles.npy` / `ln_tiles.npy` i8 [120,143,2] = (start,count) into `ar_tileidx.npy` / `ln_tileidx.npy` (u4 item indices): every item is listed in **every** 2 km tile its bbox touches (area indices ascending = draw order).
+- `pt_items.npy` structured `x f4 | y f4 | cls u1 | h f4 | seed u4` (h: tagged height; for peaks the elevation).
+- Names: `ar_names.parquet`, `ln_names.parquet` (all lines: osm way id, name, name_en, ref, bridge_name), `pt_names.parquet`.
+- `bridges.json`: big bridges for modelling – type, main span, pylons (lon/lat + PRDTM x/y, top in m above sea level, shape, pos_q, h_q), cable planes, deck height, anchorages, status, item ids of the LandsD tower outlines (`bld_csuid`).
+
+Rail classes 24 and 25 belong to the rail module (its alignments are better); they are included only as a fallback and should be skipped when `rail.json` is loaded.
+Sea, tidal water and land/sea boundary come from the terrain module (`land_mask_10.tif`, `dem_30.tif`); there is no sea polygon here.
+
+## Method and quality
+- Widths: `width` tag, else lanes × 3.4–3.6 m + shoulders, else class default (table below).
+- Bridge decks (estimated, q 2, except documented spans): graph per mode (road, foot, rail, taxiway) of all bridge segments. Abutments (nodes shared with a non-bridge way) are fixed to the terrain; between them a straight interpolation is raised to a clearance of 6.5 m + 7 m per extra layer above ground (foot 5.8/5.5, rail 8/7.5; +3.5 m over water) with a maximum grade of 4.5 % (foot 12 %, rail 2.2 %), 3 % next to documented spans; then smoothed.
+- Documented main spans fix the deck to the published height; sea viaducts get a base height (HZMB 16 m, Shenzhen–Zhongshan 20 m …).
+- River bridges: the deck in the middle of a water crossing of 90 m or more = water level + 2.3 m flood reserve + navigation clearance + girder depth (2.2 m, 3.2 m above 450 m span). Clearance: published where found (`clearance.json`, each entry with source and q), 22 m on the West River trunk, else from the width of the water (2.5 m at 90 m to 18 m at 1.5 km). Approach ramps up to 6 % (rail 1.8–2.2 %).
+- Level of stacked bridges = number of mapped bridges really crossed underneath, not the bare `layer` tag.
+- Long-span bridges with a landmark model: the deck level is set per bridge (`bridge_overrides.json` → `shared_deck`: Fulong Xijiang, Haiyin, Hedong, Huangpu N, Jiefang, Liede, Mingzhu Bay, Panyu, Panzhong, Xinguang, Yajisha, Dongping, Honghe, Nobre de Carvalho, Shenzhen Bay; `bridges_src.py`: Sai Van, Friendship, Macau Bridge), flat over the main span, 3 % ramps, up to 6 % where the bridge is short; source and q in each entry, table in `docs/landmarks_gz.md`. On the upper West River the flood reserve is larger than 2.3 m (highest navigable level 11.5 m at the Zhuhai–Zhaoqing railway bridge, 4.2 m at Wudou Bridge on the Dongping waterway); used for Fulong and Dongping only, so Jiujiang and Jiangshun may be some metres too low (q 2).
+- Tsing Ma, Kap Shui Mun, Ting Kau, Stonecutters: road surface of the official LandsD 3D map mesh every 20 m (`official_decks.json`, q 0), put in by `hkmerge.py lines`. Mid-span: Tsing Ma 76.1 m, Kap Shui Mun 57.7 m, Ting Kau 71.6 m, Stonecutters 86.3 m. Service lanes and railway of the two double-deck bridges 6.2 m below (estimated).
+- `lay` (Haixin footbridge: given height along the axis), `lower_deck` (Sai Van enclosed lanes 6.2 m below the upper deck), `steep_ramps`: last corrections in `deckfix.py`.
+- Gradient limit (`gradefix.py`, last height step): motorway 6 %, trunk 8 %, primary 10.5 % on bridges and their ramps; slip roads and minor roads keep their own gradient. Linear program per connected area: smallest sum of height changes, weighted by length; shared end points stay shared; published decks, surveyed long spans and decks over water stay, 5.8 m clearance is kept at crossings where it was there before. Heights that meet the limit are not touched. Where a deck ended at a bare abutment 4 to 8 m above the ground, the adjoining ground way is split and its raised part becomes an embankment (flags 1|64; plain bridge above 8 m), a sunken part a cutting (1|128), deeper than 20 m a tunnel (2, z filled). Ground parts may keep terrain slopes up to 11.5 %. All results of this step are estimates (q 2). `refit` in `bridge_overrides.json`: Stonecutters, Tsing Yi approach, where the survey fit had dropped onto the hillside before the Nam Wan Tunnel portal (now straight between the sound ends).
+- Left over: about 3 km of motorway, trunk and primary road steeper than 12 % outside Hong Kong, where a ramp returns to steep 30 m terrain. Ground roads away from bridges are draped on the terrain and not checked.
+- Parallel carriageways of one named bridge, less than 40 m apart and on the same layer, get one common height (`deckfix.py`). Pairs more than 1 m apart away from the abutments: 62,696 before, 484 after. The rest are motorways on slopes where one carriageway stands on the ground; list with maximum difference per bridge: `data/raw/ground/parallel_decks.json`.
+- `bridge_overrides.json`: Honghe Bridge straightened between the pylons (Sentinel-2), Jinhai Bridge road and railway on one deck at 30.2 m.
+- Pylons of the big mainland bridges: measured on Sentinel-2 (pos_q 1).
+- Storage tank heights without tag: 0.55·√area, 5–18 m (estimated).
+- OSM completeness: mainland service roads, footpaths and minor water are thinner than in Hong Kong/Macau.
+
+
+## Street-level detail for the 1:5 000 sheets (`detail.py`)
+Parallel files: row i belongs to item i of the main file; the main dtypes are unchanged.
+- **`ln_attr.npy`** (‖ `ln_items`): `oneway i1` (1 along the line, −1 against, 0 two-way) · `lanes_f u1`, `lanes_b u1` lanes along / against the line · `lanes_src u1` (1 tagged, 0 class default) · `turn_f u4`, `turn_b u4` turn arrows, 4 bit per lane, lowest nibble = leftmost lane in driving direction (1 left, 2 through, 4 right, 8 merge/U-turn; 0 = none) · `sidewalk u1` (0 unknown, 1 none, 2 left, 3 right, 4 both, 5 mapped separately) · `surface u1` (1 asphalt 2 concrete 3 paving 4 unpaved 5 wood 6 metal) · `covered u1` (roofed walkway) · `conveying i1` (escalator/moving walkway: 1 along, −1 against, 2 reversible) · `steps u2` tagged step count · `sub u1` · `drive_left u1` (1 = Hong Kong and Macau, 0 = mainland) · `lit u1` (1 yes, 2 no).
+  `sub`: footways 10 + crossing kind (10 unknown, 11 unmarked, 12 marked, 13 zebra, 14 signals, 15 signals + zebra), 20 traffic island, 21 sidewalk; walls (cls 40/41) 1 wall 2 fence 3 hedge 4 retaining wall 5 city wall; cls 46: 1 roller coaster 2 water slide.
+- **`ar_attr.npy`** (‖ `ar_items`, filled for pitches, courts, tracks, pools, playgrounds, helipads): `sport u1` · `surface u1` (1 grass 2 artificial turf 3 asphalt 4 concrete 5 tartan 6 acrylic 7 clay 8 sand 9 wood) · `rot f4` direction of the long axis (degrees counter-clockwise from E) · `L`, `W` metres of the minimum rectangle · `hoops u1` · `lit u1`.
+  `sport`: 1 basketball 2 soccer 3 tennis 4 badminton 5 running 6 volleyball 7 athletics 8 multi 9 table tennis 10 futsal 11 golf 12 skateboard 13 baseball 14 bowls 15 gateball 16 cycling 17 roller skating 18 equestrian 19 horse racing 20 handball 21 shooting 22 archery 23 beach volleyball 24 softball 25 pickleball 26 field hockey 27 cricket 28 five-a-side 29 rugby 30 swimming 31 padel 32 climbing 33 fitness 34 other.
+- **`pt_attr.npy`** (‖ `pt_items`): `dir f4` degrees counter-clockwise from E, NaN unknown · `len f4`, `wid f4` metres · `sub u1` · `q u1`.
+  Crossings (21): `dir` = direction of the road, `len` = road width to be crossed, `wid` = band width (4 m / 3.6 m, assumed), `sub & 15` = 0 unknown 1 unmarked 2 marked 3 zebra 4 signals 5 signals + zebra, `sub & 16` = refuge island. Trees of a mapped row (22): spacing 7 m assumed (q 2). Traffic signals (24): `dir` = driving direction when one-way. Metro/rail entrances (25/26): `dir` = way in (into the stair or passage), `sub` 1 step-free, 2 escalator, 4 direction known. Bus stop (28) `sub` 1 = shelter, `dir` along the road. Gate (32) `sub` 1 = lift gate. Playground (34) `sub`: 1 slide 2 swing 3 structure 4 sandpit 5 climbing frame 6 springy 7 seesaw 8 roundabout 9 basket swing 10 zip wire 11 playhouse. Cranes (8 node, 40 outline: `dir`,`len`,`wid`) `sub`: 1 portal 2 gantry 3 floor-mounted 4 tower 5 travel lift 6 ship-to-shore. Advertising (37) `sub`: 1 billboard 2 board 3 totem 4 screen 5 sign.
+- **`entrances.parquet`**: metro and rail entrances: `i` (row of pt_items), x, y, kind, `ref` (exit letter/number as mapped), name, `station_near` (nearest mapped station within 700 m, q 2), `dir_in`, level.
+- Real vs assumed: positions, kinds, exit refs, sports, surfaces, turn lanes are mapped (OSM). Assumed: lane counts where `lanes_src` = 0, crossing band width, tree spacing in rows, all walkway deck heights.
+- Footbridges: deck aims at 5.2–5.6 m above every road crossed (reached at 82 % of 10,881 crossings within 0.7 m; the rest end too close to the road for a plausible slope, median of all 5.2 m); road bridges over roads: median 6.5 m, 18 % below 4.5 m, mostly because the approach embankment or underpass is missing in the 30 m terrain; end stairs (grade ≤ 0.6) and approach ways shorter than 120 m carry the deck down (estimated, q 2).
+- Drawing hints: zebra bars run along `dir`, 0.5 m wide at 1 m pitch across `len`; in Hong Kong a signal crossing (4) has two rows of studs instead of bars; on the mainland signal crossings are painted as zebras.
+
+## Hong Kong: official data
+**In the general files** (`hkmerge.py`), so readers of ln_/pt_ get them without changes:
+- Official lines have a negative `osm_way_id` (−PedestrianRouteID) in `ln_names.parquet`. 57,445 lines with surveyed heights (q 0): footbridges and raised walkways (flags 1), subways (flags 2, **z filled**, below ground), stairs (cls 12, flags 32, z filled, also free-standing outdoor stairs). They replace 11,287 OSM ways. `ln_attr.sub`: 30 raised walkway, 31 subway, 32 stairs, **33 runs inside a building or podium (do not draw, except in cut-aways)**. `covered` 1 = roofed, `conveying` 1 = escalator or moving walkway. Widths are defaults by type (2.25–4.65 m).
+- Road decks (9,216 ways) carry the profile fitted to the 3D-BIT00 infrastructure meshes (q 1). 1,746 ways without bridge tag are split into ground part and raised approach (flags 1). Long spans over water and documented bridges keep the heights of this module: the source has no survey there (it runs Tsing Ma at 15 m instead of 70 m).
+- `pt_`: 302,009 street trees and 29,873 park trees (`h` height, `len` crown diameter, `wid` trunk diameter in m, `sub` 0 broadleaf 1 spreading 2 palm 3 flowering 4 conifer 5 eucalyptus/paperbark; street trees measured, q 0; park trees: position and species surveyed, size sampled from measured trees of the same genus, q 2). 144,995 lamp posts (`ref` = lamp number, `dir` = arm, `len` = arm length, both fitted, `h` only where a deck limits it, `sub` = fitting family, assumed). 31,078 signals (`sub` 1 vehicle 2 pedestrian, `dir` = facing). 10,840 bus stops (`sub & 1` shelter, `& 2` bench, `& 4` tactile, `>> 3` operator; `ref` = stop id;route~destination;…). 1,679 lifts (27, `h` = travel + 3 m).
+- `entrances.parquet`: 640 surveyed station exits with `z` (door level), `dir_in`, `station_code`.
+- `ln_hks.npy` u1 ‖ `ln_items`: share × 255 of a ground line lying on official pavement. **Above 128: do not draw the OSM road or footway band there, the polygons below show the true shape.**
+
+**New files** (`hkstreet.py`), same formats as `ar_`, `ln_`, `pt_` + `pt_attr`:
+- `hks_ar_*` 180,997 polygons, classes below. Side lanes (110) carry the finish in `layer` (1 asphalt 2 concrete 4 clay 5 concrete pavers 6 granite). `hks_ar_seam.npy` u1 ‖ `hks_ar_verts`: 1 = the edge starting at this vertex is a cut of the 160 m survey tiles, not a real edge (no kerb, no outline).
+- `hks_ln_*` 555,668 lines, `hks_ln_q.npy`. For paint (120/121) `lanes` = marking code RM1xxx (xxx) and `h` = phase in metres along the dash pattern. Painted/gap metres: 101 2/4 · 102 3/6 · 103 4/8 · 104 4/2 · 105 6/3 · 7, 48, 106, 107 1/1 · 108 1/3.5 · 178 .72/.64 (8 cm) · 54, 55, 58, 161 .53/.51 · 13, 15 .6/.3 double · other codes solid. Double lines: 1, 12, 14, 40; 2 = left solid + right 4/2 dashed, 3 the reverse. Single stroke 0.11 m, 11–15 0.2 m, 35–37 0.22 m; `width` = total band.
+- `hks_pt_*` 366,841 points: 50 road symbol (`sub` = RM1xxx code, `dir` = driving direction): 17/18 straight, 19/20 left, 21/22 right, 23/24 straight+left, 25/26 straight+right, 27/28 left+right, 29/30 all (odd 4 m, even 6 m long), 33 BUS LANE, 34 TRAM LANE, 47 BUS STOP, 115 give-way triangle, 135 LOOK RIGHT 望右, 136 LOOK LEFT 望左 · 51 street-name plate (name, name_en, `dir` along the plate) · 52 gully grating · 53 manhole.
+- `hks_piers.npy` 18,568 piers: x, y, `z_top` (underside of the cross head, m above sea level), `dir` across the deck, width, depth, span, kind 0 road 1 walkway 2 metro 3 light rail 4 station, q 2 (positions fitted between lanes by rule, not surveyed).
+
+| cls | polygons (`hks_ar`) | suggested RGB | | cls | lines (`hks_ln`) |
+|---|---|---|---|---|---|
+| 101 | carriageway, asphalt | 74,76,79 | | 120 | white paint |
+| 102 | carriageway, concrete | 150,150,146 | | 121 | yellow paint |
+| 103 | footway, concrete | 190,188,182 | | 122 | yellow box |
+| 104 | footway, clay pavers | 196,140,118 | | 123 | pedestrian railing 1.1 m |
+| 105 | footway, concrete pavers | 176,172,166 | | 124 | crash barrier 0.7 m |
+| 106 | footway, granite | 200,196,186 | | 125 | planter wall 0.65 m |
+| 107 | traffic island | 178,178,170 | | 126 | surface channel with grating |
+| 108 | cycle track | 162,84,70 | | 127 | sea wall, z = top (harbour only) |
+| 109 | vehicle crossing over footway | 186,184,172 | | 128 | promenade railing, z = deck |
+| 110 | side / back lane | 150,146,138 | | 129 | estate wall |
+| 111 | crossing bar (yellow) | 243,198,59 | | 130 | estate fence |
+| 112 | tactile paving | 219,173,79 | | 131 | gate |
+| 113 | boardwalk deck | 184,139,90 | | | |
+
+Not taken over: yards, planting groups and door links of the estate pack, pile positions of the quays (generated there), sports courts, pools and barriers of the park pack (same OSM objects as here). Estate walls (q 1) are moved by up to 1 m by the source project. Only pavement kept by the Highways Department is covered: 2,759 of 5,994 km of Hong Kong roads; private estates, tunnels and decks have none.
+
+## Weaknesses
+- Mainland and Macau footbridge and most bridge decks are estimates (q 2); so are the clearances with q 2 in `clearance.json`.
+- Hong Kong street polygons are cut at 160 m survey tiles; use the seam flag for outlines.
+- Station exits on podiums keep the level of the door, which can lie above the street.
+
+## Blocked hosts
+td.gd.gov.cn (Guangdong transport department, waterway clearance table 2017: `https://td.gd.gov.cn/u/cms/www/hdj/uploadfile/20170816142248608.pdf`) – not reachable; clearances from press and encyclopaedia instead.
+
+overpass-api.de (OSM tag queries, `https://overpass-api.de/api/interpreter`) – not needed, planet extract used instead. No other ground source was blocked.

@@ -1,0 +1,17 @@
+{
+ "title": "Victoria Harbour from the Peak",
+ "lon": 114.1512,
+ "lat": 22.2716,
+ "z": 425,
+ "look": [
+  114.166,
+  22.293,
+  60
+ ],
+ "hfov": 74,
+ "range": 13000,
+ "sun": [
+  284,
+  30
+ ]
+}

@@ -1,0 +1,659 @@
+"""Label placement for one product (camera, scale, page window). Writes a display list that all modes and editions share:
+place.py product.json   ->  <out>/labels.jsonl  one label per line {k, m, pl, id, b:[x0,y0,x1,y1], p:[primitives]} in page mm, origin top left, y down."""
+import json, glob, os, sys, math, functools, numpy as np, numba as nb, collections, re, unicodedata
+import pyarrow.parquet as pq, pyarrow.compute as pc, rasterio
+from rasterio.windows import Window
+from PIL import Image
+from proj import Camera
+from text import width, adv, on, full
+A = '/home/user/prd-atlas/'; D = A+'data/derived/'; HARD, RIB, MESH, OPEN, HC, HB = 1, 2, 4, 8, 16, 32      # HC, HB: taken only while openings are shown / not shown
+SC = ((HARD, 49), (HC, 17), (HB, 33))                     # scope 0 all modes, 1 with openings, 2 without: bit to set, bits that block
+L, L0, R, R0 = 1, 2, 4, 8; ALL = 15
+@nb.njit(cache=True)
+def _sum(o, x0, y0, x1, y1, hm=49):
+    H, W = o.shape; h = r = m = q = 0
+    if x0 < 0 or y0 < 0 or x1 >= W or y1 >= H: return -1, 0, 0, 0
+    for y in range(y0, y1+1):
+        for x in range(x0, x1+1):
+            v = o[y, x]
+            if v: h += (v & hm) != 0; r += (v >> 1) & 1; m += (v >> 2) & 1; q += (v >> 3) & 1
+    return h, r, m, q
+@nb.njit(cache=True)
+def _disc(o, x, y, r, bit):
+    H, W = o.shape
+    for j in range(max(0, int(y-r)), min(H, int(y+r)+2)):
+        for i in range(max(0, int(x-r)), min(W, int(x+r)+2)):
+            if (i+.5-x)**2+(j+.5-y)**2 <= r*r: o[j, i] |= bit
+@nb.njit(cache=True)
+def _probe(o, x, y, r, hm=57):
+    H, W = o.shape; h = b = m = 0; n = 0
+    for j in range(int(y-r), int(y+r)+1):
+        for i in range(int(x-r), int(x+r)+1):
+            if j < 0 or i < 0 or j >= H or i >= W: return 99, 0, 0
+            v = o[j, i]; h += (v & hm) != 0; b += (v >> 1) & 1; m += (v >> 2) & 1; n += 1
+    return h, b/n, m/n
+@nb.njit(cache=True)
+def _line(o, P, r, bit):
+    for k in range(len(P)-1):
+        d = math.hypot(P[k+1, 0]-P[k, 0], P[k+1, 1]-P[k, 1]); n = max(1, int(d/max(r*.7, 1)))
+        for i in range(n+1): _disc(o, P[k, 0]+(P[k+1, 0]-P[k, 0])*i/n, P[k, 1]+(P[k+1, 1]-P[k, 1])*i/n, r, bit)
+@nb.njit(cache=True)
+def _along(P, vis, blk, rib, W, dens):
+    """best start index of a text of W steps on a line resampled to equal steps: blk hard steps, rib ribbon share; returns index, cost"""
+    n = len(P); best = -1; bc = 1e9
+    if n < W+2: return best, bc
+    A = np.empty(n-1)
+    for i in range(n-1): A[i] = math.atan2(P[i+1, 1]-P[i, 1], P[i+1, 0]-P[i, 0])
+    st = max(1, W//24)
+    for s in range(1, n-W-1, st):
+        h = 0; v = 0; r = 0.; t = 0.; mx = 0.
+        for i in range(s, s+W): h += blk[i]; v += vis[i]; r += rib[i]
+        if h > 0 or v < .88*W: continue
+        for i in range(s, s+W-1, 1):
+            if i+6 < n-1:
+                q = abs((A[i+6]-A[i]+math.pi) % (2*math.pi)-math.pi); mx = max(mx, q)
+            t += abs((A[i+1]-A[i]+math.pi) % (2*math.pi)-math.pi)
+        e = abs((A[s+W-2]-A[s]+math.pi) % (2*math.pi)-math.pi)
+        if mx > .55 or e > 1.1 or t > 2.2: continue
+        c = t*1.5+e+6*r/W+.8*abs(s+W/2-n/2)/n
+        if c < bc: bc = c; best = s
+    return best, bc
+class Ground:
+    """terrain height at points, 5 m model of Hong Kong first"""
+    def __init__(s): s.ds = [rasterio.open(D+f) for f in ('dem_hk5.tif', 'dem_30.tif')]
+    @functools.lru_cache(200)
+    def _b(s, k, r, c): return s.ds[k].read(1, window=Window(c*512, r*512, 512, 512), boundless=True, fill_value=-9999)
+    def __call__(s, x, y):
+        x = np.atleast_1d(np.asarray(x, float)); y = np.atleast_1d(np.asarray(y, float)); z = np.full(len(x), np.nan)
+        for k, d in enumerate(s.ds):
+            c, r = ~d.transform*(x, y); c = np.floor(c).astype(int); r = np.floor(r).astype(int); m = np.isnan(z) & (c >= 0) & (r >= 0) & (c < d.width) & (r < d.height); kk = (r//512)*100000+c//512
+            for q in np.unique(kk[m]):
+                i = m & (kk == q); b = s._b(k, int(q//100000), int(q % 100000)); v = b[r[i] % 512, c[i] % 512].astype(float); v[(v < -400) | ~np.isfinite(v)] = np.nan; z[i] = v
+        return np.maximum(np.nan_to_num(z, nan=0.), 0.)
+class ZMap:
+    """height and object maps written by the renderer; unknown where a tile is missing"""
+    def __init__(s, dirs, mm): s.mm = mm; s.t = [(d, json.load(open(d+'/manifest.json'))) for d in dirs if d and os.path.exists(d+'/manifest.json')]
+    @functools.lru_cache(48)
+    def _l(s, k, c, r, q):
+        d, m = s.t[k]; f = f"{d}/{m['name'].split('_{')[0]}_{c}_{r}_{q}.png"
+        if not os.path.exists(f): return None
+        a = np.asarray(Image.open(f)); return a*.1-1000. if q == 'z' else a[..., 0] >> 4
+    def look(s, x, y, q='z'):                          # x,y page mm of the product; value of the most detailed layer that has the tile
+        x = np.atleast_1d(np.asarray(x, float)); y = np.atleast_1d(np.asarray(y, float)); out = np.full(len(x), np.nan)
+        for k in range(len(s.t)):
+            m = s.t[k][1]; px, py = s.mm(m, x, y); T = m['tile']; c = np.floor(px/T).astype(int); r = np.floor(py/T).astype(int); todo = np.isnan(out)
+            for kk in {(a, b) for a, b in zip(c[todo].tolist(), r[todo].tolist())}:
+                a = s._l(k, kk[0], kk[1], q)
+                if a is None: continue
+                i = todo & (c == kk[0]) & (r == kk[1]); out[i] = a[np.clip(((py[i]-kk[1]*T)/m['aux_div']).astype(int), 0, a.shape[0]-1), np.clip(((px[i]-kk[0]*T)/m['aux_div']).astype(int), 0, a.shape[1]-1)]
+        out[out <= -999.9] = np.nan; return out
+# ---- what appears at which scale: minimum rank at 1:5,000, 1:20,000, 1:100,000 (None = not shown), text size in mm at the same scales, colour, weight
+N = None
+SCR = dict(city=0, district=20, town=62, airport=40, island=62, peak=70, water=50, strait=45, bay=76, bridge=70, bld=74)      # lowest rank on the coarse screen levels
+KIND = dict(
+ city=((N, 80, 0), (0, 16, 11), 'place', 'B'), district=((N, 70, 0), (0, 9, 5.2), 'place', 'B'), town=((0, 0, 60), (7, 4.6, 2.9), 'place', 'B'), quarter=((40, 46, 72), (6, 3.6, 2.3), 'place', 'B'), hood=((0, 45, N), (5, 3, 2), 'place', 'M'),
+ village=((0, 34, N), (3.8, 2.5, 1.7), 'place', 'M'), hamlet=((0, 24, N), (3, 2, 1.6), 'place', 'M'), locality=((0, 28, N), (2.8, 1.9, 0), 'place', 'M'),
+ peak=((0, 24, 52), (2.8, 2.2, 1.7), 'hill', 'M'), saddle=((14, 24, N), (2.4, 1.9, 0), 'hill', 'M'), valley=((0, 30, N), (2.8, 2.2, 0), 'hill', 'M'), cave=((24, N, N), (2.2, 0, 0), 'hill', 'M'),
+ strait=((0, 48, 66), (6, 4, 2.4), 'water', 'M'), bay=((0, 45, 55), (4.6, 2.8, 1.8), 'water', 'M'), water=((18, 27, 44), (3.2, 2.3, 1.7), 'water', 'M'),
+ island=((0, 40, 58), (6, 4, 2.2), 'place', 'B'), islet=((0, 26, N), (3, 2, 1.6), 'place', 'M'), cape=((0, 32, N), (3, 2, 0), 'ink', 'M'), beach=((0, 32, N), (2.8, 2, 0), 'ink', 'M'),
+ park=((14, 36, N), (2.9, 2.2, 1.6), 'park', 'M'), forest=((12, 30, N), (3.2, 2.3, 0), 'park', 'M'), golf=((0, 30, N), (3, 2.1, 0), 'park', 'M'), wetland=((0, 24, N), (3, 2.2, 0), 'park', 'M'), square=((33, 40, N), (2.6, 2, 0), 'ink', 'M'),
+ campus=((20, 36, N), (2.6, 2, 0), 'ink', 'M'), hospital=((22, 34, N), (2.6, 2, 0), 'ink', 'M'), venue=((18, 36, N), (2.6, 2, 0), 'ink', 'M'), civic=((18, 47, N), (2.4, 1.9, 0), 'ink', 'M'), museum=((30, 46, N), (2.5, 1.9, 0), 'ink', 'M'),
+ attraction=((24, 42, 62), (2.8, 2.1, 1.6), 'ink', 'M'), monument=((18, 34, N), (2.3, 1.9, 0), 'ink', 'M'), temple=((14, 30, N), (2.3, 1.9, 0), 'ink', 'M'), viewpoint=((14, 30, N), (2.2, 1.8, 0), 'ink', 'M'), lighthouse=((0, 24, N), (2.4, 1.9, 0), 'ink', 'M'), tower=((0, 24, N), (2.4, 1.9, 0), 'ink', 'M'),
+ cemetery=((12, 30, N), (2.6, 2, 0), 'park', 'M'), estate=((12, 27, N), (2.6, 1.9, 0), 'ink', 'M'), works=((8, 24, N), (2.6, 1.9, 0), 'ink', 'M'), pier=((14, 32, N), (2.3, 1.9, 0), 'ink', 'M'), ferry=((0, 36, N), (2.5, 1.9, 0), 'ink', 'M'),
+ port=((20, 40, N), (3.4, 2.6, 1.8), 'ink', 'M'), airport=((40, 58, 74), (4.4, 3.4, 2), 'ink', 'B'), bridge=((40, 48, 74), (3, 2.3, 1.7), 'ink', 'M'), bld=((23, 58, 92), (2.25, 1.9, 1.6), 'ink', 'M'))
+PRI = dict(city=300, district=200, strait=62, island=60, airport=90, town=80, quarter=45, bridge=30, peak=30, bay=14, bld=0, estate=4, street=18, museum=4, port=30)
+SCL = (5., 20., 100.)
+def at(v, S, log=1):
+    """value of a (1:5k, 1:20k, 1:100k) triple at scale S; None spreads to the nearer half"""
+    t = math.log(S/5)/math.log(4); i, f = (0, t) if t <= 1 else (1, math.log(S/20)/math.log(5)); f = min(max(f, 0), 1); a, b = v[i], v[i+1]
+    if a is None or b is None: return (a if f < .5 else b)
+    return a+(b-a)*f
+FULLW = {0xff10+i: 0x30+i for i in range(10)} | {0xff21+i: 0x41+i for i in range(26)}
+GEN = re.compile(r'^(寫字樓|写字楼|辦公樓|办公楼|宿舍|食堂|饭堂|教学楼|教學樓|实验楼|综合楼|行政楼|体育馆|操场|停車場|会所|會所|裙楼|平台|大堂|禮堂|校門|正門|保安室|發射站|发射站|变电站|公园|公園|池塘|水库|鱼塘|无名|学校|工厂|厂房|车间|仓库|村委会|[第]?[一二三四五六七八九十\dA-Za-z]+(座|期|栋|幢|棟|號樓|号楼|楼|樓|号|號)$)')
+def wrap(t, n, f):
+    """t in at most n lines with the shortest longest line"""
+    w = t.split(' '); n = min(n, len(w)); best = {(len(w), 0): (0., [])}
+    @functools.lru_cache(None)
+    def go(i, k):
+        if i == len(w): return 0., ()
+        if k == 1: l = ' '.join(w[i:]); return f(l), (l,)
+        r = None
+        for j in range(i+1, len(w)+1):
+            l = ' '.join(w[i:j]); a, b = go(j, k-1); c = max(f(l), a)
+            if r is None or c < r[0]-1e-6: r = (c, (l,)+b)
+        return r
+    return list(go(0, n)[1])
+TRIVIA = re.compile('^鳥瞰角$|^龍景樓$|奧林匹克廣場|軍火庫|平台花園|休憩處|前地$')
+def plain(s): return unicodedata.normalize('NFC', ''.join(c for c in unicodedata.normalize('NFD', s) if not unicodedata.combining(c)))
+class Placer:
+    def __init__(s, cfg):
+        s.c = cfg; c = cfg['camera']; s.S = c['S']; s.cam = Camera(c.get('heading', 12), c.get('phi', 55), s.S, c.get('ve', 1.), c['u0'], c['v0']); s.W, s.H = cfg['size_mm']; s.g = cfg.get('grid_mm', .3); s.k = 1/s.g; s.tx = cfg.get('text', 1.)
+        os.makedirs(cfg['out'], exist_ok=True); s.o = np.zeros((int(s.H*s.k)+2, int(s.W*s.k)+2), 'u1')      # only touched parts take memory
+        s.G = Ground(); s.out = []; s.names = collections.defaultdict(list); y_ = cfg.get('layers', {}); s.zb = ZMap([y_.get('base')], s.to_layer); s.zc = ZMap([y_.get('cut'), y_.get('base')], s.to_layer)
+        cs = [(0, 0), (s.W, 0), (0, s.H), (s.W, s.H)]; e = [s.cam.ground(s.cam.u0+x*s.S, s.cam.v0-y*s.S, z) for x, y in cs for z in (0, 900)]; s.bb = min(a[0] for a in e), min(a[1] for a in e), max(a[0] for a in e), max(a[1] for a in e)
+        T = json.load(open(D+'rail.json')); s.rail = T; s.lines = {l['id']: l for l in T['lines']}; s.st = {x['id']: x for x in T['stations']}
+    def to_layer(s, m, x, y): c = m['camera']; p = m['m_per_px']; return (s.cam.u0+x*s.S-c['u0'])/p, (c['v0']-s.cam.v0+y*s.S)/p
+    def pg(s, x, y, z): u, v = s.cam.uv(x, y, z); return (u-s.cam.u0)/s.S, (s.cam.v0-v)/s.S
+    def inside(s, x, y, m=0): return -m <= x <= s.W+m and -m <= y <= s.H+m
+    def visible(s, x, y, z, tol=4., cut=0):
+        q = (s.zc if cut else s.zb).look(x, y); return ~(q > np.asarray(z)+tol)
+    def probe(s, x, y, r): return _probe(s.o, x, y, r, SC[s.sc][1] | (0 if s.sc == 2 else OPEN))
+    def test(s, b, pad=.35):
+        k = s.k; x0, y0, x1, y1 = b
+        if x0 < 1.2 or y0 < 1.2 or x1 > s.W-1.2 or y1 > s.H-1.2: return -1, 0, 0, 0
+        h, r, m, q = _sum(s.o, int(math.floor((x0-pad)*k)), int(math.floor((y0-pad)*k)), int((x1+pad)*k), int((y1+pad)*k), SC[s.sc][1]); q = 0 if s.sc == 2 else q; a = max(1, (x1-x0+2*pad)*(y1-y0+2*pad)*k*k); return h, r/a, m/a, q
+    def mark(s, b, pad=.15, bit=0): bit = bit or SC[s.sc][0]; k = s.k; s.o[max(0, int((b[1]-pad)*k)):int((b[3]+pad)*k)+1, max(0, int((b[0]-pad)*k)):int((b[2]+pad)*k)+1] |= bit
+    def put(s, kind, prims, box, m=ALL, pl=0, id=None, rank=0): s.out.append(dict(k=kind, m=m, pl=pl, id=id, r=round(rank, 1), b=[round(v, 2) for v in box], p=prims))
+    # ---- obstacles
+    def network(s):
+        V = np.load(D+'rail_verts.npy', mmap_mode='r'); rw = s.c.get('ribbon_mm', 2.4); s.markers = collections.defaultdict(list); s.arrows = []
+        for t in s.rail['tracks']:
+            a, n = t['v0'], t['nv']; p = np.asarray(V[a:a+n], 'f8')
+            if p[:, 0].max() < s.bb[0] or p[:, 0].min() > s.bb[2] or p[:, 1].max() < s.bb[1] or p[:, 1].min() > s.bb[3]: continue
+            q = np.stack(s.pg(p[:, 0], p[:, 1], p[:, 2]), 1)*s.k; _line(s.o, q, rw/2*s.k, RIB)
+        s.cuts = {}; s.hide = []
+        for i, x in s.st.items():
+            sl = next((l['slug'] for l in x['lines'] if l.get('slug')), None); f = A+f'data/stations/mesh/{sl}_cut.json'
+            if not sl or not os.path.exists(f): continue
+            c = json.load(open(f)); rings = [np.array(r) for r in _rings(c.get('lip') or [])]; z = x['ground']; pol = [np.stack(s.pg(r[:, 0], r[:, 1], z), 1) for r in rings if len(r) > 2]; pol = [p for p in pol if s.inside(*p.mean(0), 60)]
+            if not pol: continue
+            s.cuts[i] = dict(slug=sl, pol=pol); s.hide += c.get('hide_xy') or []
+            for p in pol: _fill(s.o, p*s.k, OPEN)
+        seen = set()
+        s.acut = {}; y_ = s.c.get('layers', {})                  # cut-aways move arrows to the edge of the opening
+        for d, cut in [(d, u) for d, u in ((y_.get('base'), 0), (y_.get('cut'), 1)) if d]:
+            fa = sorted(glob.glob(d+'/anchors*.json'))
+            if not fa: continue
+            m = json.load(open(d+'/manifest.json')); c = m['camera']; p = m['m_per_px']; f = lambda q: (((q[0]*p+c['u0'])-s.cam.u0)/s.S, (s.cam.v0-(c['v0']-q[1]*p))/s.S)
+            for a in (q for g in fa for q in json.load(open(g))):
+                if a['type'] == 'marker':
+                    if cut: continue
+                    A_, B_ = f(a['a']), f(a['b']); key = (a['station'], round(A_[0]), round(A_[1]))
+                    if key in seen: continue
+                    seen.add(key); s.markers[a['station']].append((A_, B_, a['z'], a['status'], _tree([((u-s.cam.u0)/s.S, (s.cam.v0-v)/s.S) for u, v in a.get('nodes') or []]) or [(A_, B_)]))
+                else:
+                    if a.get('drawn') is False: continue            # no arrow in the picture, no tag
+                    P_ = f(a['px']); key = (a['station'], a['line'], a['dir'])
+                    if cut:
+                        s.acut.setdefault(key, P_)
+                        if key not in seen: seen.add(key); s.arrows.append(dict(a, p=P_, only=1, to=[a['to'][0], -a['to'][1]]))      # shown in the opened picture alone
+                        continue
+                    if key in seen: continue
+                    seen.add(key); s.arrows.append(dict(a, p=P_, to=[a['to'][0], -a['to'][1]]))   # page y runs down
+        for i, x in s.st.items():                      # not rendered here: marker at the track points of the lines
+            if i in s.markers: continue
+            for l in x['lines']:
+                q = l.get('stops') or []
+                if q: X = np.mean([a['xy'] for a in q], 0); z = np.mean([a['z'] for a in q]); P_ = tuple(float(v) for v in s.pg(X[0], X[1], z)); s.markers[i].append((P_, P_, z, l['status'], [(P_, P_)]))
+        if s.S > 140:                                  # small scales: only interchanges of three or more lines, then none
+            n_ = {i: len({l['line'] for l in x['lines'] if l['status'] != 'P'}) for i, x in s.st.items()}; s.markers = collections.defaultdict(list, {i: v for i, v in s.markers.items() if s.S < 300 and n_[i] >= 3})
+        k = s.k
+        for v in s.markers.values():
+            for m in v:
+                for e in m[4]: _line(s.o, np.array(e)*k, 1.7*k if s.S < 50 else 1.*k, HARD)
+        if s.S < 50:
+            for a in s.arrows:
+                d = np.array([a['to'][0], a['to'][1]])
+                for p in (a['p'], s.acut.get((a['station'], a['line'], a['dir']))):
+                    if p: p = np.array(p); _line(s.o, np.array([p-d*2.6, p+d*2.6])*k, 2.*k, HARD)
+    # ---- railway labels
+    def badge(s, l, x, y, h, st, reg=0):
+        """line badge at x,y (left, top), height h; returns primitives, width"""
+        t = l['badge']; c = full(l['colour'])
+        if not t: return [], 0
+        fs = h*.76; w = max(width(t, fs, reg, 'B')+h*.5, h*1.12); st = {'O': 0, 'U': 1, 'P': 2}[st]; sw = h*.1
+        r = ['r', x+(sw/2 if st else 0), y+(sw/2 if st else 0), w-(sw if st else 0), h-(sw if st else 0), h*.16, 'plate' if st else c, c if st else None, sw if st else 0, [h*.22, h*.14] if st == 2 else None]
+        return [r, ['t', x+(w-width(t, fs, reg, 'B'))/2, y+h*.5+fs*.365, fs, 'B', reg, t, 'ink' if st else on(c), 0, None]], w
+    def exits(s):
+        import pyarrow.parquet as pq
+        E = pq.read_table(D+'entrances.parquet').to_pylist(); sur = [e for e in E if e.get('ref') and e.get('z') is not None]; tree = {}
+        for e in sur: tree.setdefault((round(e['x']/100), round(e['y']/100)), []).append(e)
+        h = 2.2*s.tx; done = []
+        for i, x in s.st.items():
+            L_ = []
+            for e in x.get('entrances') or []:
+                r = (e.get('ref') or '').strip().upper().replace('出口', '').replace('口', '')
+                if not re.fullmatch(r'[A-Z]{0,2}\d{0,2}[A-Z]?', r) or not r: continue
+                X, Y = e['xy']; z = None
+                for a in range(-1, 2):
+                    for b in range(-1, 2):
+                        for q in tree.get((round(X/100)+a, round(Y/100)+b), []):
+                            if q['ref'].upper() == r and math.hypot(q['x']-X, q['y']-Y) < 45: z = q['z'], q['x'], q['y']
+                if z: z, X, Y = z
+                else: z = float(s.G(X, Y)[0])
+                if any(q[0] == r and math.hypot(q[1]-X, q[2]-Y) < 70 for q in L_): continue
+                L_.append((r, X, Y, z))
+            sl = next((l['slug'] for l in x['lines'] if l.get('slug')), None); f = A+f'data/stations/{sl}.json'
+            if sl and os.path.exists(f):
+                q = json.load(open(f)); of = [(str(e['no']).upper(), q['ox']+e['xy'][0], q['oy']+e['xy'][1], v['z']) for v in q.get('levels', []) if not v.get('underground') for e in v.get('exits') or [] if e.get('no')]
+                L_ = [e for e in L_ if not any((o[0] == e[0] or o[0].rstrip('0123456789') == e[0]) and math.hypot(o[1]-e[1], o[2]-e[2]) < 90 for o in of)]+[o for o in of if len(o[0]) <= 3]
+            for r, X, Y, z in sorted(L_):
+                px, py = map(float, s.pg(X, Y, z))
+                if not s.inside(px, py, -h): continue
+                fs = h*.72; w = max(width(r, fs, 0, 'B')+h*.42, h); best = None
+                for dx, dy in [(0, 0), (0, -1.5), (1.5, 0), (-1.5, 0), (0, 1.5), (2.4, -2.4), (-2.4, -2.4), (0, -3.2), (3.2, 0), (-3.2, 0), (2.4, 2.4), (-2.4, 2.4), (0, 3.4), (4.5, 0), (-4.5, 0), (0, -5)]:
+                    b = (px+dx-w/2, py+dy-h/2, px+dx+w/2, py+dy+h/2); t = s.test(b, .1)
+                    if t[0]: continue
+                    c = math.hypot(dx, dy)
+                    if best is None or c < best[0]: best = c, b
+                if not best: continue
+                c, b = best; s.mark(b, .1); hid = [not bool(s.visible(px, py, z, 6., q)[0]) for q in (0, 1)]
+                for hd, md in ([(hid[0], ALL)] if hid[0] == hid[1] else [(hid[0], L0 | R0), (hid[1], L | R)]):
+                    C = ('exith', 'exithb', 'whiteh') if hd else ('exit', 'exitb', 'white'); pr = [['l', C[0], .25, [[px, py], [(b[0]+b[2])/2, (b[1]+b[3])/2]]]] if c > 1.6 else []
+                    pr += [['r', b[0], b[1], w, h, h*.16, C[0], C[1], .16, None], ['t', b[0]+(w-width(r, fs, 0, 'B'))/2, b[1]+h/2+fs*.365, fs, 'B', 0, r, C[2], 0, None]]
+                    s.put('exit', pr, b, m=md, pl=1 if x['status'] == 'P' else 0, id=i, rank=20)
+    def platforms(s):
+        """two numbers on every platform edge; first one for each platform, then the second"""
+        s.sc = 1; n = 61; d = 2.25*s.tx; fs = d*.72; job = []
+        for i, x in s.st.items():
+            if i not in s.cuts: continue
+            for l in x['lines']:
+                c = full(s.lines[l['line']]['colour']); seen = set()
+                for p in l.get('platforms') or []:
+                    r = str(p.get('ref') or '')
+                    if not r or len(r) > 3 or 'edge' not in p or r in seen: continue
+                    seen.add(r); e = np.array(p['edge'], float); t = np.r_[0, np.cumsum(np.hypot(*np.diff(e, axis=0).T))]; q = np.linspace(0, t[-1], n); px, py = s.pg(np.interp(q, t, e[:, 0]), np.interp(q, t, e[:, 1]), p['z']+1.)
+                    if not any(s.inside(a, b, -d) for a, b in zip(px, py)): continue
+                    job.append(dict(i=i, r=r, c=c, px=px, py=py, v=s.visible(px, py, p['z']+1., 1.5, 1), len=t[-1]/s.S, at=[]))
+        for rnd in (0, 1):
+            for w in sorted(job, key=lambda w: w['v'].sum()):      # the least visible edge chooses first
+                if rnd and (w['len'] < 30 or not w['at']): continue
+                best = None
+                for j in range(n):
+                    x, y, f = w['px'][j], w['py'][j], j/(n-1)
+                    if not .04 < f < .96 or not s.inside(x, y, -d): continue
+                    if rnd and (abs(f-w['at'][0]) < .35 or not w['v'][j]): continue
+                    k = (0 if w['v'][j] else 3)+min(abs(f-.22), abs(f-.78))
+                    if best and k >= best[0]: continue
+                    b = (float(x-d/2), float(y-d/2), float(x+d/2), float(y+d/2))
+                    if not s.test(b, .1)[0]: best = k, b, f
+                if not best: s.lost['platform'] += not rnd; continue
+                _, b, f = best; w['at'].append(f); r = w['r']; tw = width(r, fs, 0, 'B'); s.mark(b, .1); s.put('platform', [['c', b[0]+d/2, b[1]+d/2, d/2, w['c'], 'white', .2], ['t', b[0]+(d-tw)/2, b[1]+d/2+fs*.365, fs, 'B', 0, r, on(w['c']), 0, None]], b, m=L | R, id=w['i'], rank=10)
+        s.sc = 0
+    def incut(s, p):
+        d = s.c.get('layers', {}).get('cut')
+        if not d or not os.path.exists(d+'/manifest.json'): return False
+        m = json.load(open(d+'/manifest.json')); x, y = s.to_layer(m, np.array([p[0]]), np.array([p[1]])); return os.path.exists(f"{d}/cut_{int(x[0]//m['tile'])}_{int(y[0]//m['tile'])}_z.png")
+    def tags(s):
+        h1 = 2.5*s.tx; h2 = 1.85*s.tx; pad = .6*s.tx
+        jobs = []
+        for a in s.arrows:
+            c = s.acut.get((a['station'], a['line'], a['dir']))
+            if a.get('only'): jobs.append((a, R, None))
+            elif c and math.hypot(c[0]-a['p'][0], c[1]-a['p'][1]) > 1.2: jobs += [(dict(a, p=c), R, a['p']), (a, R0, None)]
+            else: jobs.append((a, R | R0 if c or not s.incut(a['p']) else R0, None))      # no arrow in the opened picture
+        shared = set()
+        for a, md, p0 in jobs:
+            if md == R0 and (a['station'], a['line'], a['dir']) in shared: continue
+            s.sc = 1 if md == R and not (p0 and math.hypot(p0[0]-a['p'][0], p0[1]-a['p'][1]) < 22) else 2 if md == R0 and s.cuts else 0
+            l = s.lines[a['line']]; reg = 1 if l['system'] in ('HK', 'MO') else 0; c = full(l['colour']); fg = on(c); zh, en = a.get('term_zh') or '', a.get('term_en') or ''
+            if not zh and not en: continue
+            x = s.st.get(a['station']); reg = 1 if x and s.reg(x) else 0
+            w = max(width(zh, h1, reg, 'B'), width(en, h2, reg, 'M')); H = pad*1.3+h1+h2*1.12; bh = h1*1.2; bt = l['badge']; fs = bh*.76; bw = max(width(bt, fs, reg, 'B')+bh*.5, bh*1.12) if bt else 0; aw = h1*1.05; W = w+2*pad+(bw+pad if bt else 0)+aw+pad; p = np.array(a['p']); d = np.array(a['to'], float); d /= np.hypot(*d)+1e-9; nrm = np.array([-d[1], d[0]]); best = None
+            oth = np.array([q['p'] for q in s.arrows if q is not a]) if len(s.arrows) > 1 else np.zeros((0, 2))
+            for pd in (.3, 0.):
+                for an in range(24):
+                    ux = np.array([math.cos(an*math.pi/12), math.sin(an*math.pi/12)]); al = float(ux@d); r0 = 2.2+1.3*abs(al)
+                    for off in (.3, 1.6, 3.2, 5.5, 8., 11., 14.5, 18.):
+                        e = min((W/2)/max(abs(ux[0]), 1e-6), (H/2)/max(abs(ux[1]), 1e-6)); cx, cy = p+ux*(e+r0+off); b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T = s.test(b, pd)
+                        if T[0] or T[3]: continue
+                        gd = lambda Q: np.hypot(np.maximum(np.maximum(b[0]-Q[..., 0], Q[..., 0]-b[2]), 0), np.maximum(np.maximum(b[1]-Q[..., 1], Q[..., 1]-b[3]), 0)); near = len(oth) and gd(oth).min() < gd(p)+.4
+                        k = off*.7+(1-al)*.7+T[1]*1.2+T[2]*1.+(5 if near else 0)
+                        if best is None or k < best[0]:
+                            q = np.array([min(max(p[0], b[0]), b[2]), min(max(p[1], b[1]), b[3])]); dl = math.hypot(*(q-p))
+                            if dl > 5.5: k += 1+4*sum(s.probe(*((p+(q-p)*u/dl)*s.k), 1)[0] > 0 for u in np.arange(4.4, dl-.6, .6))
+                        if best is None or k < best[0]: best = k, b
+                if best: break
+            if not best or best[0] > 19: s.lost['tag'] += 1; continue
+            b = tuple(float(v) for v in best[1]); x0 = b[0]+pad; pr = [['r', b[0], b[1], W, H, .5*s.tx, c, 'white', .18, None]]
+            if bt: pr += [['r', x0, b[1]+(H-bh)/2, bw, bh, bh*.16, 'white', None, 0, None], ['t', x0+(bw-width(bt, fs, reg, 'B'))/2, b[1]+H/2+fs*.365, fs, 'B', reg, bt, 'black', 0, None]]; x0 += bw+pad
+            pr += [['t', x0, b[1]+pad*.55+h1*.88, h1, 'B', reg, zh, fg, 0, None], ['t', x0, b[1]+pad*.55+h1+h2*.93, h2, 'M', reg, en, fg, 0, None]]
+            ac = np.array([b[2]-pad-aw/2, (b[1]+b[3])/2]); nd = np.array([-d[1], d[0]]); pr.append(['p', fg, None, 0, [(ac+d*u*aw*.5+nd*v*aw*.5).tolist() for u, v in ((1, 0), (-.8, .75), (-.35, 0), (-.8, -.75))]])
+            q = [min(max(a['p'][0], b[0]), b[2]), min(max(a['p'][1], b[1]), b[3])]; dl = math.hypot(q[0]-a['p'][0], q[1]-a['p'][1])
+            if dl > 5.5: e = [a['p'][0]+(q[0]-a['p'][0])*2.6/dl, a['p'][1]+(q[1]-a['p'][1])*2.6/dl]; _line(s.o, np.array([e, q])*s.k, .6*s.k, SC[s.sc][0]); s.put('leader', [['l', 'white', .8, [e, q]], ['c', *e, .75, 'white', None, 0], ['l', c, .45, [e, q]], ['c', *e, .55, c, None, 0]], b, m=md, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30)
+            if p0:                                     # the same plate without cut-aways, when its arrow is near too
+                q = [min(max(p0[0], b[0]), b[2]), min(max(p0[1], b[1]), b[3])]; d0 = math.hypot(q[0]-p0[0], q[1]-p0[1])
+                if d0 < 5.5: md = R | R0
+                elif d0 < 22:
+                    e = [p0[0]+(q[0]-p0[0])*2.6/d0, p0[1]+(q[1]-p0[1])*2.6/d0]
+                    if sum(s.probe(*((np.array(e)+(np.array(q)-e)*u)*s.k), 1)[0] > 0 for u in np.linspace(.1, .9, 12)) < 2: _line(s.o, np.array([e, q])*s.k, .6*s.k, SC[s.sc][0]); s.put('leader', [['l', 'white', .8, [e, q]], ['c', *e, .75, 'white', None, 0], ['l', c, .45, [e, q]], ['c', *e, .55, c, None, 0]], b, m=R0, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30); md = R | R0
+                if md != R: shared.add((a['station'], a['line'], a['dir']))
+            if a['status'] != 'O': B0 = next(v for v in pr if v[0] == 'r'); B0[6:8] = ['plate', c]; B0[8] = .4; B0[9] = [1.2, .7] if a['status'] == 'P' else None; [v.__setitem__(7, 'ink') for v in pr if v[0] == 't' and v[7] == fg]; pr[-1][1] = 'ink' if pr[-1][0] == 'p' else pr[-1][1]
+            s.mark(b, .2); s.put('tag', pr, b, m=md, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30)
+        s.sc = 0
+    def reg(s, x):
+        from gather import region
+        return int(region(*x['xy']))
+    def stations(s):
+        big = s.S < 50; H1 = at((4.4, 3.5, 2.), s.S)*s.tx; pad = .75*s.tx if big else .15
+        allm = [(i, a) for i, v in s.markers.items() for a, *_ in v]; MX = np.array([m[1] for m in allm]) if allm else np.zeros((0, 2)); MI = np.array([m[0] for m in allm])
+        todo = [x for i, x in s.st.items() if i in s.markers and any(s.inside(*m[0], -.5) for m in s.markers[i])]; lt = lambda x: all(s.lines[l['line']]['cls'] in ('lrt', 'tram', 'apm') for l in x['lines']); todo.sort(key=lambda x: (lt(x), 'OUP'.index(x['status']), -len(x['lines']), x['id'])); rg = {x['id']: s.reg(x) for x in todo}
+        def one(x, sc, last):
+            i = x['id']; h1 = H1*sc*(.86 if lt(x) else 1); h2 = h1*(.66 if big else .74); reg = 1 if rg[i] else 0; zh, en = x['zh'], x['en']; M = np.array([p for m in s.markers[i] for e in m[4] for p in e]); pill = max(s.markers[i], key=lambda m: math.hypot(m[0][0]-m[1][0], m[0][1]-m[1][1])); lp = math.hypot(pill[0][0]-pill[1][0], pill[0][1]-pill[1][1]); main = np.array(pill[:2]).mean(0) if lp > .5 else M.mean(0); LM = np.array([[pill[0][k]+(pill[1][k]-pill[0][k])*u for k in (0, 1)] for u in (0, .25, .5, .75, 1)]) if lp > .5 else M
+            order = {'O': 0, 'U': 1, 'P': 2}; ls = sorted(x['lines'], key=lambda l: order[l['status']]); seen = set(); ls = [l for l in ls if not ((s.lines[l['line']]['badge'], s.lines[l['line']]['colour']) in seen or seen.add((s.lines[l['line']]['badge'], s.lines[l['line']]['colour'])))]
+            wz = width(zh, h1, reg, 'B'); we = width(en, h2, reg, 'M'); lines_en = [en]
+            if we > max(wz*1.6, 24*s.tx if big else 14) and ' ' in en:
+                ws = en.split(' '); k = min(range(1, len(ws)), key=lambda k: max(width(' '.join(ws[:k]), h2, reg, 'M'), width(' '.join(ws[k:]), h2, reg, 'M'))); lines_en = [' '.join(ws[:k]), ' '.join(ws[k:])]; we = max(width(t, h2, reg, 'M') for t in lines_en)
+            bh = h1*.68; gap = bh*.22; bd = []; bx = 0; row = 0; wmax = max(wz, we, 5.6*bh)
+            if big:
+                for l in ls:
+                    pr, w = s.badge(s.lines[l['line']], 0, 0, bh, l['status'], reg)
+                    if not w: continue
+                    if bx and bx+w > wmax: row += 1; bx = 0
+                    bd.append((bx, row, w, l)); bx += w+gap
+            nr = row+1 if bd else 0; bw = max([b[0]+b[2] for b in bd], default=0); W = max(wz, we, bw)+2*pad; H = pad*1.5+h1+h2*1.12*len(lines_en)+nr*(bh+gap)+(gap if nr else 0)
+            src = [tuple(m) for m in M]; cut = s.cuts.get(i)
+            if cut:
+                P = np.concatenate([_res(p, 6.) for p in cut['pol']]); src += [tuple(p) for p in P]
+            cand = []
+            for sx, sy in src:
+                for rr in ((.4, 1.6, 3.2, 5.5, 8.5, 12, 16, 21, 27, 34) if big else ((.2, .8, 1.8, 3.2, 5) if sc == 1 else (.2, .8, 1.8, 3.2, 5, 7.5) if sc > .8 else (.8, 1.8, 3.2, 5, 7.5, 10, 13, 16))):
+                    r0 = 1.8 if big else 1.0
+                    for ax in range(16 if rr > 1 else 8):
+                        an = ax*math.pi/(8 if rr > 1 else 4); ux, uy = math.cos(an), math.sin(an); e = min((W/2)/max(abs(ux), 1e-6), (H/2)/max(abs(uy), 1e-6)); cx = sx+ux*(e+rr+r0); cy = sy+uy*(e+rr+r0); cand.append((rr+(0 if ux > -.3 else .3), cx, cy))
+            best = None; cand.sort()
+            for c0, cx, cy in cand:
+                if best and c0 > best[0]: break
+                b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T = s.test(b, .3)
+                if T[0] or T[3]: continue
+                dm = math.hypot(max(b[0]-main[0], 0, main[0]-b[2]), max(b[1]-main[1], 0, main[1]-b[3])); c = c0+.3*dm+30*T[1]+9.*T[2]
+                if len(MX):
+                    dd = np.hypot(np.maximum(np.maximum(b[0]-MX[:, 0], MX[:, 0]-b[2]), 0), np.maximum(np.maximum(b[1]-MX[:, 1], MX[:, 1]-b[3]), 0)); own = dd[MI == i].min(); oth = dd[MI != i].min() if (MI != i).any() else 99
+                    if oth < own: c += 9 if not cut else 4
+                if (best is None or c < best[0]) and dm > (4.2 if big else 2.2):       # the leader must not run through another name
+                    n_ = min(LM, key=lambda m: math.hypot(max(b[0]-m[0], 0, m[0]-b[2]), max(b[1]-m[1], 0, m[1]-b[3]))); q_ = (min(max(n_[0], b[0]), b[2]), min(max(n_[1], b[1]), b[3])); L_ = math.hypot(q_[0]-n_[0], q_[1]-n_[1])
+                    nx = sum(_probe(s.o, (n_[0]+(q_[0]-n_[0])*u/L_)*s.k, (n_[1]+(q_[1]-n_[1])*u/L_)*s.k, 1)[0] > 0 for u in np.arange(1.6 if big else 1.4, L_-.5, .7)) if L_ > 2 else 0
+                    if nx > 1: continue
+                    c += 6*nx
+                if best is None or c < best[0]: best = c, b, dm
+            if not best:
+                if last: s.lost['station'] += 1; s.lostn.append(zh)
+                return 0
+            c, b, dm = best; b = tuple(map(float, b)); s.mark(b, .3); ph = x['status']; pr = []; ink = 'ink' if ph == 'O' else 'soft'
+            near = min(LM, key=lambda m: math.hypot(max(b[0]-m[0], 0, m[0]-b[2]), max(b[1]-m[1], 0, m[1]-b[3]))); q = [min(max(near[0], b[0]), b[2]), min(max(near[1], b[1]), b[3])]; dl = math.hypot(near[0]-q[0], near[1]-q[1])
+            if dl > (4.2 if big else 2.2):
+                u = [(q[0]-near[0])/dl, (q[1]-near[1])/dl]; _line(s.o, np.array([near, q])*s.k, .5*s.k, HARD); st = [float(near[0]+u[0]*(1.6 if big else .8)), float(near[1]+u[1]*(1.6 if big else .8))]; q = [float(v) for v in q]; s.put('leader', [['l', 'halo', .75 if big else .45, [st, q]], ['l', 'edge', .32 if big else .18, [st, q]]], b, m=L0 | R0 if cut else ALL, pl=1 if ph == 'P' else 0, id=i, rank=40)
+            if big:                                    # plate; without the row of planned lines when those are switched off
+                rw = max([q[1]+1 for q in bd if q[3]['status'] != 'P'], default=0); H0 = H-(nr-rw)*(bh+gap)-(gap if nr and not rw else 0); pl_ = ['r', b[0], b[1], W, H, .8*s.tx, 'plate', None, 0, None]
+                if rw < nr and ph != 'P': s.put('station', [pl_], b, pl=1, id=i, rank=39); s.put('station', [[*pl_[:4], H0, *pl_[5:]]], b, pl=2, id=i, rank=39)
+                else: pr.append(pl_)
+            hw = 0 if big else .32; y = b[1]+pad*.6+h1*.88; al = 0 if big or b[0] > main[0] else (1 if b[2] < main[0] else .5); IW = W-2*pad
+            pr.append(['t', b[0]+pad+al*(IW-wz), y, h1, 'B', reg, zh, ink, hw, 'halo']); y = b[1]+pad*.6+h1
+            for t in lines_en: pr.append(['t', b[0]+pad+al*(IW-width(t, h2, reg, 'M')), y+h2*.93, h2, 'M', reg, t, ink, hw, 'halo']); y += h2*1.12
+            y += gap*1.2; s.put('station', pr, b, pl=1 if ph == 'P' else 0, id=i, rank=40+len(ls))
+            for bx, row, w, l in bd: p2, _ = s.badge(s.lines[l['line']], b[0]+pad+bx, y+row*(bh+gap), bh, l['status'], reg); s.put('badge', p2, b, pl=1 if l['status'] == 'P' or ph == 'P' else 0, id=i, rank=40)
+            s.stn[zh].append(((b[0]+b[2])/2, (b[1]+b[3])/2)); s.stn[en].append(s.stn[zh][-1])
+            return 1
+        for sc in ((1, .85, .72) if not big else (1, .85)):
+            todo2 = [x for x in todo if not one(x, sc, sc == (.85 if big else .72))]; allx = todo if sc == 1 else allx; todo = todo2
+        todo = allx
+        if big:                                        # station dots for the modes without ribbons
+            for x in todo:
+                for a, b, z, stt, sg in s.markers[x['id']]:
+                    m = R0 | (0 if x['id'] in s.cuts else R); pr = [['l', c_, w_, [[float(e[0][0]), float(e[0][1])], [float(e[1][0])+.001, float(e[1][1])]]] for c_, w_ in (('black', 3.1), ('white', 2.3)) for e in sg] if a != b else [['c', float(a[0]), float(a[1]), 1.35, 'white', 'black', .4]]
+                    s.put('dot', pr, (min(a[0], b[0])-1.6, min(a[1], b[1])-1.6, max(a[0], b[0])+1.6, max(a[1], b[1])+1.6), m=m, pl=1 if stt == 'P' else 0, id=x['id'], rank=60)
+    # ---- names of places, nature, buildings
+    def block(s, zh, en, h, reg, wt, cx, cy, al, color, extra=None, hw=None):
+        """two centred (al .5) or aligned lines around cx (alignment point), top cy; returns primitives, box"""
+        h2 = max(h*.72, 1.45*s.tx) if zh else h; hc = 'placeh' if color == 'place' else 'halo'; hw = hw or min(.36, .1+h*.075)*s.tx; rows = ([(zh, h, wt)] if zh else [])+[(t, h2, 'M' if wt == 'B' else 'M') for t in (en or [])]+([(extra, h2, 'R')] if extra else []); w = max(width(t, q, reg, k) for t, q, k in rows); x0 = cx-al*w; y = cy; pr = []
+        for t, q, k in rows: pr.append(['t', x0+al*(w-width(t, q, reg, k)), y+q*.88, q, k, reg, t, color, hw, hc]); y += q*1.1
+        return pr, (x0, cy, x0+w, y)
+    def points(s):
+        x0, y0, x1, y1 = s.bb; F = pc.field; t = pq.read_table(D+'carto_pts.parquet', filters=(F('x') > x0) & (F('x') < x1) & (F('y') > y0) & (F('y') < y1)).to_pylist(); T = []
+        for r in t:
+            K = KIND.get(r['kind']); mn = at(K[0], s.S) if K else None
+            if mn is None or r['rank'] < mn-(6 if s.S < 5 else 0): continue
+            if s.c.get('screen') and s.S > 70 and r['rank'] < SCR.get(r['kind'], 101)+(0 if s.S < 150 else 12 if s.S < 300 else 25): continue
+            r['z'] = 0.; r['pri'] = r['rank']+PRI.get(r['kind'], 0); T.append(r)
+        z = s.G([r['x'] for r in T], [r['y'] for r in T]) if T else []; T2 = []
+        for r, g in zip(T, z):
+            if r['kind'] in ('venue', 'square', 'monument', 'viewpoint', 'bld', 'estate') and TRIVIA.search(r['zh'] or '') and s.S < 50: continue
+            if not r['zh'] and r['reg'] and r['kind'] in ('monument', 'venue', 'viewpoint', 'square') and r['rank'] < 40: continue     # statues and the like
+            if r['zh']: r['zh'] = re.sub(r'（[^）]*）$', '', r['zh']) or r['zh']
+            r['g'] = float(g); r['z'] = r['g']+(r['dz'] if r['dz'] == r['dz'] else 0); r['p'] = tuple(float(v) for v in s.pg(r['x'], r['y'], r['z']))
+            if s.inside(*r['p']): T2.append(r)
+        return T2
+    def sdup(s, zh, en, x, y):
+        d = 150 if s.S < 12 else 60 if s.S < 50 else 12
+        return any(abs(q[0]-x) < d and abs(q[1]-y) < d for n in (zh, en) if n for q in s.stn.get(n, ()))
+    def dup(s, zh, en, x, y, d, kids=0):
+        for n in (zh, en):
+            if not n: continue
+            for q in s.names.get(n, ()):
+                if abs(q[0]-x) < d and abs(q[1]-y) < d: return 1
+        if kids:
+            for n in s.cell.get((int(x//30), int(y//30)), ()):
+                if zh and n and len(n) >= 3 and (zh.startswith(n) or n.startswith(zh)): return 1
+        return 0
+    def generic(s, r):
+        kd = r['kind']; K = KIND[kd]; reg = 1 if r['reg'] else 0; zh, en = r['zh'], r['en']; h = at(K[1], s.S)*s.tx
+        if not h: return
+        if s.c.get('screen') and s.S > 30: h = min(h, {'city': 4.4, 'district': 2.9, 'town': 2., 'quarter': 1.8, 'peak': 1.55, 'water': 1.55, 'river': 1.6, 'strait': 1.8, 'bay': 1.6}.get(kd, 1.7))
+        if en and not r['reg']: en = plain(en)
+        if en and len(en) > 6: en = re.sub(r'\s*[(（].*$', '', en) or en
+        if zh and kd in ('quarter', 'hood') and zh.endswith('街道') and len(zh) > 3: zh = zh[:-2]
+        if zh: zh = zh.translate(FULLW)
+        if zh and len(zh) > 14 and kd in ('estate', 'works', 'bld', 'campus'): return
+        if zh and not en and re.fullmatch(r'[\d\W]+', zh): return
+        if kd in ('village', 'hamlet', 'locality', 'estate', 'works') and not r['reg'] and s.S > 12: en = None if zh else en
+        if zh and GEN.match(zh): return
+        x, y = r['p']; S = s.S; R_ = r['r']/S
+        D_ = {'bld': 26., 'peak': 40, 'estate': 40}.get(kd, 60. if kd != 'city' else 1e3)
+        if s.sdup(zh, en, x, y): return
+        if s.dup(zh, en, x, y, D_, kd in ('bld', 'estate', 'campus', 'hospital', 'venue', 'civic', 'park', 'attraction', 'museum', 'temple', 'square')): return
+        if kd in ('town', 'quarter', 'hood', 'village', 'hamlet') and zh and any(abs(q[0]-x) < 45 and abs(q[1]-y) < 45 for w in ('镇', '村', '街', '') for q in s.stn.get(zh.rstrip('镇村')+w, ())): return
+        if kd == 'bld': h *= 1+min(max(r['rank']-45, 0), 40)/90
+        wmax = max(h*8, 21*s.tx) if kd not in ('city', 'district') else 99; ens = []
+        if en:
+            h2 = max(h*.72, 1.45*s.tx) if zh else h; ens = [en]
+            if width(en, h2, reg, 'M') > wmax and ' ' in en:
+                n = min(3, math.ceil(width(en, h2, reg, 'M')/(wmax*1.12))); ens = wrap(en, n, lambda t: width(t, h2, reg, 'M')); mw = max(width(t, h2, reg, 'M') for t in ens)
+                if mw > wmax*1.6 and n < 3: ens = wrap(en, n+1, lambda t: width(t, h2, reg, 'M'))
+                if max(width(t, h2, reg, 'M') for t in ens) > 2.2*wmax: return
+        sym = []; m = .9*s.tx; extra = None
+        if kd == 'peak':
+            q = .95*s.tx; sym = [['p', K[2], 'halo', .5, [[x-q, y+q*.55], [x+q, y+q*.55], [x, y-q*1.1]]]]
+            if r['h'] == r['h'] and abs(r['h']-r['g']) < max(60, .3*r['h']): extra = f"{r['h']:.0f} m"
+        elif kd in ('monument', 'temple', 'viewpoint', 'ferry', 'cave', 'lighthouse', 'tower', 'museum', 'civic', 'saddle') or (kd in ('hospital', 'campus', 'venue', 'attraction') and r['src'] == 'poi'): sym = [['c', x, y, .5*s.tx, K[2], 'halo', .35]]
+        _, B = s.block(zh, ens, h, reg, K[3], 0, 0, .5, K[2], extra); W = B[2]; H = B[3]; W = B[2]-B[0]; cand = []
+        if sym:
+            if s.test((x-1, y-1, x+1, y+1), 0)[0]: return
+            for c0, cx, ty, al in ((0, x+m+.5, y-H/2, 0), (.2, x, y-m-H, .5), (.3, x-m-.5, y-H/2, 1), (.4, x, y+m, .5), (.6, x+m, y-m*.4-H, 0), (.7, x+m, y+m*.4, 0), (.8, x-m, y-m*.4-H, 1), (.9, x-m, y+m*.4, 1)): cand.append((c0, cx, ty, al))
+        elif kd == 'bld':
+            up = min(R_, 5)*.55
+            for c0, dx, ty in ((0, 0, y-H/2), (.2, 0, y-up-H), (.6, 0, y+up*.6), (.9, 0, y+up+1.5), (1., W/2+R_, y-H/2), (1., -W/2-R_, y-H/2), (1.3, 0, y-up-H-2), (1.5, W*.35, y-up-H-.5), (1.5, -W*.35, y-up-H-.5)): cand.append((c0, x+dx, ty, .5))
+        else:
+            big = kd in ('city', 'district', 'town', 'quarter', 'hood', 'strait', 'bay', 'island', 'airport'); rr = {'city': 85., 'district': 22.}.get(kd) if S >= 15 and kd in ('city', 'district') else max(R_*.45, 4 if not big else h*2.6)
+            for f in ((0, .08, .16, .25, .35, .45, .6, .8, 1.) if kd in ('city', 'district') else (0, .35, .7, 1.)):
+                for a in range(1 if f == 0 else 10): an = a*math.pi/5; cand.append((f*1.6, x+rr*f*math.cos(an), y+rr*.8*f*math.sin(an)-H/2, .5))
+        if kd == 'bld' and r['rank'] >= 62:
+            for q in (2.5, 5, 8, 12, 16):
+                if q > 5 and S >= 15: break
+                for a in range(16): an = a*math.pi/8; cand.append((1.4+q*.09, x+math.cos(an)*(W/2+q), y+math.sin(an)*(H/2+q)-H/2, .5))
+        if kd == 'bld':
+            if r['rank'] >= 38 and kd in ('civic', 'museum', 'campus', 'hospital') and s.S < 12:   # stands behind something: aim at the roof
+                for up in (0, 12, 25, 40, 60):
+                    if bool(s.visible(x, y-up*s.cam.cph/s.S if hasattr(s.cam, 'cph') else y-up*math.cos(math.radians(55))/s.S, r['z']+up, 8.)[0]): y -= up*math.cos(math.radians(55))/s.S; r['z'] += up; break
+            if not bool(s.visible(x, y, r['z'], 8.)[0]): return
+        elif sym and kd != 'peak':
+            if not bool(s.visible(x, y, r['z'], 12.)[0]): return
+        gone = s.ghost(r, x, y) if kd == 'bld' and s.cuts else 0
+        if gone == 1:                                  # drawn as glass while the station is open: name at the foot of the building
+            s.sc = 1; ft = (r['z']-r['g'])*math.cos(math.radians(55))/S; bg = None
+            for f in (.75, .85, .67, .95, 1.05, .6, .52, .45):
+                yy = y+ft*f; zf = r['z']-(r['z']-r['g'])*min(f, 1)
+                if not bool(s.visible(x, yy, zf, 10., 1)[0]): continue
+                for dx in (0, .25, -.25, .5, -.5)+((.75, -.75, 1., -1., 1.2, -1.2) if r['rank'] >= 62 and f > .6 else ()):
+                    b = (x+dx*W-W/2, yy-H/2, x+dx*W+W/2, yy+H/2); T_ = s.test(b, .3)
+                    if T_[0] or T_[3]: continue
+                    c = abs(f-.75)*2+abs(dx)*1.5+2*T_[1]+.6*T_[2]
+                    if bg is None or c < bg[0]: bg = c, x+dx*W, yy-H/2
+            if bg:
+                pr, b = s.block(zh, ens, h, reg, K[3], bg[1], bg[2], .5, K[2]+'l', extra); s.mark(b, .25); s.put(kd, [[*v[:9], v[9]+'l'] if v[0] == 't' else v for v in pr], b, m=L | R, rank=r['pri']); s.known(zh, en, b)
+        s.sc = 2 if gone else 0
+        best = None; wm = {'bld': .6, 'peak': .5}.get(kd, 2.2)
+        for c0, cx, ty, al in cand:
+            bx0 = cx-al*W; b = (bx0, ty, bx0+W, ty+H); T_ = s.test(b, .45 if kd != 'bld' else .3)
+            if T_[0] or T_[3]: continue
+            c = c0+4*T_[1]+wm*T_[2]
+            if best is None or c < best[0]: best = c, cx, ty, al
+        if not best: s.lost[kd] += 1; s.lostn += [(r['zh'] or r['en'], round(r['rank']))] if r['rank'] > 30 and s.S < 12 else []; return
+        lim = 3.4
+        if best[0] > lim: s.lost[kd] += 1; return
+        pr, b = s.block(zh, ens, h, reg, K[3], best[1], best[2], best[3], K[2], extra); s.mark(b, .25)
+        if sym: s.mark((x-1, y-1, x+1, y+1), 0); pr = sym+pr
+        if kd == 'bld' and best[0] > 1.55:             # label away from its building: thin line to the roof
+            q = [min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3])]; dl = math.hypot(q[0]-x, q[1]-y)
+            if dl > 1.2 and not s.probe(x*s.k, y*s.k, .5*s.k)[0]:
+                ln = [['l', 'halo', .5, [[x, y], q]], ['l', K[2], .2, [[x, y], q]], ['c', x, y, .42, K[2], 'halo', .25]]
+                u = np.linspace(0, 1, 40); iy = np.clip((y+(q[1]-y)*u)*s.k, 0, s.o.shape[0]-1).astype(int); ix = np.clip((x+(q[0]-x)*u)*s.k, 0, s.o.shape[1]-1).astype(int)
+                if not gone and (s.o[iy, ix] & OPEN).any(): s.put('leader', ln, b, m=L0 | R0, rank=r['pri'])      # a line never crosses an opening
+                else: pr = ln+pr
+                _line(s.o, np.array([[x, y], q])*s.k, .4*s.k, SC[s.sc][0])
+        s.put(kd, pr, b, m=L0 | R0 if gone else ALL, rank=r['pri']); s.known(zh, en, b)
+    def known(s, zh, en, b):
+        c = ((b[0]+b[2])/2, (b[1]+b[3])/2)
+        for n in (zh, en):
+            if n: s.names[n].append(c)
+        for i in range(-1, 2):
+            for j in range(-1, 2): s.cell[int(c[0]//30)+i, int(c[1]//30)+j].append(zh or en)
+    def ghost(s, r, x, y):
+        """while the stations are open: 0 building as usual, 1 drawn as glass, 2 removed"""
+        if any(math.hypot(q[0]-r['x'], q[1]-r['y']) < 25 for q in s.hide): return 2
+        gx, gy = [v.ravel() for v in np.meshgrid(x+np.linspace(-4, 4, 5), y+np.linspace(-1, 7, 5))]; zc = s.zc.look(gx, gy); zb = s.zb.look(gx, gy); hb = max(12, .3*(r['z']-r['g'])); ok = np.isfinite(zc) & np.isfinite(zb) & (zb < 9e3); m = ok & (zb > r['g']+hb)
+        if ok.sum() > 12: return int(m.sum() > 0 and (zc[m] < zb[m]-8).mean() > .5)
+        ft = (r['z']-r['g'])*math.cos(math.radians(55))/s.S; f = np.linspace(.03, .5, 8); zc = s.zc.look(np.full(8, x), y+ft*f); m = np.isfinite(zc) & (zc < 9e3)      # no picture without openings here: compare with the height of the roof
+        return int(ft > 2 and m.sum() > 4 and (zc[m] < r['z']-(r['z']-r['g'])*f[m]-hb).mean() > .7)
+    # ---- names along lines
+    def lines_in(s):
+        F = pc.field; x0, y0, x1, y1 = s.bb; t = pq.read_table(D+'carto_lines.parquet', filters=(F('x1') > x0) & (F('x0') < x1) & (F('y1') > y0) & (F('y0') < y1)).to_pylist(); out = []; S = s.S
+        for r in t:
+            if r['tun'] and S > 8: continue
+            c = r['cls']; mm = r['len']/S
+            if r['typ'] == 'river': ok = mm > (12 if S < 8 else 34 if S < 50 else 60); sz = min(1.7+mm/120, at((3.6, 3.2, 2.2), S)); pri = 40+mm/12
+            elif r['typ'] == 'bridge': ok = mm > 14 and S < 50; sz = at((2.5, 2., 1.6), S); pri = 34+mm/8
+            elif r['typ'] == 'ref': ok = mm > 18 and (S < 50 or c == 1); sz = at((2.1, 1.9, 1.5), S); pri = 26-c
+            else:
+                lim = 12 if S <= 8 else 5 if S <= 14 else 4 if S <= 25 else 1 if S <= 60 else 0; ok = c <= lim and mm > (9 if S < 8 else 16); sz = at(({1: 2.5, 2: 2.4, 3: 2.3, 4: 2.2, 5: 2.}.get(c, 1.85), {1: 2.2, 2: 2.2, 3: 2.1, 4: 1.9}.get(c, 1.7), 1.6), S); pri = 18+{1: 26, 2: 26, 3: 22, 4: 17, 5: 11, 6: 4, 8: 2}.get(c, 0)+min(mm/40, 8)
+            if ok: r['sz'] = sz*s.tx; r['pri'] = pri; out.append(r)
+        return out
+    def street(s, r):
+        V = s.V[r['v0']:r['v0']+r['nv']].astype('f8'); S = s.S; cb = s.bb; m = (V[:, 0] > cb[0]-50) & (V[:, 0] < cb[2]+50) & (V[:, 1] > cb[1]-50) & (V[:, 1] < cb[3]+50)
+        if m.sum() < 2: return
+        z = V[:, 2]; n_ = np.isnan(z)
+        if n_.any(): z[n_] = s.G(V[n_, 0], V[n_, 1])
+        X, Y = s.pg(V[:, 0], V[:, 1], z); st = .5*s.tx; d = np.r_[0, np.cumsum(np.hypot(np.diff(X), np.diff(Y)))]
+        if d[-1] < 6: return
+        n = int(d[-1]/st)+1; q = np.arange(n)*st; P = np.stack([np.interp(q, d, X), np.interp(q, d, Y)], 1); Z = np.interp(q, d, z); ker = (15 if r['typ'] == 'river' and S > 20 and n > 60 else 9) if n > 30 else 5
+        if n > ker*2: pad = ker//2; E = np.concatenate([np.repeat(P[:1], pad, 0), P, np.repeat(P[-1:], pad, 0)]); P = np.stack([np.convolve(E[:, k], np.ones(ker)/ker, 'valid') for k in (0, 1)], 1)
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]          # smoothing shortens the line: even steps again, or letters overlap
+        if d[-1] < 6: return
+        n = int(d[-1]/st)+1; q = np.arange(n)*st; Z = np.interp(q, d, Z); P = np.stack([np.interp(q, d, P[:, k]) for k in (0, 1)], 1)
+        zh, en = r['zh'], r['en']; reg = 1 if r['reg'] else 0; h = r['sz']; color = 'water' if r['typ'] == 'river' else 'ink'
+        if en and not r['reg']: en = plain(en)
+        if en: en = re.sub(r'\s*[(（].*$', '', en) or en
+        if r['typ'] == 'ref': return s.shield(r, P, Z)
+        vis = s.visible(P[:, 0], P[:, 1], Z, 5. if r['typ'] != 'river' else 8.).astype('i8'); blk = np.zeros(n, 'i8'); rib = np.zeros(n)
+        for i in range(n): a, b, _ = _probe(s.o, P[i, 0]*s.k, P[i, 1]*s.k, h*.62*s.k); blk[i] = a > 0; rib[i] = b
+        gap = {'river': 170, 'bridge': 1e4}.get(r['typ'], 110 if r['cls'] <= 4 else 200); name = zh or en; hw = min(.34, .1+h*.07)*s.tx; put = 0; full = 0
+        two = zh and en and r['typ'] != 'river'
+        opts = [(f'{zh}  {en}', 0)]+([(None, 0)] if two and r['cls'] <= 6 else [])+[(zh, 0), (en, 1)] if two else [(f'{zh}  {en}', 0), (zh, 0)] if zh and en else [(name, 0)]
+        for text, only in opts:
+            if text is None:                           # two lines along the road
+                if any(s.stack(r, P, vis, rib, zh, en, h*q, reg, color, hw, name, gap, st) for q in (1, .86, .74)): put += 1; break
+                continue
+            if only and not put: break
+            nm = en if only else name; h0 = h; lat = 1 if only else 0
+            nz = 0 if lat else len(zh) if zh and en and text != zh else len(text) if zh else 0; hs = [h if k < nz or not zh else h*.82 for k in range(len(text))]; a = adv(text, reg, 'M'); w = sum(x*y for x, y in zip(a, hs)); Wn = int(w/st)+2
+            for rep in range(12):
+                i, c = _along(P, vis, blk, rib, Wn, 0)
+                if i < 0 or c > 4.5: break
+                mid = P[i+Wn//2]
+                if any(math.hypot(mid[0]-q[0], mid[1]-q[1]) < gap for q in s.names.get(nm, ())): blk[i+Wn//2-2:i+Wn//2+3] = 1; continue
+                seg = P[i:i+Wn+1]
+                if s.flip(seg, w): seg = seg[::-1]
+                pos = (len(seg)-1)*st/2-w/2; xy = []; tt = np.arange(len(seg))*st
+                for ch, aw, hh in zip(text, a, hs):
+                    e = aw*hh; A_ = [np.interp(pos+k*e, tt, seg[:, 0]) for k in (-.4, 1.4)]; B_ = [np.interp(pos+k*e, tt, seg[:, 1]) for k in (-.4, 1.4)]; an = math.atan2(B_[1]-B_[0], A_[1]-A_[0]); cx = np.interp(pos+e/2, tt, seg[:, 0]); cy = np.interp(pos+e/2, tt, seg[:, 1]); base = .36*h
+                    xy.append([round(float(cx-math.cos(an)*e/2-math.sin(an)*base), 3), round(float(cy-math.sin(an)*e/2+math.cos(an)*base), 3), round(an, 4)]); pos += e
+                _line(s.o, seg*s.k, h*.62*s.k, HARD); b = (seg[:, 0].min()-h, seg[:, 1].min()-h, seg[:, 0].max()+h, seg[:, 1].max()+h); s.put(r['typ'], [['g', round(q_, 3), 'M', reg, text[a_:b_], color, round(hw, 3), 'halo', xy[a_:b_]] for a_, b_, q_ in ((0, nz, h), (nz, len(text), h*.82 if zh else h)) if b_ > a_], tuple(map(float, b)), rank=r['pri']); s.names[nm].append(tuple(mid)); put += 1; full = text != zh; blk[max(0, i-int(gap/st)+Wn):i+int(gap/st)] = 1
+            if put and (only or not two or full): break
+    def glyphs(s, text, h, reg, seg, st, pos, off):
+        a = adv(text, reg, 'M'); xy = []; tt = np.arange(len(seg))*st
+        for aw in a:
+            e = aw*h; A_ = [np.interp(pos+k*e, tt, seg[:, 0]) for k in (-.6, 1.6)]; B_ = [np.interp(pos+k*e, tt, seg[:, 1]) for k in (-.6, 1.6)]; an = math.atan2(B_[1]-B_[0], A_[1]-A_[0]); cx = np.interp(pos+e/2, tt, seg[:, 0]); cy = np.interp(pos+e/2, tt, seg[:, 1])
+            xy.append([round(float(cx-math.cos(an)*e/2-math.sin(an)*off), 3), round(float(cy-math.sin(an)*e/2+math.cos(an)*off), 3), round(an, 4)]); pos += e
+        return xy
+    def stack(s, r, P, vis, rib, zh, en, h, reg, color, hw, name, gap, st):
+        h2 = h*.8; wz = width(zh, h, reg, 'M'); we = width(en, h2, reg, 'M'); w = max(wz, we); Wn = int(w/st)+2; n = len(P); blk = np.zeros(n, 'i8'); half = (h+h2)*.55; got = 0
+        for i in range(n): a, b, _ = _probe(s.o, P[i, 0]*s.k, P[i, 1]*s.k, half*s.k); blk[i] = a > 0
+        for rep in range(12):
+            i, c = _along(P, vis, blk, rib, Wn, 0)
+            if i < 0 or c > 4.6: break
+            mid = P[i+Wn//2]
+            if any(math.hypot(mid[0]-q[0], mid[1]-q[1]) < gap for q in s.names.get(name, ())): blk[i+Wn//2-2:i+Wn//2+3] = 1; continue
+            seg = P[i:i+Wn+1]; seg = seg[::-1] if s.flip(seg, w) else seg; L_ = (len(seg)-1)*st; pr = [['g', round(q, 3), 'M', reg, t, color, round(hw, 3), 'halo', s.glyphs(t, q, reg, seg, st, (L_-u)/2, o)] for t, q, u, o in ((zh, h, wz, -h*.06), (en, h2, we, h2*.95))]
+            _line(s.o, seg*s.k, half*s.k, HARD); b = (seg[:, 0].min()-half, seg[:, 1].min()-half, seg[:, 0].max()+half, seg[:, 1].max()+half); s.put(r['typ'], pr, tuple(map(float, b)), rank=r['pri']); s.names[name].append(tuple(mid)); s.names[en].append(tuple(mid)); got += 1; blk[max(0, i-int(gap/st)+Wn):i+int(gap/st)] = 1
+        return got
+    def flip(s, seg, w): return seg[-1, 0] < seg[0, 0]-(0 if abs(seg[-1, 0]-seg[0, 0]) > .15*w else (1e9 if seg[-1, 1] < seg[0, 1] else -1e9))
+    def shield(s, r, P, Z):
+        t = r['zh']; g = 130.
+        if r['reg'] == 1:
+            if not re.fullmatch(r'\d{1,2}', t): return
+            f, c, e = 'road_b', 'white', 'white'
+        elif re.fullmatch(r'[GS]\d{1,4}', t): n = len(t); f, c, e = ('road_g', 'white', 'white') if (t[0] == 'G' and n != 4) or (t[0] == 'S' and n < 4) else ('road_r', 'white', 'white') if t[0] == 'G' else ('road_y', 'black', 'white')
+        else: return
+        h = r['sz']*1.35; fs = r['sz']; w = max(width(t, fs, 0, 'B')+h*.5, h*1.1); vis = s.visible(P[:, 0], P[:, 1], Z, 5.); step = max(1, int(6/.5))
+        for i in list(range(len(P)//2, len(P), step))+list(range(len(P)//2-step, 0, -step)):
+            x, y = map(float, P[i])
+            if not vis[i] or any(math.hypot(x-q[0], y-q[1]) < g for q in s.names.get('#'+t, ())): continue
+            b = (x-w/2, y-h/2, x+w/2, y+h/2); T_ = s.test(b, .4)
+            if T_[0] or T_[3] or T_[1] > .1: continue
+            s.mark(b, .2); s.names['#'+t].append((x, y)); s.put('ref', [['r', b[0], b[1], w, h, h*.2, f, e, .16, None], ['t', b[0]+(w-width(t, fs, 0, 'B'))/2, y+fs*.365, fs, 'B', 0, t, c, 0, None]], b, rank=r['pri'])
+    def run(s):
+        s.sc = 0; s.lost = collections.Counter(); s.lostn = []; s.cell = collections.defaultdict(list); s.stn = collections.defaultdict(list); s.network()
+        g_ = s.generic
+        def generic(r): g_(r); s.sc = 0
+        s.generic = generic; P = s.points(); top = 66 if s.S < 12 else 200; isf = lambda r: r['kind'] == 'city' or r['kind'] == 'bld' and r['rank'] >= top and r['src'] == 'model'; first = [r for r in P if isf(r) and r['kind'] != 'city']
+        for r in first:                                # keep the station box off the heads of well-known towers
+            if s.visible(*r['p'], r['z'], 8.)[0]: _disc(s.o, r['p'][0]*s.k, (r['p'][1]+1.5)*s.k, 3.2*s.k, MESH)
+        if s.S <= 10: s.exits(); s.platforms()
+        for r in [r for r in P if r['kind'] == 'city']: s.generic(r)
+        s.stations()
+        for r in sorted(first, key=lambda r: (-r['rank'], r['zh'] or '')): s.generic(r)
+        if s.S < 50: s.tags()
+        s.V = np.load(D+'carto_line_verts.npy', mmap_mode='r')
+        for r in sorted([('p', r) for r in P if not isf(r)]+[('l', r) for r in s.lines_in()], key=lambda q: (-q[1]['pri'], q[1]['zh'] or q[1]['en'] or '', q[1].get('x', q[1].get('x0')))): s.generic(r[1]) if r[0] == 'p' else s.street(r[1])
+        Z = dict(leader=1, dot=2, exit=3, platform=4, station=5, badge=6, tag=7); s.out.sort(key=lambda o: Z.get(o['k'], 0))
+        bad = collections.Counter()                    # names, boxes and lines over an opening while it is shown
+        for o in s.out:
+            if not s.cuts or not o['m'] & (L | R) or o['k'] in ('exit', 'platform') or (o['k'], o['r']) == ('leader', 30): continue      # numbers and tag lines belong there
+            if o['k'] == 'leader': Q = np.concatenate([np.linspace(v[3][0], v[3][-1], 60) for v in o['p'] if v[0] == 'l'])
+            elif any(v[0] == 'g' for v in o['p']): Q = np.array([w[:2] for v in o['p'] if v[0] == 'g' for w in v[8]])
+            else: b = o['b']; Q = np.stack([g.ravel() for g in np.meshgrid(np.linspace(b[0], b[2], 24), np.linspace(b[1], b[3], 12))], 1)
+            Q = (Q*s.k).astype(int); ok = (Q[:, 0] >= 0) & (Q[:, 1] >= 0) & (Q[:, 0] < s.o.shape[1]) & (Q[:, 1] < s.o.shape[0]); n = int((s.o[Q[ok, 1], Q[ok, 0]] & OPEN > 0).sum())
+            if n: bad[o['k']] += 1; print('over opening', o['k'], o['id'], next((v for v in o['p'] if v[0] == 't'), ['']*7)[6], n)
+        if s.cuts: print('over openings', dict(bad))
+        with open(s.c['out']+'/labels.jsonl', 'w') as f:
+            for o in s.out: o['p'] = json.loads(json.dumps(o['p'], default=float), parse_float=lambda v: round(float(v), 3)); f.write(json.dumps(o, ensure_ascii=False, separators=(',', ':'))+'\n')
+        print(collections.Counter(o['k'] for o in s.out).most_common()); print('no room', s.lost.most_common(), s.lostn[:20])
+def _tree(p):
+    """shortest links between the stops of one interchange, as the renderer draws them"""
+    if not p: return []
+    if len(p) == 1: return [(p[0], p[0])]
+    inn, e = [0], []
+    while len(inn) < len(p): d, i, k = min((math.dist(p[i], p[k]), i, k) for i in inn for k in range(len(p)) if k not in inn); inn.append(k); e.append((p[i], p[k]))
+    return e
+def _rings(o):
+    if o and isinstance(o[0], (int, float)): return []
+    if o and isinstance(o[0][0], (int, float)): return [o]
+    # polygon lists: first ring of each polygon is the outline
+    if o and isinstance(o[0][0][0], (int, float)): return [o[0]]
+    return [r for p in o for r in _rings(p)]
+def _res(p, st):
+    p = np.concatenate([p, p[:1]]); d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; q = np.arange(0, d[-1], st); return np.stack([np.interp(q, d, p[:, 0]), np.interp(q, d, p[:, 1])], 1)
+def _fill(o, p, bit):
+    from PIL import ImageDraw
+    x0, y0 = np.floor(p.min(0)).astype(int)-1; x1, y1 = np.ceil(p.max(0)).astype(int)+2; im = Image.new('L', (int(x1-x0), int(y1-y0))); ImageDraw.Draw(im).polygon([(float(a-x0), float(b-y0)) for a, b in p], fill=1); m = np.asarray(im, bool); H, W = o.shape; a0, b0 = max(0, -y0), max(0, -x0); Y1, X1 = min(H, y1), min(W, x1)
+    if Y1 > max(y0, 0) and X1 > max(x0, 0): o[max(y0, 0):Y1, max(x0, 0):X1][m[a0:a0+Y1-max(y0, 0), b0:b0+X1-max(x0, 0)]] |= bit
+if __name__ == '__main__': Placer(json.load(open(sys.argv[1]))).run()

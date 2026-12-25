@@ -1,0 +1,17 @@
+{
+ "title": "Sha Tin with the East Rail and Tuen Ma lines",
+ "lon": 114.203,
+ "lat": 22.39,
+ "z": 290,
+ "look": [
+  114.1895,
+  22.3778,
+  -30
+ ],
+ "hfov": 66,
+ "range": 9000,
+ "sun": [
+  262,
+  36
+ ]
+}

@@ -1,0 +1,610 @@
+{
+ "comment": "Hand-checked corrections of bridge geometry and deck level, applied by build.py lines. lon/lat WGS84, z = m above sea level. shared_deck: deck_z = top of the carriageway, one value or one per axis point; foot: applies to the footbridge ways instead of roads.",
+ "straight": [
+  {
+   "bridge": "洪鹤大桥",
+   "ways": [
+    885161043
+   ],
+   "line": [
+    [
+     113.42484,
+     22.16389
+    ],
+    [
+     113.4412,
+     22.1729
+    ]
+   ],
+   "blend": 300,
+   "source": "Sentinel-2 mosaic: deck straight between the pylons"
+  },
+  {
+   "bridge": "洪鹤大桥",
+   "ways": [
+    885161044
+   ],
+   "line": [
+    [
+     113.42493,
+     22.16375
+    ],
+    [
+     113.44129,
+     22.17276
+    ]
+   ],
+   "blend": 300,
+   "source": "same"
+  }
+ ],
+ "shared_deck": [
+  {
+   "bridge": "金海大桥",
+   "ways": [
+    915916467,
+    915916468
+   ],
+   "rail": true,
+   "deck_z": 30.2,
+   "r": 45,
+   "source": "tower 137 m minus 106.8 m above deck (thepaper.cn); road and railway on one level",
+   "axis": [
+    [
+     113.454035,
+     22.093506
+    ],
+    [
+     113.45539,
+     22.094185
+    ],
+    [
+     113.458314,
+     22.095599
+    ],
+    [
+     113.461238,
+     22.097012
+    ],
+    [
+     113.464172,
+     22.098443
+    ],
+    [
+     113.465605,
+     22.099122
+    ]
+   ]
+  },
+  {
+   "bridge": "富龙西江特大桥",
+   "rail": false,
+   "deck_z": 34.0,
+   "q": 2,
+   "r": 25,
+   "source": "clearance 22 m (class I West River, as Gaoming and Jiujiang) + highest navigable level c. 8.5 m (rule: between 2.9 m at the estuary and 11.5 m at the Zhuhai-Zhaoqing railway bridge, transport dept.) + girder 3.5 m",
+   "axis": [
+    [
+     112.844738,
+     22.999846
+    ],
+    [
+     112.840403,
+     22.996483
+    ]
+   ]
+  },
+  {
+   "bridge": "海印大桥",
+   "rail": false,
+   "deck_z": 14.0,
+   "q": 1,
+   "r": 25,
+   "source": "clearance 8.7 m (Wikipedia yue), girder 3.0 m (published), highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.281611,
+     23.111638
+    ],
+    [
+     113.282093,
+     23.113154
+    ]
+   ]
+  },
+  {
+   "bridge": "鹤洞大桥",
+   "rail": false,
+   "deck_z": 39.5,
+   "q": 1,
+   "r": 25,
+   "source": "clearance 34 m (press, encyclopaedia), composite girder c. 3 m, highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.249881,
+     23.082966
+    ],
+    [
+     113.246648,
+     23.081693
+    ]
+   ]
+  },
+  {
+   "bridge": "黄埔大桥 (北汊)",
+   "rail": false,
+   "deck_z": 65.7,
+   "q": 1,
+   "r": 25,
+   "source": "pylon 226.14 m in total, 160.45 m above deck (structurae.net); clearance 55 m",
+   "axis": [
+    [
+     113.482132,
+     23.08082
+    ],
+    [
+     113.484136,
+     23.08374
+    ]
+   ]
+  },
+  {
+   "bridge": "解放大桥",
+   "rail": false,
+   "deck_z": 12.6,
+   "q": 2,
+   "r": 25,
+   "source": "clearance 8.7 m (cruise operator page), deck 1.5 m, highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.259113,
+     23.113451
+    ],
+    [
+     113.258721,
+     23.114113
+    ]
+   ]
+  },
+  {
+   "bridge": "猎德大桥",
+   "rail": false,
+   "deck_z": 16.0,
+   "q": 2,
+   "r": 25,
+   "source": "clearance 10 m (summary of the design drawings, co188.com), box girder c. 3.5 m, highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.328525,
+     23.112324
+    ],
+    [
+     113.32842,
+     23.114299
+    ]
+   ]
+  },
+  {
+   "bridge": "明珠湾大桥",
+   "rail": false,
+   "deck_z": 37.0,
+   "q": 2,
+   "r": 30,
+   "source": "clearance 24 m (Baidu Baike) + 2.4 m water + c. 10.5 m between lower chord and upper road deck (estimated)",
+   "axis": [
+    [
+     113.556844,
+     22.741842
+    ],
+    [
+     113.55956,
+     22.744868
+    ]
+   ]
+  },
+  {
+   "bridge": "番禺大桥",
+   "rail": false,
+   "deck_z": 39.5,
+   "q": 1,
+   "r": 25,
+   "source": "clearance 34 m (Wikipedia zh), girder c. 3 m, highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.335589,
+     23.046734
+    ],
+    [
+     113.336394,
+     23.050083
+    ]
+   ]
+  },
+  {
+   "bridge": "番中大桥",
+   "rail": false,
+   "deck_z": 28.5,
+   "q": 2,
+   "r": 25,
+   "source": "clearance 22 m (waterway class; 24 m at the railway bridge downstream) + 2.7 m water + girder 3.8 m",
+   "axis": [
+    [
+     113.373018,
+     22.765703
+    ],
+    [
+     113.375342,
+     22.76799
+    ]
+   ]
+  },
+  {
+   "bridge": "新光大桥",
+   "rail": false,
+   "deck_z": 40.0,
+   "q": 1,
+   "r": 30,
+   "source": "clearance 34 m (cces.net.cn), girder c. 3.5 m, highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.321442,
+     23.050927
+    ],
+    [
+     113.32172,
+     23.054783
+    ]
+   ]
+  },
+  {
+   "bridge": "丫髻沙大桥",
+   "rail": false,
+   "deck_z": 39.5,
+   "q": 1,
+   "r": 30,
+   "source": "clearance 34 m x 137 m (cnbridge.cn), deck c. 3 m, highest navigable level 2.4 m (Xinguang: 7.4 m Guangzhou city datum)",
+   "axis": [
+    [
+     113.270447,
+     23.061246
+    ],
+    [
+     113.267523,
+     23.059444
+    ]
+   ]
+  },
+  {
+   "bridge": "东平大桥",
+   "rail": false,
+   "deck_z": 25.5,
+   "q": 1,
+   "r": 30,
+   "source": "clearance > 18 m (Wikipedia zh) + highest navigable level c. 4.7 m (4.19 m at Wudou Bridge downstream, transport dept.) + deck 2.8 m",
+   "axis": [
+    [
+     113.117908,
+     22.975713
+    ],
+    [
+     113.117875,
+     22.978422
+    ]
+   ]
+  },
+  {
+   "bridge": "洪鹤大桥",
+   "rail": false,
+   "deck_z": 38.0,
+   "q": 1,
+   "r": 30,
+   "source": "clearance 32 m (MSA chart correction 2026-08-0231) + highest navigable level 2.9 m + composite girder 3.2 m",
+   "axis": [
+    [
+     113.426804,
+     22.164877
+    ],
+    [
+     113.439325,
+     22.171773
+    ]
+   ]
+  },
+  {
+   "bridge": "嘉樂庇總督大橋",
+   "rail": false,
+   "deck_z": 35.0,
+   "q": 1,
+   "r": 25,
+   "source": "highest point of the deck 35 m above sea level (dsop.gov.mo); navigation opening from Sentinel-2 (fender arcs)",
+   "axis": [
+    [
+     113.545489,
+     22.1797
+    ],
+    [
+     113.545311,
+     22.1805
+    ]
+   ]
+  },
+  {
+   "bridge": "深圳灣大橋 (HK)",
+   "rail": false,
+   "deck_z": 42.0,
+   "q": 1,
+   "r": 25,
+   "source": "deck level of the documented spans (bridges_src.py), carried over the side spans beside the pylon",
+   "axis": [
+    [
+     113.957502,
+     22.474398
+    ],
+    [
+     113.954505,
+     22.477282
+    ]
+   ]
+  },
+  {
+   "bridge": "深圳湾大桥 (SZ)",
+   "rail": false,
+   "deck_z": 42.0,
+   "q": 1,
+   "r": 25,
+   "source": "deck level of the documented spans (bridges_src.py), carried over the side spans beside the pylon",
+   "axis": [
+    [
+     113.949154,
+     22.483962
+    ],
+    [
+     113.947366,
+     22.487009
+    ]
+   ]
+  }
+ ],
+ "level_caps": [
+  {
+   "bridge": "金海大桥",
+   "lon": 113.4675,
+   "lat": 22.0998,
+   "r": 260,
+   "z_max": 32.0,
+   "source": "small island hill beside the main bridge: deck passes in a notch, not above the summit (rule)"
+  }
+ ],
+ "lay": [
+  {
+   "bridge": "海心桥",
+   "ways": [
+    1024168459,
+    1024168461
+   ],
+   "stairs": [
+    898186209,
+    1024168462
+   ],
+   "q": 1,
+   "source": "footbridge; clearance >= 10 m (Baidu Baike) + 2.4 m water + deck 2.2 m = 15 m at mid-span; parabola and 10 % end ramps estimated",
+   "axis": [
+    [
+     113.314747,
+     23.112412
+    ],
+    [
+     113.314632,
+     23.112316
+    ],
+    [
+     113.31449,
+     23.112257
+    ],
+    [
+     113.314341,
+     23.112215
+    ],
+    [
+     113.314199,
+     23.112153
+    ],
+    [
+     113.314059,
+     23.112089
+    ],
+    [
+     113.313932,
+     23.112007
+    ],
+    [
+     113.313825,
+     23.111903
+    ],
+    [
+     113.31374,
+     23.111782
+    ],
+    [
+     113.313668,
+     23.111654
+    ],
+    [
+     113.313626,
+     23.111515
+    ],
+    [
+     113.313599,
+     23.111372
+    ],
+    [
+     113.313575,
+     23.11123
+    ],
+    [
+     113.313563,
+     23.111086
+    ],
+    [
+     113.313568,
+     23.110941
+    ],
+    [
+     113.313592,
+     23.110799
+    ],
+    [
+     113.31364,
+     23.110661
+    ],
+    [
+     113.313694,
+     23.110526
+    ],
+    [
+     113.313764,
+     23.110396
+    ],
+    [
+     113.31385,
+     23.110277
+    ],
+    [
+     113.313958,
+     23.110173
+    ],
+    [
+     113.314086,
+     23.110091
+    ],
+    [
+     113.314222,
+     23.11002
+    ],
+    [
+     113.314365,
+     23.109962
+    ],
+    [
+     113.314514,
+     23.109917
+    ],
+    [
+     113.314668,
+     23.109903
+    ],
+    [
+     113.314824,
+     23.109916
+    ],
+    [
+     113.314978,
+     23.10994
+    ],
+    [
+     113.315131,
+     23.109969
+    ],
+    [
+     113.315284,
+     23.109994
+    ],
+    [
+     113.315439,
+     23.110007
+    ],
+    [
+     113.315576,
+     23.109938
+    ]
+   ],
+   "deck_z": [
+    1.6,
+    3.2,
+    4.8,
+    6.4,
+    8.0,
+    9.6,
+    11.21,
+    12.81,
+    13.89,
+    14.26,
+    14.56,
+    14.78,
+    14.92,
+    14.99,
+    14.99,
+    14.91,
+    14.75,
+    14.52,
+    14.22,
+    13.84,
+    13.38,
+    12.86,
+    12.25,
+    11.57,
+    10.82,
+    9.99,
+    9.08,
+    8.0,
+    6.4,
+    4.8,
+    3.2,
+    1.6
+   ]
+  }
+ ],
+ "lower_deck": [
+  {
+   "bridge": "西灣大橋",
+   "ways": [
+    404512917,
+    404563703
+   ],
+   "above": [
+    46510094,
+    164166938,
+    138279939,
+    698529420
+   ],
+   "drop": 6.2,
+   "source": "enclosed lower deck inside the box girder (two lanes each way); depth estimated"
+  }
+ ],
+ "steep_ramps": [
+  {
+   "bridge": "西灣大橋",
+   "ways": [
+    138279940,
+    404512916
+   ],
+   "factor": 2.0,
+   "source": "slip roads that leave the main bridge about 85 m from the pylon: steeper than the 4.5 % rule, else they pull the deck down"
+  }
+ ],
+ "refit": [
+  {
+   "bridge": "昂船洲大橋 (Tsing Yi approach)",
+   "ways": [
+    1343460358,
+    1343460357,
+    1343460352,
+    692867018
+   ],
+   "q": 2,
+   "source": "the fitted survey profile drops onto the hillside below the viaduct (to 40.6 m) before the Nam Wan Tunnel portal; straight between the sound ends 63.5 m and 59.7 m"
+  },
+  {
+   "bridge": "昂船洲大橋 (Tsing Yi approach)",
+   "ways": [
+    1343460353,
+    711324904,
+    681882383,
+    1343460351,
+    692867019
+   ],
+   "q": 2,
+   "source": "same, other carriageway: 69.2 m to 61.9 m"
+  }
+ ]
+}

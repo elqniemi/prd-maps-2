@@ -1,0 +1,36 @@
+//! JSON scene configuration (every field optional; see docs/renderer.md)
+use serde::Deserialize; use std::collections::HashMap;
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Camera { pub heading: f64, pub phi: f64, #[serde(rename = "S")] pub s: f64, pub ve: f64, pub ve_b: Option<f64>, pub u0: f64, pub v0: f64 }
+impl Default for Camera { fn default() -> Self { Camera { heading: 12.0, phi: 55.0, s: 100.0, ve: 1.0, ve_b: None, u0: 0.0, v0: 0.0 } } }
+#[derive(Deserialize, Clone, Debug, Default)] #[serde(default, deny_unknown_fields)]
+pub struct Center { pub lon: Option<f64>, pub lat: Option<f64>, pub x: Option<f64>, pub y: Option<f64>, pub z: f64, pub w_mm: f64, pub h_mm: f64 }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Sun { pub az: f64, pub alt: f64, pub soft_deg: f64, pub strength: f32, pub sky: f32, pub warm: [f32; 3], pub cool: [f32; 3], pub bounce: f32 }
+impl Default for Sun { fn default() -> Self { Sun { az: 232.0, alt: 42.0, soft_deg: 1.3, strength: 0.98, sky: 0.46, warm: [1.0, 0.955, 0.87], cool: [0.86, 0.95, 1.12], bounce: 0.30 } } }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Layers { pub terrain: bool, pub water: bool, pub buildings: bool, pub trees: bool, pub areas: bool, pub lines: bool, pub decks: bool, pub meshes: bool, pub rooftop: bool, pub facades: bool, pub outline: bool, pub contours: bool, pub shadows: bool, pub ao: bool, pub points: bool, pub containers: bool, pub stations: bool, pub rail: bool, pub vehicles: bool, pub signs: bool }
+impl Default for Layers { fn default() -> Self { Layers { terrain: true, water: true, buildings: true, trees: true, areas: true, lines: true, decks: true, meshes: true, rooftop: true, facades: true, outline: true, contours: true, shadows: true, ao: true, points: true, containers: true, stations: false, rail: true, vehicles: true, signs: true } } }
+/// `keep=false`: pit – terrain/buildings inside the polygon are removed down to `z` (m msl). `keep=true`: block diagram – only the inside is drawn.
+#[derive(Deserialize, Clone, Debug, Default)] #[serde(default, deny_unknown_fields)]
+pub struct Cut { pub poly: Vec<[f64; 2]>, pub lonlat: bool, #[serde(rename = "box")] pub bx: Option<[f64; 5]>, pub z: f64, pub keep: bool, pub buildings: bool }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct MeshRef { pub file: String, pub lon: Option<f64>, pub lat: Option<f64>, pub x: f64, pub y: f64, pub z: Option<f64>, pub rot: f64, pub scale: f64, pub ug: bool, pub ve: bool }
+impl Default for MeshRef { fn default() -> Self { MeshRef { file: String::new(), lon: None, lat: None, x: 0.0, y: 0.0, z: None, rot: 0.0, scale: 1.0, ug: false, ve: true } } }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Data { pub dir: String, pub dem: Vec<String>, pub landcover: String, pub land_mask: String, pub canopy: String, pub albedo: String, pub buildings: String, pub areas: String, pub lines: String, pub models: String, pub stations: String, pub rail_status: String, pub style: Option<String>, pub cache: String, pub mesh_cache_mb: usize, pub tiff_cache_mb: usize, pub flat_z: Option<f32> }
+impl Default for Data { fn default() -> Self { Data { dir: "/home/user/prd-atlas/data/derived".into(), dem: vec!["dem_hk5.tif".into(), "dem_30.tif".into()], landcover: "landcover_10.tif".into(), land_mask: "land_mask_10.tif".into(), canopy: "canopy_4.tif".into(), albedo: "albedo_10.tif".into(), buildings: "bld_".into(), areas: "ar_".into(), lines: "ln_".into(), models: "../models".into(), stations: "../stations/mesh".into(), rail_status: "O".into(), style: None, cache: "/home/user/prd-atlas/data/tmp_renderer".into(), mesh_cache_mb: 700, tiff_cache_mb: 160, flat_z: None } } }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Look { pub albedo_mix: f32, pub saturation: f32, pub exposure: f32, pub contrast: f32, pub ao: f32, pub ao_px: f32, pub outline: f32, pub haze: f32, pub relief: f32, pub reflect: Option<f32>, pub facade: f32, pub tree_cell_px: f64, pub water_relief: f32, pub contour: f32, pub seed: u32, pub far_haze_m: f32, pub light: Vec<String>, pub night_exposure: f32, /* 0 shades every sample, else samples of one surface in a pixel are shaded together */ pub adapt: f32, /* sky visibility is shared by blocks of n x n pixels; 0 = every sample */ pub ao_block: u32, /* samples per pixel edge that decide geometry (tree clumps, ground grid, small roof parts, lamp heads); 0 = ss. For reference pictures with more samples */ pub geo_ss: u32 }
+impl Default for Look { fn default() -> Self { Look { albedo_mix: 0.5, saturation: 1.0, exposure: 1.0, contrast: 1.0, ao: 1.0, ao_px: 90.0, outline: 1.0, haze: 1.0, relief: 1.0, reflect: None, facade: 1.0, tree_cell_px: 1.35, water_relief: 1.0, contour: 1.0, seed: 1, far_haze_m: 0.0, light: vec!["day".into()], night_exposure: 3.0, adapt: 0.03, ao_block: 1, geo_ss: 0 } } }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Out { pub dir: String, pub prefix: String, pub aux: bool, pub aux_div: usize, pub single: Option<String>, pub jpeg: u8, pub grid: usize, pub sparse: bool, pub symbols: Vec<String>, pub ribbon_mm: f64, /* tile list {grids: {name: {folder, runs: [[row, c0, c1]]}}} and the grids of it to render */ pub tiles: Option<String>, pub set: Vec<String>, /* write _id.png too */ pub id: bool }
+impl Default for Out { fn default() -> Self { Out { dir: "/home/user/prd-atlas/out/tiles".into(), prefix: "t".into(), aux: true, aux_div: 1, single: None, jpeg: 0, grid: 0, sparse: false, symbols: vec![], ribbon_mm: 2.4, tiles: None, set: vec![], id: true } } }
+#[derive(Deserialize, Clone, Debug)] #[serde(default, deny_unknown_fields)]
+pub struct Scene { #[serde(skip)] pub raw: String,
+    pub camera: Camera, pub window_mm: Option<[f64; 4]>, pub center: Option<Center>, pub dpi: f64, pub m_per_px: Option<f64>, pub ss: usize, pub tile: usize, pub sun: Sun, pub layers: Layers, pub data: Data, pub look: Look,
+    pub colors: HashMap<String, String>, pub cuts: Vec<Cut>, pub xray: f32, pub meshes: Vec<MeshRef>, pub background: Option<String>, pub transparent: bool, pub out: Out, pub zmax: f64, pub far_m: Option<f64>, pub near_m: Option<f64>, #[serde(skip)] pub g_far: f64, #[serde(skip)] pub g_near: f64, pub studio: bool, #[serde(rename = "_comment")] pub comment: String,
+}
+impl Default for Scene { fn default() -> Self { Scene { raw: String::new(), camera: Default::default(), window_mm: None, center: None, dpi: 400.0, m_per_px: None, ss: 3, tile: 512, sun: Default::default(), layers: Default::default(), data: Default::default(), look: Default::default(), colors: Default::default(), cuts: vec![], xray: 0.0, meshes: vec![], background: None, transparent: false, out: Default::default(), zmax: 2900.0, far_m: None, near_m: None, g_far: f64::INFINITY, g_near: f64::NEG_INFINITY, studio: false, comment: String::new() } } }
+/// "#rrggbb"
+pub fn rgb(s: &str) -> [u8; 3] { let n = u32::from_str_radix(s.trim_start_matches('#'), 16).unwrap_or(0xff00ff); [(n >> 16) as u8, (n >> 8) as u8, n as u8] }

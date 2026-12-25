@@ -1,0 +1,122 @@
+{
+ "default": {
+  "aspect": 2.0,
+  "wind": 1.3
+ },
+ "skyline_tst": {
+  "title": "Central and Wan Chai from Tsim Sha Tsui",
+  "lon": 114.17235,
+  "lat": 22.29235,
+  "h": 9,
+  "look": [
+   114.1655,
+   22.2795,
+   60
+  ],
+  "level": 1,
+  "cy": 0.74,
+  "hfov": 74,
+  "range": 9000,
+  "signs": 3500,
+  "near": 260,
+  "sun": [
+   284,
+   30
+  ]
+ },
+ "mongkok": {
+  "title": "Nathan Road, Mong Kok",
+  "lon": 114.16985,
+  "lat": 22.31668,
+  "h": 21,
+  "look": [
+   114.16875,
+   22.32204,
+   10
+  ],
+  "hfov": 68,
+  "range": 6000,
+  "wet": 0.55,
+  "near": 300,
+  "ground": [
+   [
+    0.1,
+    6000,
+    250
+   ],
+   [
+    0.5,
+    5000,
+    1100
+   ],
+   [
+    3.0,
+    4000,
+    5000
+   ],
+   [
+    12.0,
+    3000,
+    14000
+   ]
+  ],
+  "sun": [
+   205,
+   62
+  ]
+ },
+ "futian": {
+  "title": "Futian from Lianhuashan",
+  "lon": 114.05404,
+  "lat": 22.55586,
+  "h": 9,
+  "look": [
+   114.05363834475963,
+   22.54,
+   90
+  ],
+  "hfov": 66,
+  "range": 11000,
+  "signs": 3500,
+  "sun": [
+   262,
+   38
+  ]
+ },
+ "zhujiang": {
+  "title": "Zhujiang New Town and Canton Tower",
+  "lon": 113.3318,
+  "lat": 23.1012,
+  "h": 95,
+  "look": [
+   113.3205,
+   23.115,
+   90
+  ],
+  "hfov": 76,
+  "range": 11000,
+  "signs": 3000,
+  "sun": [
+   236,
+   40
+  ]
+ },
+ "kwuntong": {
+  "title": "Kwun Tong Road with the elevated Kwun Tong line",
+  "lon": 114.2222,
+  "lat": 22.31425,
+  "look": [
+   114.2262,
+   22.31235,
+   17
+  ],
+  "hfov": 72,
+  "range": 7000,
+  "near": 350,
+  "sun": [
+   262,
+   38
+  ],
+  "z": 40
+ }
+}

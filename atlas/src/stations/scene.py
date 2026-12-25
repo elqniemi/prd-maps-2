@@ -1,0 +1,125 @@
+"""scenes from one station dictionary: the in-map cut-away (map camera, true scale) and the plate (own azimuth, block of city with the excavated station)"""
+import numpy as np, json, os, shapely
+from shapely.geometry import Polygon, MultiPolygon, Point
+from shapely.ops import unary_union
+from mesh import *; import build as Bd, ground as Gr, dress as D, city as Ct
+from view import View
+A = '/home/user/prd-atlas/data/'
+def allp(S): return unary_union([l['poly'].buffer(0) for l in S['levels']]+[u['g'] for l in S['levels'] for u in l['units'] if u['k'] == 'track'])
+def trim(S):
+    """storeys whose published outline takes in car parks and driveways or a whole shopping centre: only the surroundings of the mapped rooms are drawn"""
+    for l in S['levels']:
+        u = unary_union([q['g'].buffer(0) for q in l['units'] if q['k'] != 'road']+[Polygon()])
+        if u.is_empty or l['poly'].area < 1500 or l['poly'].area < 1.35*u.area: continue
+        q = l['poly'].buffer(0).intersection(u.buffer(9, join_style=2).buffer(-5.5, join_style=2)); l['poly'] = MultiPolygon([p for p in polys(q) if p.area > 25]); l['trimmed'] = True; us = []
+        for q in l['units']:
+            if q['k'] == 'road': q['g'] = MultiPolygon([p for p in polys(q['g'].buffer(0).intersection(l['poly'])) if p.area > 12])
+            if not q['g'].is_empty: us.append(q)
+        l['units'] = us
+def set_under(S, H):
+    for l in S['levels']:
+        g = [q for q in polys(l['poly'])] or [q for u in l['units'] for q in polys(u['g'])]; P = np.array([q.representative_point().coords[0][:2] for q in g]) if g else np.zeros((1, 2)); w = np.array([q.area for q in g]) if g else np.ones(1); l['under'] = not l.get('open') and bool(np.sum((H(P)-l['z'])*w)/w.sum() > 1.6)
+def block_for(S, vf, C2s, back=40., pad=5., F=(), deep=15.):
+    """closed outline for compact stations; stations with long adits get a block that follows the adits"""
+    a = allp(S).area; b = outline(S, vf, C2s, back, pad, 22., F, deep, 40.)
+    for k in ((back*.7, 12., 20.), (back*.5, 5., 9.)):
+        if b.area < 3.1*a: break
+        b = outline(S, vf, C2s, k[0], pad, k[1], F, deep, k[2])
+    return b
+def outline(S, vf, C2s, back, pad, close, F, deep, notch):
+    """block of ground that follows the station outline in front and keeps a strip of city behind it; clean straight cuts"""
+    g = unary_union([allp(S).buffer(pad, join_style=2)]+[C.buffer(5, cap_style='flat') for _, C in C2s]).buffer(close, join_style=2).buffer(-close, join_style=2); g = unary_union([Polygon(p.exterior) for p in polys(g)])
+    if g.geom_type != 'Polygon': g = g.convex_hull
+    big = lambda q: Polygon(max(polys(q), key=lambda p: p.area).exterior); closed = lambda q, r: big(unary_union([q, q.buffer(r, join_style=2).buffer(-r, join_style=2)]))      # the inward offset alone may lose parts
+    P = Gr.sweep(g, -np.asarray(vf), back); op = unary_union([Gr.sweep(q, vf, 3000.) for _, q in F]+[Polygon()]); P = closed(unary_union([Gr.sweep(g, -np.asarray(vf), deep), P.difference(op)]), notch)
+    for tol in (2.5, 3.5, 5., 6.5, 8., 10.):                           # few, long faces; never into the station
+        Q = P.buffer(tol*.8, join_style=2, mitre_limit=2.).simplify(tol); Q = Polygon(max(polys(Q), key=lambda p: p.area).exterior)
+        if len(Q.exterior.coords) <= 14: break
+    Q = closed(Q, min(17., notch*.6)).simplify(.6); Q = Q if g.difference(Q).area < .5 else big(unary_union([Q, g.buffer(1.5, join_style=2)]))      # narrow notches filled
+    R = big(unary_union([Q, Q.buffer(46, join_style=2).buffer(-46, join_style=2)])); Q = big(unary_union([Q]+[p.buffer(.05) for p in polys(R.difference(Q)) if 60 < p.area < (5200 if p.length > 2.2*p.intersection(R.exterior.buffer(.1)).length else 3000)])) if notch > 10 else Q      # hardly visible pockets between two arms
+    return Q if Q.exterior.is_ccw else Polygon(Q.exterior.coords[::-1])
+def tongues(S, block, vf, C2s, F):
+    """short arms of bare rock in front of the pit that only carry an exit stair are cut off"""
+    if not F: return block
+    trk = unary_union([u['g'].buffer(0) for l in S['levels'] for u in l['units'] if u['k'] == 'track']+[C.buffer(4.3, cap_style='flat') for _, C in C2s]); st = allp(S); hall = unary_union([p for p in polys(unary_union([trk, st]).buffer(-7).buffer(7.5)) if p.intersects(trk)]+[trk]); big = lambda q: Polygon(max(polys(q), key=lambda p: p.area).exterior); out = []
+    near = hall.buffer(8, join_style=2); rem = block.intersection(unary_union([Gr.sweep(q, vf, 3000.) for _, q in F])).difference(near).buffer(-1.5, join_style=2).buffer(1.6, join_style=2)
+    for p in polys(rem):
+        q = [(l['z'], g) for l in S['levels'] for g in polys(l['poly'].buffer(0).intersection(p)) if g.area > 4]
+        if p.exterior.intersection(block.difference(p.buffer(.3)).buffer(1.)).length > .52*p.length and q: continue      # a wedge between two arms, not an arm
+        if p.area > 60 and (not q or min(z for z, _ in q) > F[0][0]+5 and max(hall.distance(Point(v)) for _, g in q for v in g.exterior.coords) < 62): out.append(p)
+    return big(block.difference(unary_union(out)).buffer(-2.5, join_style=2).buffer(2.5, join_style=2)) if out else block
+def tidy(S, block, vf, C2s, F, path):
+    """empty building plots at the rim are cut off along few straight lines"""
+    if S.get('op') != 'mtr': return block
+    keep = unary_union([allp(S).buffer(7)]+[C.buffer(6, cap_style='flat') for _, C in C2s]+[Gr.sweep(q, vf, 3000.).buffer(13) for _, q in F]+[Point(x['xy']).buffer(9) for l in S['levels'] for x in l['exits']])
+    block = tongues(S, block, vf, C2s, F); e = Ct.empties(S, block, path, keep.intersection(block)); big = lambda q: Polygon(max(polys(q), key=lambda p: p.area).exterior)
+    if e.is_empty: return pocket(block)
+    Q = big(block.difference(e).buffer(-3, join_style=2).buffer(3, join_style=2)); Q = big(unary_union([Q, Q.buffer(19, join_style=2).buffer(-19, join_style=2).intersection(block), keep.intersection(block)]))
+    for tol in (2., 3., 4., 5., 6.5):
+        R = big(Q.simplify(tol)); R = big(unary_union([R, keep.intersection(block).buffer(-1.2)]))
+        if len(R.exterior.coords) <= 22: break
+    R = big(R.intersection(block)).simplify(.5); T = R.simplify(2.4); core = unary_union([allp(S)]+[C.buffer(4.5, cap_style='flat') for _, C in C2s]).intersection(R); R = T if T.is_valid and core.difference(T.buffer(-1.)).area <= core.difference(R.buffer(-1.)).area+2 else R; return pocket(R)
+def pocket(R):
+    """deep notches between two arms are filled: they would show as a hole in the rock"""
+    big = lambda q: Polygon(max(polys(q), key=lambda p: p.area).exterior)
+    for r in (30, 46, 60):
+        C = big(unary_union([R, R.buffer(r, join_style=2).buffer(-r, join_style=2)])); ed = R.exterior.buffer(1.6)
+        fill = [p for p in polys(C.difference(R).buffer(-1, join_style=2).buffer(1.05, join_style=2)) if 40 < p.area < 8000 and p.exterior.intersection(ed).length > (.62 if p.area < 700 else .75 if p.area < 3200 else .80)*p.length]
+        if fill: R = big(unary_union([R.buffer(.1, join_style=2)]+[p.buffer(.1, join_style=2) for p in fill]).buffer(-.1, join_style=2))
+    return R if R.exterior.is_ccw else Polygon(R.exterior.coords[::-1])
+def calm(M, S, H):
+    """small exit landings that stand free over the pit cast no blot on the rock"""
+    U = [l for l in S['levels'] if l['under']]; big = unary_union([p for l in S['levels'] for p in polys(l['poly'].buffer(0)) if p.area >= 150]+[u['g'] for l in S['levels'] for u in l['units'] if u['k'] == 'track']+[Polygon()]).buffer(.5); g = unary_union([p for l in S['levels'] for p in polys(l['poly'].buffer(0)) if p.area < 150]+[Polygon()]).buffer(2.5).difference(big); g = unary_union([g]+[Bd.connector_rect(c, S['levels']).buffer(.8).difference(big) for c in S.get('conn', []) if Bd.connector_rect(c, S['levels']).intersects(g)])
+    if g.is_empty or not U: return
+    shapely.prepare(g)
+    for i, (v, f) in enumerate(zip(M.v, M.f)):
+        q = v[f-f.min()] if len(v) == f.max()-f.min()+1 else None
+        if q is not None: c = q[:, :, :2].mean(1); M.fl[i] = np.where(shapely.contains_xy(g, c[:, 0], c[:, 1]), M.fl[i] | 2, M.fl[i])
+def plate(S, hdg, phi, E, path, cap=60., thick=2.5):
+    V = View(hdg, phi, E); vf = V.fh[:2]; trim(S); C2s = Bd.tracks(S); g = allp(S); Gr.site(S, C2s); H = Gr.Ground(S, g.buffer(180).bounds); S['H'] = H; set_under(S, H); F = Gr.footprints(S, H, vf, C2s); block = tidy(S, block_for(S, vf, C2s, F=F), vf, C2s, F, path); M = Bd.build_mesh(S, vf, E, phi); M.terr = H; own = sum(map(len, M.f)); ex = [l['z'] for l in S['levels'] if l['ord'] == 0 and l['exits']]; zref = float(np.median(ex)) if ex and S.get('op') == 'mtr' else float(np.median(H(np.array(block.exterior.segmentize(20).coords)[:, :2])))
+    calm(M, S, H); lip, reg = Gr.excavate(M, F, H, vf, None, block, zref); G = MultiPolygon(polys(shapely.difference(block, lip, grid_size=.005))); base = (F[0][0]-thick) if F else float(H(np.array(block.exterior.segmentize(8).coords)[:, :2]).min())-5.; Gr.lip_edge(M, lip, H, block); Gr.block_faces(M, block, reg, H, G, base, vf, zref); I = Ct.city(M, S, vf, H, G, block, E, phi, path, cap=cap)
+    for q, d, z in S.pop('kiosks', []): D.kiosk(M, q, d, z) if G.buffer(-1).contains(Point(q)) else None
+    return M, V, dict(block=block, lip=lip, ground=G, zref=zref, base=base, own=own, F=F, bld=I, occl=unary_union([Gr.sweep(g.buffer(0), -vf, hs/np.tan(np.radians(phi))) for _, g, _, _, hv, hs, _, _ in I if hs > 2]+[Polygon()]))
+def split(S, C2s, reach=60., stub=12.):
+    """station box (platforms, halls) and long passages. l['box'] = opened as a hall, l['tube'] = passage part that stays closed and is drawn as a ghost through the street"""
+    G = {}; reach = 35. if S.get('one_box') else reach
+    for l in S['levels']:                                              # mapped track areas take in sidings and rooms beside them: the pit follows the platform tracks
+        C = [C2 for q, C2 in C2s if q is l]; near = unary_union([c.buffer(5., cap_style='flat') for c in C]+[u['g'].buffer(1.) for u in l['units'] if u['k'] == 'platform']) if C else None
+        for u in l['units'] if C and l['under'] else []:
+            if u['k'] == 'track': u['g'] = MultiPolygon([p for p in polys(u['g'].buffer(0).intersection(near)) if p.area > 6])
+        if C and l['under']: r = unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] != 'track']+[near]); l['poly'] = MultiPolygon([p for p in polys(l['poly'].buffer(0).intersection(r.buffer(6, join_style=2).buffer(-6, join_style=2).buffer(.6))) if p.area > 12])
+        if C and l['under'] and S.get('one_box'): q = unary_union([l['poly'], near]+[c.buffer(6.) for c in C]).buffer(24, join_style=2).buffer(-24, join_style=2); l['poly'] = MultiPolygon([Polygon(p.exterior) for p in polys(q)]); rest = l['poly'].difference(unary_union([u['g'].buffer(.02) for u in l['units'] if u['k'] != 'track'])); t = next(u for u in l['units'] if u['k'] == 'track'); l['units'] = [u for u in l['units'] if u['k'] != 'track']+[{**t, 'g': rest}]      # one common excavation
+        l['units'] = [u for u in l['units'] if not u['g'].is_empty]
+    for l in S['levels']:
+        if l['under']: G[id(l)] = unary_union([l['poly'].buffer(0)]+[u['g'].buffer(0) for u in l['units'] if u['k'] == 'track'])
+    C = [Polygon()]; P = [C2.buffer(4.3, cap_style='flat') for l, C2 in C2s if l['under']]
+    for l in S['levels']:
+        g = G.get(id(l), Polygon())
+        if g.is_empty: continue
+        C += [g.buffer(-6.5).buffer(8.).intersection(g), *[u['g'].buffer(3).intersection(g) for u in l['units'] if u['k'] == 'platform']]
+    r = 24 if S.get('one_box') else 8; q = polys(unary_union(C+P).buffer(r, join_style=2 if r > 8 else 1).buffer(-r, join_style=2 if r > 8 else 1)); main = unary_union([p for p in q if any(p.intersects(t) for t in P)] or [max(q, key=lambda p: p.area)] if q else [Polygon()])
+    box = unary_union([main]+[p for p in q if p.distance(main) < 15]); far = box.buffer(stub); T = []
+    for l in S['levels']:
+        g = G.get(id(l), Polygon()); l['box'] = box; l['tube'] = Polygon()
+        if g.is_empty or box.is_empty: continue
+        L = [p.difference(far) for p in polys(g.difference(box)) if p.area > 40 and max(box.distance(Point(v)) for v in p.exterior.coords) > reach]; l['tube'] = MultiPolygon([p for t in L for p in polys(t) if p.area > 12])
+    al = unary_union([l['tube'] for l in S['levels'] if l.get('tube') is not None]+[Polygon()]).buffer(1.2)
+    for l in S['levels']:
+        g = G.get(id(l), Polygon()); r = g.difference(box); k = r.difference(al).buffer(-1.1).buffer(1.1); l['tube'] = unary_union([l['tube']]+[p for p in polys(r.difference(k.buffer(.3))) if p.area > 6 and al.intersects(p)])      # no slits beside a closed passage
+    return box
+def incut(S, H12=12., phi=55.):
+    """mesh and cut description for the atlas camera"""
+    V = View(H12, phi, 1.); vf = V.fh[:2]; trim(S); C2s = Bd.tracks(S); Gr.site(S, C2s); H = Gr.Ground(S, allp(S).buffer(120).bounds, ref='dem_hk5' if Gr.hk(S) else 'dem_10'); S['H'] = H; set_under(S, H); box = split(S, C2s); M = Bd.build_mesh(S, vf, 1., phi, text=False); M.dim = .66; F = Gr.footprints(S, H, vf, C2s, close=3.); cot = 1/np.tan(np.radians(phi)); zref = float(np.median(H(np.array(allp(S).envelope.exterior.coords)[:, :2])))
+    lip, reg = Gr.excavate(M, F, H, vf, cot, None, zref) if F else (MultiPolygon(), []); Gr.lip_edge(M, lip, H, ring=True) if F else None; [D.kiosk(M, q, d, z) for q, d, z in S.pop('kiosks', []) if not lip.buffer(1).contains(Point(q))]; own = unary_union([l['poly'].buffer(0) for l in S['levels'] if not l['under']]+[Polygon()]); hide, hxy = [], []
+    for i, g, it in Gr.buildings(S, unary_union([lip, own]).buffer(160)):
+        h = float(it['h'])
+        if own.area and g.intersection(own).area > .5*g.area: hide.append(i); hxy.append([round(float(v), 2) for v in np.array(g.representative_point().coords[0][:2])+(S['ox'], S['oy'])]); continue
+    return M, dict(lip=lip, reg=reg, F=F, H=H, hide=hide, hide_xy=hxy, tracks=C2s, box=box)
+def write_map(S, out=A+'stations/mesh/'):
+    os.makedirs(out, exist_ok=True); M, c = incut(S); d = M.get(); k = (d['fl'] & 1) == 0; f = d['f'][k]; u, inv = np.unique(f, return_inverse=True); v = d['v'][u]; v = np.c_[v[:, :2], v[:, 2]+v[:, 3]]; o = np.array([S['ox'], S['oy']]); mm = np.array([0, 1, 2, 3, 0, 5, 0, 0, 0, 0, 0, 0], np.uint8)[d['m'][k]]; mm[(d['nt'][k].max(1) > 2.) & (mm != 1)] = 3; pt = np.array(d['pt'][k]); T = unary_union([l['tube'] for l in S['levels']]+[Polygon()])
+    if not T.is_empty:                                                 # passages that stay closed: own part number, the renderer lays them over the street as a ghost
+        q = v[inv.reshape(-1, 3)].mean(1); T = T.buffer(1.2).difference(c['lip']); shapely.prepare(T); pt[shapely.contains_xy(T, q[:, 0], q[:, 1]) & ~np.isin(pt, (10, 11, 12)) & (q[:, 2] < c['H'](q[:, :2])-.3)] = 13
+    tmp = f"{out}.{S['slug']}.{os.getpid()}"; np.savez_compressed(tmp+'.npz', o=o, v=v.astype(np.float32), f=inv.reshape(-1, 3).astype(np.uint32), c=np.clip(d['c'][k], 0, 255).astype(np.uint8), m=mm, e=d['nt'][k].astype(np.float16), part=pt)
+    R = lambda g: [[np.round(np.array(r.coords)[:, :2]+o, 2).tolist() for r in [p.exterior, *p.interiors]] for p in polys(shapely.geometry.polygon.orient(g) if g.geom_type == 'Polygon' else MultiPolygon([shapely.geometry.polygon.orient(q) for q in polys(g)]))]; ref = 'dem_hk5' if Gr.hk(S) else 'dem_10'; p = A+f'derived/{ref}.tif'; free = unary_union([l['poly'].buffer(.5) for l in S['levels'] if not l['under']]+[C.buffer(4.3, cap_style='flat') for l, C in c['tracks'] if not l['under']]+[Polygon()])
+    json.dump(dict(slug=S['slug'], o=o.tolist(), floor_z=c['F'][0][0] if c['F'] else None, zmin=round(float(v[:, 2].min()), 2), zmax=round(float(v[:, 2].max()), 2), lip=R(c['lip']) if c['F'] else [], footprint=R(unary_union([g for _, g in c['F']]+[free])), box=R(c['box']), tubes=[dict(z_floor=round(l['z'], 2), z_ceil=round(l['z']+3.1, 2), poly=R(l['tube'])) for l in S['levels'] if not l['tube'].is_empty], near_wall='open', floors=[dict(z=round(f, 2), poly=R(g)) for f, g in c['F']], hide=c['hide'], hide_xy=c['hide_xy'], q=S['q'], grade=[dict(z=round(z, 2), feather=fe, poly=R(g)) for g, z, fe in S.get('grade', [])],
+        ground_pts=[[round(float(x['xy'][0]+o[0]), 2), round(float(x['xy'][1]+o[1]), 2), l['z']] for l in S['levels'] for x in l['exits'] if 'street' in x], ground_ref=ref, ground_ref_mtime=int(os.path.getmtime(p)), ground_ref_size=os.path.getsize(p), camera=dict(heading=12, phi=55)), open(tmp+'.json', 'w')); os.replace(tmp+'.npz', out+S['slug']+'.npz'); os.replace(tmp+'.json', out+S['slug']+'_cut.json'); return len(f), v

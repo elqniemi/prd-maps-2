@@ -1,0 +1,17 @@
+{
+ "title": "Luohu with the border river and the station",
+ "lon": 114.1117,
+ "lat": 22.5238,
+ "z": 330,
+ "look": [
+  114.1115,
+  22.5365,
+  40
+ ],
+ "hfov": 66,
+ "range": 9000,
+ "sun": [
+  236,
+  40
+ ]
+}

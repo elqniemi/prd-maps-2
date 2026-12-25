@@ -1,0 +1,17 @@
+{
+ "title": "Tianhe sports centre and CITIC Plaza",
+ "lon": 113.3245,
+ "lat": 23.1335,
+ "z": 330,
+ "look": [
+  113.319,
+  23.1455,
+  40
+ ],
+ "hfov": 68,
+ "range": 9000,
+ "sun": [
+  236,
+  40
+ ]
+}

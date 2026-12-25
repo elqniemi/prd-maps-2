@@ -1,0 +1,14 @@
+{
+ "wall":       {"zh": "珠江三角洲", "en": "Pearl River Delta", "S": 20, "panels": [15, 7], "paper": [841, 1189], "centre": [-10.1, -9.95], "mpp": 1.6, "margins": [60, 60, 60, 330], "band": 2.6, "layers": "wall"},
+ "overview":   {"zh": "珠江三角洲", "en": "Pearl River Delta", "S": 110, "panels": [1, 1], "paper": [2378, 1682], "centre": [-10.1, -9.95], "mpp": 6.4, "margins": [36, 36, 36, 150], "band": 1.15, "ribbon_mm": 1.1, "layers": "overview"},
+ "hk-harbour": {"zh": "香港", "en": "Hong Kong", "S": 5, "panels": [3, 3], "paper": [1189, 841], "centre": [62.8, -44.85], "mpp": 0.4, "layers": "city"},
+ "hk-shatin":  {"zh": "沙田 大埔 馬鞍山", "en": "Sha Tin, Tai Po and Ma On Shan", "S": 5, "panels": [2, 2], "paper": [841, 1189], "centre": [61.4, -34.6], "mpp": 0.4, "layers": "city"},
+ "hk-tuenmun": {"zh": "屯門 元朗 天水圍", "en": "Tuen Mun, Yuen Long and Tin Shui Wai", "S": 5, "panels": [2, 2], "paper": [841, 1189], "centre": [41.0, -37.7], "mpp": 0.4, "layers": "city"},
+ "shenzhen":   {"zh": "深圳", "en": "Shenzhen", "S": 5, "panels": [6, 2], "paper": [841, 1189], "centre": [39.55, -28.5], "mpp": 0.4, "layers": "city"},
+ "shenzhen-xl": {"zh": "深圳", "en": "Shenzhen", "S": 5, "panels": [6, 3], "paper": [841, 1189], "centre": [39.55, -25.5275], "mpp": 0.4, "layers": "city"},
+ "guangzhou":  {"zh": "广州", "en": "Guangzhou", "S": 5, "panels": [3, 3], "paper": [1189, 841], "centre": [-44.9, 11.9], "mpp": 0.4, "layers": "city"},
+ "foshan":     {"zh": "佛山", "en": "Foshan", "S": 5, "panels": [2, 2], "paper": [841, 1189], "centre": [-62.0, -0.6], "mpp": 0.4, "layers": "city"},
+ "dongguan":   {"zh": "东莞", "en": "Dongguan", "S": 5, "panels": [2, 2], "paper": [1189, 841], "centre": [5.2, 13.6], "mpp": 0.4, "layers": "city"},
+ "macau":      {"zh": "澳門 珠海", "en": "Macau and Zhuhai", "S": 5, "panels": [2, 2], "paper": [841, 1189], "centre": [1.4, -66.7], "mpp": 0.4, "layers": "city"},
+ "proof":      {"zh": "金鐘", "en": "Admiralty", "S": 5, "panels": [2, 1], "paper": [89.92, 206], "centre": [61.0304, -47.104], "mpp": 0.4, "margins": [8, 8, 8, 34.16], "band": 0.26, "layers": "proof"}
+}

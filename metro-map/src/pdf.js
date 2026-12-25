@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const D=process.argv[2],s=process.argv[3]||'';const b=await chromium.launch({args:['--disable-dev-shm-usage','--disable-gpu']});const p=await b.newPage();await p.goto('file://'+D+'/map'+s+'.html');await p.evaluate(()=>document.fonts.ready);
+await p.pdf({path:D+'/map'+s+'.pdf',width:'1189mm',height:'841mm',printBackground:true,preferCSSPageSize:true,tagged:false});await b.close()})()

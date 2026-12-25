@@ -1,0 +1,18 @@
+#!/bin/bash
+# Path-traced pictures of the cameras in src/views/cams. One view after the other; every step can be interrupted and started again.
+#   run.sh [-w px] [-l day|night|both] [-d spp_day] [-n spp_night] [-o out dir] [-k] [-r] name…
+# -k keeps the scene directory, -r builds the scene again. Tiles stay until the picture is resolved. LT = threads (default 1).
+A=/home/user/prd-atlas; cd $A/src/views; W=1200 L=both SD=4 SN=8 OUT=$A/out/views/preview K= RB=
+while getopts w:l:d:n:o:kr f; do case $f in w) W=$OPTARG;; l) L=$OPTARG;; d) SD=$OPTARG;; n) SN=$OPTARG;; o) OUT=$OPTARG;; k) K=1;; r) RB=1;; esac; done; shift $((OPTIND-1))
+[ $L = both ] && L="day night"; T=$A/data/tmp_views; B=${LUMEN:-$A/data/tmp_lumen/target/release/lumen}; mkdir -p $T $OUT
+python3 -c "
+import json,glob,os; d=json.load(open('default.json')); json.dump({'default':d,**{os.path.basename(p)[:-5]:json.load(open(p)) for p in sorted(glob.glob('cams/*.json'))}},open('$T/views.json','w'),ensure_ascii=False,indent=1)"
+# scene building (up to 2.7 GB) goes through slot.sh; pictures up to 1000 px are rendered without a slot (one at a time, 1 thread), larger ones with one; both wait until 3 GB of memory are free
+[ $W -le 1000 ] && SLOT="nice -n 10" || SLOT=$A/src/common/slot.sh
+mem(){ while [ $(free -m | awk '/^Mem/{print $7}') -lt 3000 ]; do sleep 5; done; }
+for N in "$@"; do S=$T/${N}_$W; T0=$(date +%s)
+  if [ -n "$RB" ] || [ ! -f $S/ok ]; then rm -rf $S ${S}_day ${S}_night; mkdir -p $S; for try in 1 2 3; do mem; until python3 -c "import ast; [ast.parse(open(p).read()) for p in('$A/src/lumen/build_scene.py','$A/src/lumen/meshes.py','rail_mesh.py')]" 2>/dev/null; do sleep 10; done; SLOT_MEM=2800 $A/src/common/slot.sh python3 $A/src/lumen/build_scene.py $T/views.json $N $S --w $W > $S.log 2>&1 && { touch $S/ok; break; }; echo "$N BUILD FAILED ($try)"; tail -2 $S.log | cut -c1-200; sleep 60; done; [ -f $S/ok ] || continue; fi
+  T1=$(date +%s); F=
+  for m in $L; do s=$([ $m = day ] && echo $SD || echo $SN)
+    mem; SLOT_MEM=1000 $SLOT $B render $S ${S}_$m --light $m --spp $s --threads ${LT:-1} >> $S.log 2>&1 && nice -n 10 $B resolve $S ${S}_$m $OUT/${N}_$m.png --light $m >> $S.log 2>&1 && rm -rf ${S}_$m || { echo "$N $m RENDER FAILED"; tail -3 $S.log; F=1; }; done
+  echo "$N build $((T1-T0)) s render $(( $(date +%s)-T1 )) s $(grep -o 'railways.*' $S.log | head -1)"; [ -z "$K$F" ] && rm -rf $S; done

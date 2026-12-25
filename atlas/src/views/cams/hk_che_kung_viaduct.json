@@ -1,0 +1,19 @@
+{
+ "title": "Tuen Ma line viaduct at Che Kung Miu Road, Sha Tin",
+ "lon": 114.188,
+ "lat": 22.3742,
+ "look": [
+  114.1945,
+  22.3772,
+  8
+ ],
+ "hfov": 62,
+ "range": 9000,
+ "sun": [
+  230,
+  42
+ ],
+ "h": 34,
+ "train_gap": 0.8,
+ "aspect": 2.0
+}

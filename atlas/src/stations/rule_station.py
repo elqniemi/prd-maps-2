@@ -1,0 +1,123 @@
+"""Stations with a mapped outline and mapped tracks but no mapped platforms (q 2): outline box, tracks in their mapped order at the heights of the rail module, platforms by rule, mapped exits as street entrances.
+Nothing else is drawn: no halls, passages, shops or rooms, and no depth figures. Input: data/derived/rail.json, rail_verts.npy."""
+import json, re, sys, functools, numpy as np, shapely
+A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/common', A+'/src/stations']
+from shapely.geometry import Polygon, MultiPolygon, LineString, Point
+from shapely.ops import unary_union, linemerge
+from proj import xy2ll
+from hk_official import edges, slug
+from mesh import polys, lns
+import osm_station as O
+FLOOR = 1.1                                                              # platform floor above top of rail
+@functools.lru_cache(None)
+def rail(): R = json.load(open(A+'/data/derived/rail.json')); return R, np.load(A+'/data/derived/rail_verts.npy', mmap_mode='r')
+def running(x, y, r=420.):
+    """running tracks of the lines in service around a point: line, direction, centre line and height"""
+    R, V = rail(); o = []
+    for t in R['tracks']:
+        if t.get('status', 'O') != 'O': continue
+        v = np.array(V[t['v0']:t['v0']+t['nv'], :3], float); k = np.flatnonzero(np.hypot(v[:, 0]-x, v[:, 1]-y) < r)
+        if len(k) < 2: continue
+        for a in np.split(k, np.flatnonzero(np.diff(k) > 1)+1):
+            if len(a) > 1: o.append(dict(line=t['line'], dir=t['dir'], g=LineString(v[a, :2]-(x, y)), v=v[a]-(x, y, 0)))
+    return o
+def height(T, line, p):
+    """top of rail of a line beside a point (local metres), None if the line does not pass there"""
+    b = min([t for t in T if t['line'] == line], key=lambda t: t['g'].distance(Point(p)), default=None)
+    if b is None or b['g'].distance(Point(p)) > 9: return None
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(b['v'][:, :2], axis=0), axis=1))]; return float(np.interp(b['g'].project(Point(p)), s, b['v'][:, 2]))
+def at_(t, p): c = np.r_[0, np.cumsum(np.linalg.norm(np.diff(t['v'][:, :2], axis=0), axis=1))]; return float(np.interp(t['g'].project(Point(p)), c, t['v'][:, 2]))
+def align(S):
+    """storeys of a mapped station (built with the storey rule) onto the heights of the rail module: platforms sit on their rails, the storeys between are interpolated"""
+    T = running(S['ox'], S['oy']); K = {}
+    for l in S['levels']:
+        h = [height(T, e['line'], np.array(e['g'].interpolate(.5, normalized=True).coords[0][:2])) for e in l['edges']]; h = [x for x in h if x is not None]
+        if h: K[l['z']] = float(np.median(h))+FLOOR
+    if not K: S['z_from'] = 'storey rule'; return S
+    g = S['ground_z']; L = sorted({l['z'] for l in S['levels']}); a = sorted({**{g: g}, **K}.items()) if not any(abs(k-g) < 1.5 for k in K) else sorted(K.items()); x = [p[0] for p in a]; y = [a[0][1]]
+    for i in range(1, len(a)): y.append(max(a[i][1], y[-1]+min(3.8, x[i]-x[i-1])))      # order of the storeys is mapped and wins over a rail height
+    f = lambda z: float(np.interp(z, x, y)) if x[0] <= z <= x[-1] else (y[0]+z-x[0] if z < x[0] else y[-1]+z-x[-1]); S['z_move'] = {round(z, 1): round(f(z), 1) for z in L}
+    for l in S['levels']: l['z'] = round(f(l['z']), 2)
+    for c in S['con']: c['p'] = np.array([[*p[:2], f(p[2])] for p in np.asarray(c['p'], float)])
+    S['z_from'] = 'rail module'; return S
+def build(st):
+    R, _ = rail(); LN, _ = O.network(); x, y = [round(v, 1) for v in st['xy']]; mv = lambda g: shapely.affinity.translate(g, -x, -y); T = running(x, y); use = [l for l in st['lines'] if l.get('status', 'O') == 'O' and l.get('stops') and l['line'] in LN and LN[l['line']]['class'] in ('metro', 'apm')]
+    lon, lat = xy2ll(x, y); gz = float(st['ground']); S = dict(slug=slug(st['en']) or st['zh'], zh=st['zh'], en=st['en'], ox=x, oy=y, lon=float(lon), lat=float(lat), q=2, zq=2, cls='outline and tracks mapped, platforms by rule', source='OpenStreetMap contributors (ODbL): outline, tracks, exits; platforms and depths by rule', z_from='rail module', lines=[l['line'] for l in use], colors={}, stock={}, ground_z=round(gz, 2), con=[], psd=True, reg='SC')
+    box = unary_union([mv(Polygon(l['box']['poly']).buffer(0)) for l in use if l.get('box')]+[Polygon()]); lv = []
+    for l in use:                                                        # one storey per rail height
+        z = float(np.mean([s['z'] for s in l['stops']]))
+        two = [s['z'] for s in l['stops']]; two = [np.mean(two)] if max(two)-min(two) < 1.5 else two
+        for z in two:
+            m = next((q for q in lv if abs(q['r']-z) < 1.2), None)
+            if m is None: m = dict(r=z, l=[]); lv.append(m)
+            m['l'].append(l)
+    Ls = []; ord_ = 0
+    for m in sorted(lv, key=lambda q: -q['r']):
+        ids = [l['line'] for l in m['l']]; mid = Point(*np.mean([np.array(s['xy'])-(x, y) for l in m['l'] for s in l['stops']], axis=0)); tr = [t for t in T if t['line'] in ids and t['g'].distance(mid) < 260 and (lambda h: h is not None and abs(h-m['r']) < 2.6)(at_(t, mid))]
+        if not tr: continue
+        P = []
+        for l in m['l']:
+            n, L_, w_, d_ = O.STOCK.get(l['line'], (6, 22.8, 3., 5)); n = n or 4; Lp = n*L_+2; c = [np.array(s['xy'])-(x, y) for s in l['stops'] if abs(s['z']-m['r']) < 1.6]; own = [t['g'] for t in tr if t['line'] == l['line']]
+            if len(c) < 2: a, b = c[0], None
+            else: a, b = c[0], c[1]
+            t = np.radians(l['stops'][0]['brg']); d = np.array([np.sin(t), np.cos(t)]); nn = np.array([-d[1], d[0]]); ctr = (a+b)/2 if b is not None else a
+            al = [np.array(g.coords)@d for g in own if g.length > 30]     # a line that ends here: the train stands on the track, not beyond its end
+            if al:
+                lo, hi = max(v.min() for v in al)+3+Lp/2, min(v.max() for v in al)-3-Lp/2; sh = np.clip(ctr@d, lo, hi)-ctr@d if lo < hi else 0.; ctr = ctr+d*sh; a = a+d*sh; b = b+d*sh if b is not None else None
+            mapped = [mv(Polygon(p['poly']).buffer(0)) for p in l.get('platforms', []) if p.get('q') == 1 and abs(p['z']-m['r']-1) < 2.6]
+            if mapped:                                                   # mapped outlines stop up to 1.5 m short of the platform edge: grown to the train
+                near = [t['g'] for t in tr if t['line'] == l['line']]
+                for q in mapped: d_ = sorted(g.distance(q) for g in near)[0]; P.append(q.buffer(min(max(d_-1.55, 0), 1.9)+.05, join_style=2) if d_ < 3.6 else q)
+                continue
+            gap = abs((b-a)@nn) if b is not None else 0; rect = lambda c, w: Polygon([c-d*Lp/2-nn*w/2, c+d*Lp/2-nn*w/2, c+d*Lp/2+nn*w/2, c-d*Lp/2+nn*w/2])
+            if b is not None and gap > 6.2: P.append(rect(ctr, gap-3.1))                       # room between the tracks: island
+            else:                                                        # tracks side by side (or one above the other): a platform on the outside
+                for q in ([a, b] if b is not None else [a]):
+                    s = np.sign((q-ctr)@nn) if b is not None else np.sign((np.array(box.centroid.coords[0])-q)@nn) if not box.is_empty else 1; P.append(rect(q+nn*(s or 1)*(1.55+2.5), 5.))
+        far_ = lambda g: (lambda c: LineString(np.r_[[c[0]+(c[0]-c[1])/np.linalg.norm(c[0]-c[1])*200], c, [c[-1]+(c[-1]-c[-2])/np.linalg.norm(c[-1]-c[-2])*200]]))(np.array(g.coords)[:, :2])
+        strips = unary_union([far_(t['g']).buffer(1.55, cap_style='flat') for t in tr]); W = unary_union(P).difference(strips.buffer(.01)); keep = []
+        for p in polys(W):                                               # only what lies along a track and is wide enough to stand on
+            p = p.buffer(-1.4).buffer(1.4, join_style=2)
+            for q in polys(p.intersection(W)):
+                if q.area > 220: keep.append(q)
+        if not keep: continue
+        serves = lambda q: {i for i, t in enumerate(tr) if t['g'].distance(q) < 2.2 and t['g'].intersection(q.buffer(2.2)).length > 60}
+        for q in sorted(keep, key=lambda q: q.area*(1 if len(serves(q)) > 1 else .5)):   # each track has one platform: a strip between tracks that are all served elsewhere goes
+            if len(keep) > 1 and not any(p.get('q') == 1 for l in m['l'] for p in l.get('platforms', [])) and serves(q) <= set().union(*[serves(k) for k in keep if k is not q]): keep = [k for k in keep if k is not q]
+        l = dict(ord=0, z=round(m['r']+FLOOR, 2), zh='', en='', short='', zh_short='', poly=MultiPolygon(), units=[], doors=[], platforms=[], exits=[], gates=[], shops=[], edges=[], amen=[]); E = l['edges']
+        for q in keep: l['units'].append(dict(k='platform', cat='platform', name=None, paid=True, g=MultiPolygon([q]), occ=None))
+        W = unary_union(keep); Tk = unary_union([t['g'].intersection(W.buffer(12)).buffer(2.15, cap_style='flat') for t in tr]).difference(W.buffer(.02)); l['units'].append(dict(k='track', cat='track', name='railway track', paid=False, g=MultiPolygon([p for p in polys(Tk) if p.area > 40]), occ=None))
+        for q in keep:
+            for i in {t['line'] for t in tr}:
+                near = [t for t in tr if t['line'] == i and t['g'].distance(q) < 2.4]
+                if not near: continue
+                for e in sorted(edges(q, unary_union([t['g'].intersection(q.buffer(60)).buffer(2.1) for t in near]).difference(q), tol=.6) or [], key=lambda e: -e.length)[:2]:
+                    m_ = e.interpolate(.5, normalized=True)
+                    if e.length < 50 or any(m_.distance(k['g']) < 1.2 for k in E): continue
+                    E.append(dict(g=e, line=i, no=None, zh='', en='', doors=[], way=min(near, key=lambda t: t['g'].distance(m_)), rail=False, pair=''))
+        if not E: continue
+        l['poly'] = MultiPolygon(polys(W.buffer(.01))); ord_ -= 1; l['ord'] = ord_; Ls.append(l)
+    if not Ls: return None
+    if all(any(p.get('q') == 1 for p in l.get('platforms', [])) for l in use): S.update(q=1, cls='outline, tracks and platforms mapped, heights by rule', source='OpenStreetMap contributors (ODbL); heights by rule')
+    P = unary_union([l['poly'] for l in Ls]); g0 = dict(ord=0, z=round(gz, 2), zh='', en='', short='G', zh_short='G', poly=MultiPolygon(), units=[], doors=[], platforms=[], exits=[], gates=[], shops=[], edges=[], amen=[])
+    for e in st.get('entrances', []):
+        p = np.array(e['xy'])-(x, y)
+        if Point(p).distance(unary_union([P, box.intersection(P.buffer(60))])) < 70: g0['exits'].append(dict(no=(e['ref'] or '').upper(), xy=p))
+    S['levels'] = [g0]+Ls; S['box2'] = box
+    for l in Ls:
+        for e in l['edges']:
+            i = e['line']; S['colors'][i] = LN[i]['colour']; st_ = O.STOCK.get(i, (6, 22.8, 3., 5)); S['stock'][i] = (min(st_[0] or 4, max(1, int((e['g'].length+6)/st_[1]))), st_[1], st_[2], st_[3], 'gen'); w = e['way']; O.follow(e, w['g'], [dict(g=t['g'], line=t['line'], kind='subway') for t in T], dict(line=w['line'], kind='subway'))
+    return S
+SZ = '福田 前海湾 后海 老街 大剧院 华强北 岗厦北 布吉 车公庙 会展中心 大运 深圳北 福民 松岗'.split()        # the ten large interchanges, then the others with three or more lines in service
+FS = '魁奇路 东平 湾华 桂城 北滘公园 祖庙 佛山西 顺德学院'.split(); DG = ['市民中心']                    # interchanges and main stations with mapped platform areas
+@functools.lru_cache(None)
+def items():
+    o = []
+    for want, pre in ((SZ, ('SZ',)), (FS, ('FS', 'GF')), (DG, ('DG',))):
+        for n in want:
+            s = next(s for s in rail()[0]['stations'] if s['zh'] == n and any(l['line'][:2] in pre and l.get('status', 'O') == 'O' for l in s['lines'])); o.append((slug(s['en'])+('-dongguan' if pre == ('DG',) else ''), (lambda s=s: build(s))))
+    return o
+if __name__ == '__main__':
+    for s in rail()[0]['stations']:
+        if s['zh'] in sys.argv[1:] and s['xy'][0] > 0:
+            S = build(s); print(s['zh'], S and [(l['z'], [round(p.area) for p in polys(l['poly'])], [(e['line'], round(e['g'].length)) for e in l['edges']]) for l in S['levels']], S and [e['no'] for e in S['levels'][0]['exits']])

@@ -1,0 +1,21 @@
+{
+ "title": "Sai Yeung Choi Street South, Mong Kok",
+ "lon": 114.169925,
+ "lat": 22.31965,
+ "h": 2.2,
+ "look": [
+  114.1696,
+  22.3214,
+  6
+ ],
+ "hfov": 70,
+ "range": 6000,
+ "wet": 0.55,
+ "near": 350,
+ "sun": [
+  196,
+  62
+ ],
+ "crowd": 6,
+ "cy": 0.68
+}

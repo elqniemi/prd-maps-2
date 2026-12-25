@@ -1,0 +1,48 @@
+{
+ "camera": {
+  "S": 5,
+  "u0": 57344.0,
+  "v0": -44236.8
+ },
+ "window_mm": [
+  327.68,
+  -655.36,
+  983.04,
+  -327.68
+ ],
+ "m_per_px": 0.4,
+ "ss": 2,
+ "tile": 1024,
+ "out": {
+  "dir": "/home/user/prd-atlas/out/proof/base",
+  "prefix": "base",
+  "grid": 2048,
+  "jpeg": 90,
+  "aux": true,
+  "aux_div": 4,
+  "symbols": [
+   "lines",
+   "uc",
+   "planned",
+   "ghost",
+   "ghost_uc",
+   "ghost_planned"
+  ]
+ },
+ "layers": {
+  "stations": false
+ },
+ "look": {
+  "light": [
+   "day",
+   "night"
+  ]
+ },
+ "data": {
+  "dir": "/home/user/prd-atlas/data/tmp_renderer/snap/derived",
+  "models": "/home/user/prd-atlas/data/tmp_renderer/snap/models",
+  "stations": "/home/user/prd-atlas/data/tmp_renderer/snap/mesh",
+  "cache": "/home/user/prd-atlas/data/tmp_renderer/snap/cache",
+  "mesh_cache_mb": 350
+ }
+}

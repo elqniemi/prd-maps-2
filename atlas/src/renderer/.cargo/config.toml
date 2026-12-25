@@ -1,0 +1,3 @@
+[build]
+rustflags = ["-C", "target-cpu=native"]
+target-dir = "/home/user/prd-atlas/data/tmp_renderer/target"
