@@ -146,6 +146,22 @@ the order of SZ1 is taken over from SZ3 and is estimated.
 `unstack.py`: where OSM has one way for both directions, the second direction gets its own track: SZ1 Laojie to Guomao, SZ3 Laojie and SZ2 Hubei (stacked), SZ6B near 中大 (side by side, 4.4 m, estimated) → `data/raw/rail/stack.json`.
 Closed ways tagged as platform, station or building are no longer read as tracks (56 outlines).
 
+### Platforms of another railway
+OSM platforms are matched to lines by position, so a main line station above or below a metro station used to give its platforms to the metro line. `export.py` leaves out a platform whose long axis crosses the own track at more than 60°,
+and a metro platform longer than 400 m: 36 entries, 16 line-stations (Guangzhou East, Foshan West, Guangmingcheng, Huiyang, Cultural Park and others, none in Hong Kong). Where nothing else is mapped the platform is drawn by rule (`q` 2 or 3).
+
+### Stop positions
+`stopfix.py` runs after the export and edits only `stations` and `paths`. Long straight tracks have few mapped vertices, and the stop used to go to the vertex nearest to the station, up to 2 km away. It now goes to the nearest point of its own
+track to the station point mapped in OSM (limit 120 m on main lines, 250 m on metro and tram; only if the track passes within 150 m of that point). Exceptions are tables at the top of the file: a stop removed (Fozhao on the Zhuhai-Zhaoqing line),
+two stations split (Nanhai University Town, Bijiang), stops of partly mapped tracks (`off_track` true: the stop is at the station or at the end of the other direction, the drawn track is not). Report: `data/raw/rail/stopfix.json`.
+Still over 400 m from the station point: separate complexes (Guangzhou South, Bao'an, Xixiang, Qianbao, Shenzhen Bay, Jihua Park, Xintang line 28, Dongping line 28) and tracks not mapped up to the station (Zhaoqing East HZZ, Xili HSJ, Guangzhou stations GZL). Fangshi has no mapped point; its position is estimated.
+
+### Line ends that stopped short
+`addlink.py` runs after `stopfix.py` and appends new line tracks at the end of the arrays; existing vertices and track numbers stay. Mapped in OSM but given to no line before: North Island Line from the Tung Chung Line platforms through the overrun tunnel and
+Tamar (mapped as proposed; the height is estimated by rule, 7.5 m above the East Rail Line and 9 m or more above the Tsuen Wan Line where they cross), second Guangzhou-Shantou track into Xintang, the Guangzhou to Guangzhou South link at both ends (in the south over the high-speed main line to its platforms).
+Estimated (`q_xy` 3): second track of the Nanhai tram 2 extension, mapped as one line, 4 m beside it; Northern Link spur between the junction and San Tin, on the tracks of the main line with an interpolated height (there the second main line track lies up to 7 m higher).
+The Guangzhou link is not mapped up to Guangzhou Railway Station: its track runs on towards Guangzhou Baiyun, the stop stays 1.2 km west of the station. `swap_staging.sh` publishes a trial result from `data/staging_rail`. Report: `data/raw/rail/addlink.json`.
+
 ## Limits
 - Outside Hong Kong almost all depths are estimated: OSM gives underground levels or platform levels for some stations, two depths are documented, the rest follows the rule.
   Expect errors of 5–10 m, and wrong order of lines at crossings where OSM has no layer. Tunnel profile between stations is a smooth guess everywhere, Hong Kong included.
@@ -163,6 +179,8 @@ Closed ways tagged as platform, station or building are no longer read as tracks
 - Steep spots left (over 40 m of track): 南海 tram 2 ramp near 里水 (10 %), a tunnel link under construction at x −39700, y 39126 (13.5 %), AEL just east of Tsing Yi (5.1 %).
 - 14 lines come from OpenStreetMap only and are not in the metro map network (`extra`): GZ8E, GZ24, FS13, FS3E, NZH, ZS1, THP2E, THP5, SZAPM, HKAPM, SSLT, SZBL, ZSL, GSHX. They have physical tracks but no line paths or stations.
 - GZ8 north extension: station order follows the mapped alignment.
+- West of x = −150 km some tracks run on for up to 6 km beyond the data edge; their heights there rest on terrain values of the edge cell and are not valid. In the rotated sheets this shows no railway: in the visible strip (x −158.5 to −150 km, y −88 to −46 km) OSM has none.
+  The nearest one, Jiangmen to Zhanjiang, leaves the data area at y = −88.2 km, about 5 km below the page edge. `edgerail.py` would continue it once a wider terrain model is wanted there; it is not part of the pipeline.
 
 ## Blocked hosts
 - zh.wikipedia.org (station pages with platform layouts); not replaced by another site.

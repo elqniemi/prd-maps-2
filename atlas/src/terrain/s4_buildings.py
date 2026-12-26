@@ -3,7 +3,7 @@ from grid import *
 import pyarrow.parquet as pq, shapely
 from rasterio.features import rasterize
 from rasterio.windows import Window
-f = pq.ParquetFile(A+"/data/raw/ov_building.parquet"); V, N = [], []
+f = pq.ParquetFile(os.environ.get("ATLAS_BLD", A+"/data/raw/ov_building.parquet")); V, N = [], []
 for b in f.iter_batches(batch_size=200000, columns=["geometry"]):
     g = b.column(0); g = g.storage if hasattr(g, "storage") else g
     g = shapely.from_wkb(g.to_numpy(zero_copy_only=False)); p, i = shapely.get_parts(g, return_index=True)

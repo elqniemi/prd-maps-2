@@ -25,7 +25,7 @@ def rgb(c): return tuple(int(c.lstrip('#')[i:i+2], 16)/255 for i in (0, 2, 4))
 def lum(c): r, g, b = rgb(c); return .299*r+.587*g+.114*b
 class Page:
     def __init__(s, w, h, reg='HK', dark=False, sub=None):
-        s.chars = {}; s.sub = sub; s.doc = fitz.open(); s.p = s.doc.new_page(width=w, height=h); s.w, s.h = w, h; s.F = fonts(); s.reg = reg; s.occ = []; s.box = []; s.log = []; s.exits = set(); s.dark = dark; s.used = set(); s.ink = (.93, .94, .95) if dark else INK; s.soft = (.68, .71, .75) if dark else SOFT; s.hair = (.50, .54, .60) if dark else HAIR
+        s.chars = {}; s.sub = sub; s.doc = fitz.open(); s.p = s.doc.new_page(width=w, height=h); s.w, s.h = w, h; s.F = fonts(); s.reg = reg; s.occ = []; s.box = []; s.log = []; s.exits = set(); s.plats = set(); s.dark = dark; s.used = set(); s.ink = (.93, .94, .95) if dark else INK; s.soft = (.68, .71, .75) if dark else SOFT; s.hair = (.50, .54, .60) if dark else HAIR
         if dark: s.p.draw_rect(s.p.rect, color=None, fill=(.030, .038, .055))
     def fn(s, w):
         n = f'{s.reg}{w}'
@@ -47,6 +47,25 @@ class Page:
 def hidden(S, V, p, l):
     """is a point on storey l covered by the remaining floor of a storey above?"""
     cot = V.E/np.tan(np.radians(V.phi)); return any(a['z'] > l['z']+2 and shapely.contains_xy(a.get('kept', Polygon()), *(p-V.fh[:2]*(a['z']-l['z'])*cot)) for a in S['levels'])
+def behind(S, V, p, l):
+    """is a point on storey l covered by stairs, escalators or the canopy of an exit that stand higher in front of it?"""
+    cot = V.E/np.tan(np.radians(V.phi)); t = np.arange(0., 45., .5); X = np.asarray(p)[:2]-V.fh[:2]*t[:, None]*cot; z = l['z']+t
+    for c in S.get('conn', []):
+        q = np.asarray(c['p'], float)
+        if q[:, 2].max() < l['z']-.5: continue
+        for a, b in zip(q[:-1], q[1:]):
+            d = b[:2]-a[:2]; L = d@d
+            if L < .01: continue
+            f = ((X-a[:2])@d/L).clip(0, 1); w = np.hypot(*(X-a[:2]-f[:, None]*d).T); h = z-(a[2]+f*(b[2]-a[2]))
+            if ((w < c.get('w', 2.)/2+.4) & (h > -1.) & (h < 2.6)).any(): return True
+    for m in S['levels']:
+        for x in m['exits']:
+            s = x.get('street', m['z'])
+            if s > l['z']+1.5 and ((np.hypot(*(X-np.array(x['xy'][:2])).T) < 3.6) & (z > s-.5) & (z < s+3.4)).any(): return True
+    return False
+def masked(S, V, p, l, h=1.2, wall=2.6):
+    """is a point h above storey l covered by a storey above or by its walls?"""
+    cot = V.E/np.tan(np.radians(V.phi)); return any(a['z'] > l['z']+2 and any(shapely.contains_xy(a.get('kept', Polygon()).buffer(.4), *(p-V.fh[:2]*(a['z']-l['z'])*cot-V.fh[:2]*(k-h)*cot/V.E)) for k in np.arange(0, wall+.1, .4)) for a in S['levels'])
 def trad(t, reg):
     """traditional characters on Hong Kong plates, also where the rail module keeps a mainland spelling"""
     if reg != 'HK' or not t: return t
@@ -102,8 +121,10 @@ def storeys(S, zref):
     """rows of the storey column, highest first: (levels, zh, en, height). Street exits of about the same height share a row"""
     out, gr, L = [], [], sorted(S['levels'], key=lambda l: -l['z']); cl = lambda t: re.sub(r'\s+', ' ', t or '').strip()
     for l in L:
+        if l.get('step'): continue                                     # part of a storey at another height, no name of its own
         zh, en = zhn(cl(l['zh'])), cl(l['en'])
         if l['poly'].area < 100 and not l['edges'] and not l['exits']: continue
+        if re.fullmatch('Platform( Level)?', en) and l['poly'].area < 150 and not l['edges'] and any(m['edges'] for m in S['levels']): continue      # landings that the survey files under the name of the platform
         if re.match(r'^Exit.*Ground Level$', en):
             if gr and gr[-1][-1]['z']-l['z'] < 1.2 and gr[-1][0]['z']-l['z'] < 2.6: gr[-1].append(l)
             else: gr.append([l])
@@ -116,7 +137,7 @@ def storeys(S, zref):
         out.append([g, ('、'.join(no)+'出口 地面') if k else '地面', (f"Exit {no[0]}" if len(no) == 1 else 'Exits '+', '.join(no))+' Ground Level' if k else 'Ground Level'])
     out.sort(key=lambda r: -r[0][0]['z']); res = []
     for g, zh, en in out:
-        a, b = g[0]['z']-zref, g[-1]['z']-zref; res.append((g, wrap(zh, 13), wrap(en, 34), fmt(a) if a-b < .35 else f'{b:+.1f} … {a:+.1f} m'.replace('-', '−'), *([1] if any(g is x for x in gr) else [])))
+        a, b = g[0]['z']-zref, g[-1]['z']-zref; pn = sorted({str(e['no']) for l in g for e in l['edges'] if e['no']}) if not re.search('latform', en) else []; res.append((g, wrap(zh, 13)+(['、'.join(pn)+'號月台'] if pn else []), wrap(en, 34)+([('Platforms ' if len(pn) > 1 else 'Platform ')+', '.join(pn)] if pn else []), fmt(a) if a-b < .35 else f'{b:+.1f} … {a:+.1f} m'.replace('-', '−'), *([1] if any(g is x for x in gr) else [])))
     return res
 def spread(y, gap):
     y = [float(v) for v in y]
@@ -131,9 +152,9 @@ def spread(y, gap):
 def cross(a, b, c, d): f = lambda p, q, r: (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]); return f(a, b, c)*f(a, b, d) < 0 and f(c, d, a)*f(c, d, b) < 0
 def spots(S, V, l, uv, n):
     """visible points along the edge of a storey, as page points"""
-    g = l.get('kept') if l.get('kept') is not None and not l['kept'].is_empty else l['poly']; f = unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] == 'platform' or u['k'] in ('walk', 'other') and not l['edges']]+[Polygon()]).intersection(g); g = MultiPolygon(polys(f)) if f.area > 60 else g; P = polys(g)      # leaders end on the slab, not in the track or on a closed room
+    g = l.get('kept') if l.get('kept') is not None and not l['kept'].is_empty else l['poly']; f = unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] == 'platform' or u['k'] in ('walk', 'other') and not (l['edges'] and any(x['k'] == 'platform' for x in l['units']))]+[Polygon()]).intersection(g); g = MultiPolygon(polys(f)) if f.area > 60 else g; P = polys(g)      # leaders end on the slab, not in the track or on a closed room
     if not P: return [uv(*l['exits'][0]['xy'], l['z'])] if l['exits'] else []
-    pts = np.concatenate([np.array(LineString(p.exterior.coords).segmentize(5).coords)[:, :2] for p in P]); cen = np.array(g.centroid.coords[0]); pts = pts+(cen-pts)*np.minimum(1.2/np.maximum(np.linalg.norm(cen-pts, axis=1), 1e-6), 1)[:, None]; pts = pts[np.argsort(-(pts@V.r[:2]))]; k = max(1, len(pts)//90); v = [p for p in pts[::k] if not hidden(S, V, p, l)]; v = v[::max(1, len(v)//n)] if v else [pts[0], pts[-1]]
+    pts = np.concatenate([np.array(LineString(p.exterior.coords).segmentize(5).coords)[:, :2] for p in P]); cen = np.array(g.centroid.coords[0]); pts = pts+(cen-pts)*np.minimum(1.2/np.maximum(np.linalg.norm(cen-pts, axis=1), 1e-6), 1)[:, None]; pts = pts[np.argsort(-(pts@V.r[:2]))]; k = max(1, len(pts)//90); v = [p for p in pts[::k] if not hidden(S, V, p, l)]; v = [p for p in v if not behind(S, V, p, l)] or v; v = v[::max(1, len(v)//n)] if v else [pts[0], pts[-1]]
     return [uv(*p, l['z']) for p in v]
 def anchors(S, V, rows, uv, X, gap, y0, y1, sgn=1):
     """one visible point on every storey such that the leaders to the column at X keep their order. -> [(point, label y)]"""
@@ -161,7 +182,7 @@ def check(S, P, im):
         if a[0] < 6 or a[1] < 6 or a[2] > P.w-6 or a[3] > P.h-6: h['page'].append(a[4])
         for b in T[:i]:
             if min(a[2], b[2])-max(a[0], b[0]) > .6 and min(a[3], b[3])-max(a[1], b[1]) > .6: h['overlap'].append([b[4], a[4]])
-    al = {x['no'] for l in S['levels'] for x in l['exits'] if x['no'] and len(x['no']) <= 3}; al = {n for n in al if not (len(n) == 1 and any(o != n and o.startswith(n) for o in al))}; h['exits'] = sorted(al-P.exits); h['n_exits'] = len(al)
+    al = {x['no'] for l in S['levels'] for x in l['exits'] if x['no'] and len(x['no']) <= 3}; al = {n for n in al if not (len(n) == 1 and any(o != n and o.startswith(n) for o in al))}; h['exits'] = sorted(al-P.exits); h['n_exits'] = len(al); h['platforms'] = sorted({e['no'] for l, e in S['tracks'] if e['no']}-P.plats) if S.get('tracks') else []
     import pyarrow.parquet as pq; E = pq.read_table(A+'data/derived/entrances.parquet', columns=['x', 'y', 'ref', 'station_near_en']).to_pylist(); near = {str(e['ref']).upper() for e in E if e['ref'] and e['station_near_en'] == S['en'] and abs(e['x']-S['ox'])+abs(e['y']-S['oy']) < 900}      # second source: exits mapped in OpenStreetMap
     h['mapped_only'] = sorted(r for r in near-P.exits-al if len(r) <= 3 and not any(o.startswith(r) for o in P.exits))
     m = np.asarray(im.getchannel('A').resize((im.width//4, im.height//4))) > 60; f = nd.binary_fill_holes(m) & ~m; lab, n = nd.label(f)
@@ -169,6 +190,7 @@ def check(S, P, im):
         ar = np.bincount(lab.ravel())[1:]*16/im.width**2*1e6
         for j in np.flatnonzero(ar > 12): y, x = nd.center_of_mass(lab == j+1); h['holes'].append([round(float(x)/m.shape[1], 3), round(float(y)/m.shape[0], 3), round(float(ar[j]))])
     return h
+DBG = False
 def compose(S, V, R, I, img, out, **k):
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None; img = img if isinstance(img, Image.Image) else Image.open(img).convert('RGBA'); P = page(S, V, R, I, img, None, **{**k, 'png': None}); P = page(S, V, R, I, img, out, sub=cut_fonts(P), **k); d = '/home/user/prd-atlas/data/stations/check/'; os.makedirs(d, exist_ok=True); json.dump(check(S, P, img), open(d+S['slug']+('_night' if P.dark else '')+'.json', 'w'), ensure_ascii=False); return P
@@ -217,10 +239,13 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
         if not e['no']: continue
         vis = [f for f in np.linspace(.04, .96, 24) if not hidden(S, V, np.array(g.interpolate(f, normalized=True).coords[0][:2]), l)]
         if not vis: continue
-        for i, f in ((0, vis[0]), (-1, vis[-1])) if vis[-1]-vis[0] > .25 else ((0, vis[len(vis)//2]),):
-            p = np.array(g.interpolate(f, normalized=True).coords[0][:2])-nn[i]*1.9; x, y = uv(*p, l['z'], .1); s = e['no']; r = 8.6; w = max(P.tw(s, 11.5, 'B')+7, 2*r); bb = fitz.Rect(x-w/2, y-r, x+w/2, y+r)
-            if not P.free(bb, 0): continue
-            P.p.draw_rect(bb, color=(1, 1, 1), width=1.1, fill=rgb(c), radius=.5); P.text(x, y+4.1, s, 11.5, 'B', (1, 1, 1) if lum(c) < .66 else INK, 1); P.take(bb)
+        fv = [f for f in vis if not behind(S, V, np.array(g.interpolate(f, normalized=True).coords[0][:2]), l)]; vis = fv if len(fv) > 2 or fv and len(vis) < 4 else vis
+        put = lambda f: (lambda p, i: uv(*(p-nn[i]*1.9), l['z'], .1))(np.array(g.interpolate(f, normalized=True).coords[0][:2]), 0 if f < .5 else -1); t = e['no']; r = 8.6; w = max(P.tw(t, 11.5, 'B')+7, 2*r); had = []
+        for a, b in ((vis[0], 1), (vis[-1], -1)) if vis[-1]-vis[0] > .25 else ((vis[len(vis)//2], 1),):      # nearest free place to each end of what is visible
+            for f in sorted([f for f in vis if had == [] or abs(f-had[0]) > .2], key=lambda f: abs(f-a)):
+                x, y = put(f); bb = fitz.Rect(x-w/2, y-r, x+w/2, y+r)
+                if not P.free(bb, 0): continue
+                P.p.draw_rect(bb, color=(1, 1, 1), width=1.1, fill=rgb(c), radius=.5); P.text(x, y+4.1, t, 11.5, 'B', (1, 1, 1) if lum(c) < .66 else INK, 1); P.take(bb); had.append(f); P.plats.add(t); break
     # ---- directions of travel at the tunnel mouths
     ends = []
     for l, e in S['tracks']:
@@ -239,6 +264,11 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
         if best is None: continue
         _, l, e, p, dd = best; key = (ln, q.get('term_zh') or q.get('term_en'), round(p[0]/14), round(p[1]/14))
         if key in seen: continue
+        if masked(S, V, p, l):                                         # the mouth lies behind another storey: the sign points to the outermost visible piece of this track
+            g_ = LineString(np.array(e['track'].coords)[:, :2]); g_ = g_ if np.hypot(*(np.array(g_.coords[0])-p)) < np.hypot(*(np.array(g_.coords[-1])-p)) else g_.reverse()
+            for at_ in np.arange(4, min(g_.length*.45, 130), 4):
+                m_ = [np.array(g_.interpolate(at_+o_).coords[0]) for o_ in (0, 3, 6)]
+                if not any(masked(S, V, q_, l) for q_ in m_): p, dd = m_[1], (m_[0]-m_[2])/max(np.linalg.norm(m_[0]-m_[2]), 1e-6); break
         seen.add(key); a = uv(*p, l['z'], 1.2); t = uv(*(p+dd*8), l['z'], 1.2)-a; t = t/max(np.linalg.norm(t), 1e-6); c = lcol(ln, S); zh, en = trad(q.get('term_zh', ''), reg), q.get('term_en', ''); s = '往'+zh if zh else ''; tc = (1, 1, 1) if lum(c) < .66 else INK; w = max(P.tw(s, 12, 'M'), P.tw(en, 9.5))+30; h = 32; rt = t[0] >= 0; ok = None
         for off in (10, 22, 36, 52, 70, 90, 115, 145):
             for dy in (0, -12, 12, -26, 26, -42, 42, -60, 60, -84, 84):
@@ -262,19 +292,21 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
             P.take(r); break
     # ---- street exits
     allno = {x['no'] for l in S['levels'] for x in l['exits'] if x['no'] and len(x['no']) <= 3}
-    for l in S['levels']:
+    tagged = []
+    for l in S['levels'][::-1]:
         for x in l['exits']:
+            if any(n == x['no'] and np.hypot(*(np.array(x['xy'][:2])-c)) < 30 for n, c in tagged): continue      # two openings of one exit: one sign
             if not x['no'] or len(x['no']) > 3 or (len(x['no']) == 1 and any(o.startswith(x['no']) and len(o) > 1 for o in allno)): continue
             twin = [(o, m) for m in S['levels'] for o in m['exits'] if o['no'] == x['no'] and o is not x]
             if 'street' not in x and any('street' in o for o, _ in twin) or 'street' not in x and any((abs(m['z']-float(H(np.array(o['xy'])[None])[0])), id(o)) < (abs(l['z']-float(H(np.array(x['xy'])[None])[0])), id(x)) for o, m in twin): continue
             if S['q'] and not I['block'].buffer(1.).contains(Point(x['xy'])): continue      # mapped exit outside the block, nothing joins it to the station
-            zz = x.get('street', l['z']); p = uv(*x['xy'], zz, 4.4 if 'street' in x else 2.4); ht = fmt((l['z'] if abs(l['z']-zz) < 1.5 else zz)-zref) if xh else ''; w0 = P.tw(x['no'], 10.5, 'B'); w = max(w0+8+(P.tw(ht, 9.)+6 if ht else 0), 15); q = None
-            for dx, dy in ((0, -13), (0, -24), (14, -16), (-14, -16), (0, -38), (22, -28), (-22, -28)):
+            if S['q'] and not I['ground'].buffer(2.).contains(Point(x['xy'])) and not any(m['poly'].distance(Point(x['xy'])) < 1. and abs(m['z']-float(H(np.array(x['xy'])[None])[0])) < 9 for m in S['levels']): continue      # stands over the opening, where nothing of it is drawn
+            zz = x.get('street', l['z']); p = uv(*x['xy'], zz, 4.4 if 'street' in x else 2.4); w = max(P.tw(x['no'], 10.5, 'B')+8, 15); q = None
+            for dx, dy in ((0, -13), (0, -24), (14, -16), (-14, -16), (0, -38), (22, -28), (-22, -28), (0, -52), (34, -18), (-34, -18), (34, -40), (-34, -40), (26, 6), (-26, 6), (0, 20)):
                 r = fitz.Rect(p[0]+dx-w/2, p[1]+dy-7.5, p[0]+dx+w/2, p[1]+dy+7.5)
                 if P.free(r, .6): q = r; break
-            if q is None: continue
-            P.p.draw_line(tuple(p), ((q.x0+q.x1)/2, q.y1), color=P.ink, width=.7); P.p.draw_rect(q, color=(1, 1, 1), width=.8, fill=(.15, .17, .19), radius=.16); P.text((q.x0+q.x1)/2 if not ht else q.x0+4, q.y1-3.8, x['no'], 10.5, 'B', (1, 1, 1), 0 if ht else 1); P.take(q); P.exits.add(x['no'])
-            if ht: P.text(q.x0+w0+10, q.y1-4, ht, 9., 'R', (.86, .88, .90))
+            if q is None: print('NOSIGN',x['no'],p,[b for b in P.occ if b.intersects(fitz.Rect(p[0]-30,p[1]-50,p[0]+30,p[1]+5))][:9]) if DBG else None; continue
+            P.p.draw_line(tuple(p), ((q.x0+q.x1)/2, q.y1), color=P.ink, width=.7); P.p.draw_rect(q, color=(1, 1, 1), width=.8, fill=(.15, .17, .19), radius=.16); P.text((q.x0+q.x1)/2, q.y1-3.8, x['no'], 10.5, 'B', (1, 1, 1), 1); P.take(q); P.exits.add(x['no']); tagged.append((x['no'], np.array(x['xy'][:2])))
     # ---- storeys in the middle of the picture: name beside the slab
     for l, zh, en, dt, *t_ in mids:
         if t_: continue
@@ -309,5 +341,5 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
     P.doc.set_metadata(dict(title=f"{S['zh']} {S['en']}", subject='Station cut-away')); 
     if not out: return P
     P.doc.save(out, garbage=3, deflate=True)
-    if png: z = im.width/(im.width*k); x = P.p.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False); Image.frombuffer('RGB', (x.width, x.height), x.samples_mv, 'raw', 'RGB', x.stride, 1).save(png, compress_level=3)
+    if png: z = im.width/(im.width*k); x = P.p.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False); b = np.frombuffer(x.samples_mv, np.uint8).reshape(x.height, x.stride)[:, :x.width*3].reshape(x.height, x.width, 3).copy(); b[-1], b[:, -1] = b[-2], b[:, -2]; Image.fromarray(b).save(png, compress_level=3)      # last row and column: only partly covered by the page
     return P

@@ -24,14 +24,17 @@ def seams(*only):
         ("port", dict(S=5), 0.4, dict(lon=114.1235, lat=22.3435, w_mm=110, h_mm=70)), ("stack", dict(S=5), 0.4, dict(lon=113.9195, lat=22.3765, w_mm=90, h_mm=110)), ("bridge", dict(S=5), 0.4, dict(lon=114.0790, lat=22.3515, w_mm=110, h_mm=90)),
         ("stadium", dict(S=5), 0.4, dict(lon=114.1925, lat=22.3250, w_mm=100, h_mm=70)), ("wheel", dict(S=5), 0.4, dict(lon=114.1615, lat=22.2860, w_mm=70, h_mm=50)), ("harbour", dict(S=20), 1.6, dict(lon=114.1500, lat=22.3000, w_mm=110, h_mm=80)),
         # tunnel mouths of a road and a railway, a road cutting, a road on fill
-        ("portal", dict(S=5), 0.4, dict(x=-24411.0, y=-42375.0, w_mm=70, h_mm=56)), ("portal_wall", dict(S=20), 1.6, dict(x=-24330.0, y=-42370.0, w_mm=50, h_mm=40)), ("cutting", dict(S=5), 0.4, dict(x=74215.0, y=13092.0, w_mm=70, h_mm=50)), ("fill", dict(S=5), 0.4, dict(x=-81571.0, y=-54790.0, w_mm=70, h_mm=50))]:
+        ("portal", dict(S=5), 0.4, dict(x=-24411.0, y=-42375.0, w_mm=70, h_mm=56)), ("portal_wall", dict(S=20), 1.6, dict(x=-24330.0, y=-42370.0, w_mm=50, h_mm=40)), ("cutting", dict(S=5), 0.4, dict(x=74215.0, y=13092.0, w_mm=70, h_mm=50)), ("fill", dict(S=5), 0.4, dict(x=-81571.0, y=-54790.0, w_mm=70, h_mm=50)),
+        # water at many levels: fish ponds in Shunde and Zhongshan, a reservoir
+        ("solar", dict(S=20), 1.6, dict(x=-104900.0, y=57600.0, w_mm=90, h_mm=70)),
+        ("ponds", dict(S=20), 1.6, dict(x=-76000.0, y=-10000.0, w_mm=110, h_mm=80)), ("ponds_far", dict(S=20), 3.2, dict(x=-94750.0, y=-92200.0, w_mm=200, h_mm=140)), ("reservoir", dict(S=20), 1.6, dict(lon=114.147, lat=22.385, w_mm=110, h_mm=80))]:
         if only and nm not in only: continue
-        I = []; full = nm in ("cut", "inset") or nm.startswith(EARTH); K = ["lines", "uc", "planned", "ghost"] if full else []; X = []  # full: also night, open stations and network layers
+        I = []; full = nm in ("cut", "inset") or nm.startswith(EARTH); K = ["lines", "uc", "planned", "ghost"] if full else []; X = []  # full: also open stations and network layers
         for tile in (700, 190):
-            s = scene(f"{nm}{tile}", camera=cam, center=ctr, m_per_px=m, ss=2, tile=tile, out=dict(symbols=K), look=dict(light=["day", "night"] if full else ["day"]), layers=dict(stations=nm == "cut")); o = f"{T}/{nm}{tile}.png"; subprocess.run([R, "render", s, "--out", o], check=True, capture_output=True); I.append([np.asarray(Image.open(o)).astype(int), np.asarray(Image.open(o[:-4] + "_z.png")).astype(int), np.asarray(Image.open(o[:-4] + "_id.png")).astype(int)])
-            X.append({k: np.asarray(Image.open(f"{o[:-4]}_{k}.png")).astype(int) for k in (["night"] + K if full else [])})
+            s = scene(f"{nm}{tile}", camera=cam, center=ctr, m_per_px=m, ss=2, tile=tile, out=dict(symbols=K), look=dict(light=["day", "night"]), layers=dict(stations=nm == "cut")); o = f"{T}/{nm}{tile}.png"; subprocess.run([R, "render", s, "--out", o], check=True, capture_output=True); I.append([np.asarray(Image.open(o)).astype(int), np.asarray(Image.open(o[:-4] + "_z.png")).astype(int), np.asarray(Image.open(o[:-4] + "_id.png")).astype(int)])
+            X.append({k: np.asarray(Image.open(f"{o[:-4]}_{k}.png")).astype(int) for k in ["night"] + K})
         for k in X[0]:
-            e = abs(X[0][k] - X[1][k]).max(-1); print(" ", nm, k, "max diff", e.max(), "pixels>2:", (e > 2).sum()); assert (e > 2).mean() < 1e-4, ("seams", nm, k); assert k == "night" or nm != "cut" or k in ("uc", "planned") or X[0][k].any(), ("empty layer", k)
+            e = abs(X[0][k] - X[1][k]).max(-1); print(" ", nm, k, "max diff", e.max(), "pixels>2:", (e > 2).sum()); FAIL.extend([(nm, k)] if (e > 2).mean() >= 1e-4 else []); assert k == "night" or nm != "cut" or k in ("uc", "planned") or X[0][k].any(), ("empty layer", k)
         d = abs(I[0][0] - I[1][0]).max(-1); z = abs(I[0][1] - I[1][1]); i = (I[0][2] != I[1][2]).any(-1)
         print(nm, d.shape, "rgb max diff", d.max(), "pixels>2:", (d > 2).sum(), "z>1:", (z > 1).sum(), "id:", i.sum()); Image.fromarray((np.minimum(d * 20, 255)).astype("u1")).save(f"{T}/{nm}_diff.png"); ys, xs = np.nonzero(d > 2); print("  where", list(zip(xs, ys))[:6])
         bad = (d > 2).mean() >= 1e-4 or i.mean() >= 1e-4; FAIL.extend([nm] if bad else [])

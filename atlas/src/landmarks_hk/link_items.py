@@ -7,6 +7,8 @@ for f in ('bld_items.npy', 'bld_lm.json'): shutil.copy(R+f, W+f)
 sys.path.insert(0, A+'src/buildings'); import set_lm; set_lm.D = W; old = np.load(R+'bld_items.npy', mmap_mode='r'); oldid = json.load(open(R+'bld_lm.json')); set_lm.run()
 subprocess.run([sys.executable, A+'src/landmarks_hk/link_check.py', W, '--fix'], check=True)
 new = np.load(W+'bld_items.npy'); nid = json.load(open(W+'bld_lm.json')); assert len(new) == len(old) and all((new[c] == old[c]).all() for c in new.dtype.names if c != 'lm')
+if '--only' in sys.argv:                                   # a sheet added later: footprints of all other models keep their owner
+    t = nid[sys.argv[sys.argv.index('--only')+1]]; keep = (new['lm'] != t) & (old['lm'] != t); print('kept as before', int((keep & (new['lm'] != old['lm'])).sum())); new['lm'][keep] = old['lm'][keep]; np.save(W+'t.npy', new); os.replace(W+'t.npy', W+'bld_items.npy')
 ids = {v: k for k, v in nid.items()}; bad = [k for k in oldid if k in nid and oldid[k] != nid[k]]; print('changed model ids', bad[:10], len(bad))
 hk = lambda a, d: {k: int((a['lm'] == v).sum()) for k, v in d.items() if k[:8] == 'hk_tile_'}; b, n = hk(old, oldid), hk(new, nid); print('sheet: footprints before -> after'); print('  '.join(f"{k[8:]}: {b.get(k, 0)}->{n[k]}" for k in sorted(n)))
 S = list(csv.DictReader(open(A+'data/stations/tiles_hk_rows.csv'))); d = {'same': 0}; ex = []
@@ -18,5 +20,5 @@ other = lambda a, d: {k: int((a['lm'] == v).sum()) for k, v in d.items() if k[:3
 import pyarrow.parquet as pq, pyarrow as pa, pyarrow.compute as pc; sys.path.insert(0, A+'src/landmarks_hk'); import lsd_build as l
 J = [e for e in json.load(open(l.IDX))]; T = pq.read_table(W+'bld_ids.parquet', columns=['oid', 'csuid']); R_ = pa.array(sorted({str(r) for e in J for r in e.get('replaces') or []}), pa.string()); g = new['lm'] == 0; free = set()
 for c in ('oid', 'csuid'): free |= set(T[c].filter(pa.array(g & pc.is_in(T[c], R_).to_numpy())).to_pylist())
-ch = [dict(e, replaces=[r for r in e['replaces'] if r not in free]) for e in J if free & set(e.get('replaces') or [])]; print('ids taken out of replaces', len(free), 'in', len(ch), 'models'); assert all(e['id'] == nid[e['slug']] for e in J)
+ch = [dict(e, replaces=[r for r in e['replaces'] if r not in free]) for e in J if free & set(e.get('replaces') or []) and ('--only' not in sys.argv or e['slug'] == sys.argv[sys.argv.index('--only')+1])]; print('ids taken out of replaces', len(free), 'in', len(ch), 'models'); assert all(e['id'] == nid[e['slug']] for e in J)
 if '--write' in sys.argv: ch and l.index_update(ch); os.replace(W+'bld_items.npy', R+'bld_items.npy'); os.replace(W+'bld_lm.json', R+'bld_lm.json'); print('written')

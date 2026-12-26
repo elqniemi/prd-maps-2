@@ -159,6 +159,15 @@ def excavate(M, F, H, vf, cot, block=None, zref=0., bench=()):
         f, g = F[i]; o = O(f, i+1); fl = MultiPolygon(polys(shapely.difference(o, O(f, i), grid_size=.005))); fl = MultiPolygon(polys(shapely.intersection(fl, MultiPolygon(polys(g)), grid_size=.005))) if cot is not None else fl
         thin_ = [p for p in polys(fl.difference(fl.buffer(-.6).buffer(.65))) if float(H(np.array(p.exterior.segmentize(2.).coords)[:, :2]).mean()) < f+.05]; rim = unary_union(thin_+[Polygon()]); return o, MultiPolygon(polys(shapely.difference(fl, rim, grid_size=.005))), rim
     FL = [floor(i) for i in range(len(F))]
+    for _ in range(3 if cot is None else 0):                           # ledges under a metre wide on a pit wall go to the deeper pit beside them (plates; at map scale they are not seen)
+        add = {}
+        for i in range(1, len(FL)):
+            fl = FL[i][1]
+            for p in polys(fl.difference(fl.buffer(-.45, join_style=2).buffer(.5, join_style=2))):
+                j = next((j for j in range(i) if FL[j][1].distance(p) < .06 and FL[j][1].buffer(.06).intersection(p.boundary).length > .15*p.length), None) if .01 < p.area < 5. else None
+                if j is not None: add.setdefault(j, []).append(p.buffer(.004, join_style=2))
+        if not add: break
+        F = [(f, unary_union([g, *add[i]]) if i in add else g, *r) for i, (f, g, *r) in enumerate(F)]; SW = [clip(shapely.difference(sweep(g, vf, FAR), unary_union([b for i, b in bench if i > k]+[Polygon()]), grid_size=.005)) for k, (f, g, *_) in enumerate(F)]; FL = [floor(i) for i in range(len(F))]
     for i in range(1, len(FL)):                                        # hair-thin strips of a floor beside a deeper one would stand as a wall in front of it: they belong to the deepest neighbour
         o, fl, rim = FL[i]; hair = [p for p in polys(fl.difference(fl.buffer(-.15, join_style=2).buffer(.2, join_style=2))) if p.area > 1e-6]; gone = []
         for p in hair:

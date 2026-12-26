@@ -6,12 +6,18 @@ Code `src/lumen`, working data `data/tmp_lumen` (scenes, tiles, build; can be de
 | step | command |
 |---|---|
 | build the tracer | `cd src/lumen/lumen && cargo build --release` |
-| scene | `python3 src/lumen/build_scene.py <views.json> <name> <out dir> [--w 1600] [--if-stale]` 1–3 min; about 1 GB private memory plus mapped files (2.3 GB resident at most); run it as `SLOT_MEM=2400 src/common/slot.sh python3 …` |
+| scene | `python3 src/lumen/build_scene.py <views.json> <name> <out dir> [--w 1600] [--if-stale]` 1–3 min, up to 2.75 GB resident (dense Hong Kong views); run it as `SLOT_MEM=2900 src/common/slot.sh python3 …` |
 | preview | `src/lumen/view.sh <name> preview [day\|night\|both]` 960 px, denoised |
 | image | `src/lumen/view.sh <name> day\|night\|both [spp day] [spp night] [output prefix]` resumable, through `src/common/slot.sh`; `LT` threads, `LW` width |
 | light data | `night30.py`, `region30.py`, `fetch_places.py`, `osm_poi.py`, `lights.py`, `signs.py` (usage in the head of each file) |
 
 Memory of the tracer: 0.15–0.6 GB (5.5 million triangles, 7680 px), `resolve` 0.5 GB at 7680 px. It stops itself above `LUMEN_MEM` MB of private memory (default 2900); finished tiles are kept.
+Scene and tracer carry a format number (`format` in scene.json, now 2): install builder and tracer together; a tracer that is too old stops with a message.
+
+### Options of the tracer
+`--spp` is a quality level (12 = final): it sets the permitted error, the samples per pixel follow from it. `--err` permitted error at level 12 (0.020), `--min` first samples (4 day, 8 night), `--max` most samples,
+`--fd --fs --fw` how much of the noise the filter is trusted to remove (diffuse 0.03 day, 0.05 night; glossy 0.06; water 0.25), `--rr` start of the roulette for weak paths (8 day, 3 night), `--split` reflected rays per water hit (6),
+`--tiles y_x,…` single tiles of 256 px, `--sub n` only the middle n px of each tile (for measurements), `--clouds` 0–1, `--threads`. Tiles that exist are kept, tiles of an older scene or tile version are removed.
 Exposure is automatic from the logarithmic mean; `--ev` of `resolve` multiplies it.
 
 The scene directory carries a stamp of the view, the builder, the DEM, land cover, buildings, lines, lights, signs and landmark indexes. `--if-stale` rebuilds only when one
@@ -20,29 +26,44 @@ of them changed; the tracer deletes old tiles by itself when the stamp of the sc
 
 ### Keys of a view
 `lon lat` camera, `h` above ground or `z` above sea level, `look` [lon, lat, z], `level` 1 = horizontal axis with `cy` as height of the horizon (fraction of the image),
-`hfov` degrees, `aspect`, `range` m, `sun` [azimuth, elevation], `wet` 0–1, `wind` m/s (1.3; 3 gives a broken surface without long reflections), `vis_day` and `vis` (m, day and night), `clouds`, `clouds_night` 0–1, `signs` `lights` `traffic` `ac` `neartrees`
+`hfov` degrees, `aspect`, `range` m, `sun` [azimuth, elevation], `wet` 0–1, `wind` strength of the waves (rule: 0.22 on mainland rivers, 1.3 in Hong Kong, Macau and at the coast; 3 gives a broken surface without long reflections), `body` colour of the water, `vis_day` and `vis` (m, day and night), `clouds`, `clouds_night` 0–1, `signs` `lights` `traffic` `ac` `neartrees`
 `clear` (radii in m), `ground` [[m per px, px, centre ahead in m]…], `terrain` [[half size, cell, canopy 0/1]…], `trees` [[from, to, spacing]…], `hide` [[lon, lat, radius]…], `boats`, `boats_at`
-[[lon, lat, bearing, ferry|barge]…], `rail` 0/1, `people` (radius m), `crowd` (factor), `kerb` (radius m), `clutter` (radius of roof parts, m).
+[[lon, lat, bearing, ferry|barge]…], `carsfrom` (no vehicle nearer than this, m), `decklines` (radius of lane paint on bridges, 2500 m), `neartrees` (radius of trees with branches, m), `shore` 0 switches the vector shoreline off, `dusk` 0–1 (0 late evening, 1 blue hour: bright blue sky, weak glow; city lights unchanged),
+`rail` 0/1, `people` (radius m), `crowd` (factor), `kerb` (radius m), `clutter` (radius of roof parts, m).
 
 ## Night light data (data/derived)
 Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in lumen; intensity = power/π/60 for a cut-off lamp.
 - `night_30.tif` f4, nW cm⁻² sr⁻¹: mean of five cloud-free monthly composites (Oct 2024 – Feb 2025).
-- `lights.npy` 4,464,579 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
+- `lights.npy` 4,459,498 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
   kinds: 0 street, 2 pitch, 3 airport, 4 port, 6 beacon, 9 rail platform.
-  q 0: 144,873 official lamp posts of Hong Kong. q 1: mapped lamps. q 2: spacing rule along real roads, calibrated on `night_30.tif`.
-- `signs.npy` 132,807 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
+  q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,389 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
+  Roads without a `lit` tag burn in sections of about 300 m (200–425 m, cut at crossings where there is one), and only where the mean radiance of the section reaches 1.0 to 1.3 nW; `lit=yes` always, `lit=no` never.
+- Wider extent for the page corners (x from −158,520, y from −135,540) in `data/staging_edge`: `night30.py --edge <months>` copies the old cells unchanged; `lights.py --edge` keeps the old records first and appends the lamps of the strips (needs the lines, areas, buildings and terrain of the strips there).
+- `signs.npy` 131,869 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
   flags: 1 projecting and two-sided, 2 vertical text, 4 position from the official signboard database, 8 free letters, 16 LED.
 - `region_30.tif` 0 mainland, 1 Hong Kong, 2 Macau.
 
 ### Street level (`street.py`, `hks.py`)
 - Hong Kong, surveyed (layers `hks_*` and `pt_*`, docs/ground.md): shape and finish of pavements, lane paint with its dash rhythm, road symbols and lettering, kerb lines, railings, barriers, planters, walls,
   street-name plates with their names, street trees with measured height and crown, traffic signals, bus stops, station exits.
+- Shore: the water outlines of `water_poly.parquet` cut the terrain in the tracer, quay walls stand on them (not where two water polygons meet). Roads on embankments (flag 64) lie on grass slopes, roads in cuttings (128) on the terrain.
+- Bridges with a landmark model replace the generated deck; lamps are lifted to the modelled deck.
+- Low land at the shore takes the height of the ground just behind it, because the terrain models slope down to the sea bed over the last metres of a quay.
+- Footprints of bridge towers are not drawn as houses where a bridge model stands.
+- Undergrowth and scrub fill mapped woodland between the trees near the camera (generated, q 3).
+- People and close-range vehicles come from `src/views/people.py` and `vehicles.py`; no vehicle on tram lanes within 60 m, no person within 2.6 m of tram rails, no lorry within 120 m of a street-level camera.
 - Mainland and Macau, and Hong Kong roads without survey: mapped centre lines; kerbs, lane lines and railings by rule (q 3).
 - Rule everywhere (q 3): people, vehicles, small roof parts.
 
 ### What is real and what is a rule
-- Names, places and the walls they stand on are real. Position on the wall, size, colour and type of a sign are rules by trade and region (q 2); in Hong Kong 19,039 panels use the
+- Names, places and the walls they stand on are real. Position on the wall, size, colour and type of a sign are rules by trade and region (q 2); in Hong Kong 19,031 panels use the
   official position and size (q 1). Plain lettering, no logos. LED screens show abstract colour fields only.
+- Rule boards are at most 8 × 5 m (stores and hotels excepted) and never hang above 6 m on photographed walls, where the real lettering is in the photograph. Signs that would cut a wall are moved out of it. Official panels wider than
+  8 m or higher than 5.5 m carry no name, because the shop inside is not known to own them. Names of practices under a private person's name are left out. The builder stops if any lettering would read mirrored. Boards that would be hidden, cross each other or hang close behind another one are dropped; hanging boards are cut to the free height above the ground.
+- Goods and fittings in lit shop windows, and passengers in buses, are generated (q 3).
+- Lamps: Hong Kong rule lamps are 95 % LED (Highways Department); posts of the rule stand at irregular distances; lamps over open water without bridge, pier or breakwater are dropped. On mainland river fronts in bright, paved districts a row of low
+  promenade lamps is added by rule (q 3).
+- Photographed walls of the Hong Kong models: `curtain.py` decides per facade strip whether it is curtain glass (lit floors in whole bays) or a wall with single windows (the photograph shows where they are). Which rooms are lit is generated.
 - 15 rooftop and waterfront signs around Victoria Harbour (`src` harbour) come from the list of harbour signs in the user's own Hong Kong project (docs/hktwin.md): host building, side, size, name; plain lettering. q 2 documented, q 3 inferred.
 - Colour temperature of mainland and Hong Kong street lamps is not published per lamp: rule by road class (q 2).
 - Which window is lit, rooms, curtains, air conditioners, laundry, vehicles, positions of vessels and roof plant are generated (q 3).
@@ -50,15 +71,29 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 
 ## Tracer
 Rust, one binary. BVH8 with AVX2 for triangles, oriented boxes and instanced meshes. Paths of up to four segments.
-- **Many lights**: light tree over lamps, signs and emissive triangles, importance with orientation and glossy lobe, resampling of four candidates per hit. Signs seen in glossy surfaces come from
-  the reflected ray itself, so letters are readable in glass and wet asphalt.
+- **Many lights**: 8-wide light tree over lamps, signs and emissive triangles, importance with orientation and glossy lobe; four stratified candidates and one resampled shadow ray per hit; reflected rays that meet a sign or lit wall are
+  weighted against it (multiple importance sampling). Letters are readable in glass and wet asphalt.
+- **Samples go where they are needed**: every pixel starts with a few paths; more follow until the error that the filter leaves is below the limit. Extra samples of directly seen light only (cheap) smooth edges and signs. Water sends six
+  reflected rays per hit, weak paths end by roulette, camera rays travel in bundles of 16 through the BVH.
 - **Façades** are evaluated analytically at the hit: reveals, frames, balconies, shop fronts, curtain walls; behind each pane a room with walls, ceiling lamps, furniture and blinds in true
   perspective. Fresnel for a pane with two faces.
 - **Water**: 36 wave trains, unresolved slopes go into roughness, Fresnel n = 1.333, absorption and scattering of turbid coastal water, bed in shallows from the DEM.
-- **Sky**: single scattering of air, haze and ozone; marched cumulus by day; clear dusk at night with glow near the horizon.
+- **Sky**: single scattering of air, haze and ozone; marched cumulus by day, computed for the camera's own field of view up to 2560 px across; haze and low sky are neutral grey up to `vis_day` 62,000 m and turn blue, with a deeper zenith, towards 118,000 m; land runs on to the edge of the data, so that ground and sky meet without a band; clear dusk at night with glow near the horizon.
 - **Haze** along every camera and long reflected path (exponential in height); light of single lamps in the haze is not traced.
-- **Denoiser** à-trous on light without albedo, separate for diffuse and glossy, guided by normal, depth, albedo and variance; emission (signs, windows, sky) is never filtered.
+- **Denoiser** à-trous on light without albedo, separate for diffuse and glossy, guided by normal, depth, albedo and variance; single bright samples are spread over their surroundings without loss of energy; far water is filtered upright, along its reflections; emission (signs, windows, sky) is never filtered.
 - Lamps smaller than a pixel are drawn from their own visibility test with the correct energy. Weak glare of four lobes, automatic exposure, tone curve half on luminance.
+
+### Time and memory
+Single measurements on a shared machine with changing load; no series, no controlled comparison. RMSE is against a long reference of the same picture.
+| test (small picture) | first tracer | present tracer |
+|---|---|---|
+| Tsim Sha Tsui, night | 25.4 s, RMSE 10.7 | 5.65 s, RMSE 9.95 |
+| Canton Tower | 6.6–7.0 s, RMSE 6.2 | 0.84 s, RMSE 5.96 |
+| Victoria Peak, day | 3.04 s, RMSE 7.14 | 0.88 s, RMSE 6.75 |
+
+- Full picture, Tsim Sha Tsui at night, 7680 × 3840, level 12: 2,415 s of processor time, 1.2 GB; about 10 minutes on four free cores by calculation, 26 minutes measured under load; `resolve` 2 minutes, 0.54 GB.
+- Victoria Peak at 10,000 px, 18.4 million triangles: scene 124 s and 2.8 GB; tracer 2.3 GB by day, 2.4 GB at night; `resolve` 0.84 GB. No strips are needed below 3 GB.
+- Scenes: 1–2 minutes, 1.6 GB (Kwai Chung) to 2.8 GB (Peak).
 
 ## Sources and licences
 - VIIRS day/night band monthly composites, Earth Observation Group, public bucket `globalnightlight` (Light Every Night, World Bank): CC BY 4.0 according to the AWS open data registry.

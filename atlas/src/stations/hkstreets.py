@@ -111,7 +111,7 @@ def furniture(M, S, H, G, R):
     for i, it, at, p in points('pt', S, g):
         c = int(it['cls'])
         if c == 10:
-            z = float(H(p[None])[0]); a = np.radians(float(at['dir'])) if np.isfinite(at['dir']) else 0.; d = np.array([np.cos(a), np.sin(a)]); L = float(np.clip(at['len'], .4, 4.)) if np.isfinite(at['len']) else 1.6; h = float(it['h']) if np.isfinite(it['h']) and 3 < it['h'] < 14 else (9.5 if L > 1. else 5.5); D.obox(M, p, d, .16, .16, z, .1, h, st, mat=METAL, fl=NOLINE); D.obox(M, p+d*L/2, d, L, .09, z, h-.05, h+.05, st, mat=METAL, fl=NOLINE); q = p+d*L; D.obox(M, q, d, .8, .30, z, h-.09, h+.04, hx('#D8DADB'), nt=(7., 5.9, 4.2)); M.lamps.append([*q, z, h-.4, 26., 20.5, 13.]); n += 1
+            z = float(H(p[None])[0]); a = np.radians(float(at['dir'])) if np.isfinite(at['dir']) else 0.; d = np.array([np.cos(a), np.sin(a)]); L = float(np.clip(at['len'], .4, 4.)) if np.isfinite(at['len']) else 1.6; h = float(it['h']) if np.isfinite(it['h']) and 3 < it['h'] < 14 else (9.5 if L > 1. else 5.5); D.obox(M, p, d, .16, .16, z, .1, h, st, mat=METAL, fl=NOLINE); D.obox(M, p+d*L/2, d, L, .09, z, h-.05, h+.05, st, mat=METAL, fl=NOLINE); q = p+d*L; D.obox(M, q, d, .8, .30, z, h-.09, h+.04, hx('#D8DADB'), nt=(7., 5.9, 4.2)); M.lamps.append([*q, z, h-.4, *(np.array((66., 50., 30.))*(.5 if h < 7 else 1.))]); n += 1
         elif c == 24 and np.isfinite(at['dir']):
             z = float(H(p[None])[0]); a = np.radians(float(at['dir'])); d = np.array([np.cos(a), np.sin(a)]); dk = hx('#2E3438'); D.obox(M, p, d, .10, .10, z, .1, 3.3, hx('#C9CCCD'), mat=METAL, fl=NOLINE); D.obox(M, p+d*.12, d, .20, .32, z, 2.3, 3.25, dk); red = int(it['seed']) % 2; [D.obox(M, p+d*.235, d, .03, .17, z, zz, zz+.17, hx(cc) if on else hx('#3B4145'), nt=nn if on else None, fl=NOLINE) for zz, cc, nn, on in ((2.98, '#C8322B', (5., .5, .3), red), (2.68, '#C99A36', (4., 2.6, .4), 0), (2.38, '#3E9A62', (.4, 4., 1.8), not red))]
         elif c == 28 and int(at['sub']) & 1:
@@ -152,12 +152,12 @@ def decks(M, S, H, G, foot, vf, cot, mesh):
         h2 = hold | lk[:, hold].any(1)
         if (h2 == hold).all(): break
         hold = h2
-    P_ = [q for q, k_ in zip(P_, hold) if k_]
+    P_ = [q for q, k_ in zip(P_, hold) if k_]; up_ = []
     for i, it, v, c0, c1, rv in P_:
         fl, c = int(it['flags']), int(it['cls']); ln = LineString(v[:, :2]); z = v[:, 2]
         zf = float(np.median(z)); shp = shapely.affinity.translate(ln.buffer(max(float(it['width']), 2.)/2), *(vf*max(zf-float(np.median(H(v[:, :2]))), 0)*cot))
         if shp.intersection(foot).area > 6: continue                   # would cover the station
-        w = float(np.clip(it['width'], 1.8, 16.)); foot_ = int(A_['sub'][i]) in (30, 31, 32) or c in (10, 11, 12, 13); n += 1
+        w = float(np.clip(it['width'], 1.8, 16.)); foot_ = int(A_['sub'][i]) in (30, 31, 32) or c in (10, 11, 12, 13); n += 1; up_.append((ln, w))
         if fl & 32 and c == 12 and np.ptp(z) > .6: a, b = (v[0], v[-1]) if v[0, 2] < v[-1, 2] else (v[-1], v[0]); Bd.add_connector(M, dict(k='stairs', p=np.array([a, b]), w=min(w, 3.2))); M.part = 13; continue
         q = v[:, :2]; nn = normals(q)
         if foot_:
@@ -175,6 +175,7 @@ def decks(M, S, H, G, foot, vf, cot, mesh):
         for i in k:
             p = np.array([x[i], y[i]]); z0 = float(H(p[None])[0]); zt = float(P['z_top'][i])
             if zt-z0 < 2 or foot.distance(Point(p)) < 2: continue
+            if not any(l_.distance(Point(p)) < w_/2+2.5 for l_, w_ in up_): S['bare'] = S.get('bare', 0)+1; continue      # its deck is left out, so the pier is too
             a = np.radians(float(P['dir'][i])); d = np.array([np.cos(a), np.sin(a)]); w = float(np.clip(P['width'][i], .5, 3.)); v0, f0 = D.ngon(w/2, 0, 1, 14); M.add(np.c_[v0[:, :2]+p, np.where(v0[:, 2] > 0, zt, z0), np.zeros(len(v0))], f0, con)
     for ln, q, z, w in pr:                                             # columns at 26 m where the pier list has none (by rule, docs/stations.md)
         m = max(1, round(ln.length/26))

@@ -39,12 +39,14 @@ def crown(rn,kind,pm):
     L.append((np.concatenate(T),np.concatenate(P))); return join(L)
 def crown_near(rn,kind,pm):
     """tree for the first 160 m: limbs, many small sprays of leaves; crown starts at a quarter of the height"""
-    L=[]; bark=pm(hx(0x5f5042)); pl=np.array([pm(hx(c),m=5) for c in(0x4b7538,0x587f40,0x3d6432,0x68894c,0x466b3a)]); n,R,zc,zh=(30,.33,.62,.25) if kind=='broad' else (22,.23,.58,.30)
+    L=[]; bark=pm(hx(0x5f5042)); pl=np.array([pm(hx(c),m=5) for c in(0x4b7538,0x587f40,0x3d6432,0x68894c,0x466b3a)]); n,R,zc,zh={'broad':(30,.33,.62,.25),'round':(22,.23,.58,.30),'tall':(20,.15,.56,.36),'cone':(22,.2,.55,.3)}[kind]
     def limb(a,b,r0,r1):
         d=b-a; d/=np.linalg.norm(d); t=np.cross(d,[.3,.9,.1]); t/=np.linalg.norm(t); u=np.cross(d,t); k=6; A=[2*np.pi*i/k for i in range(k+1)]
         for p,q in zip(A[:-1],A[1:]): e=lambda w: t*np.cos(w)+u*np.sin(w); L.append(quad(a+e(p)*r0,a+e(q)*r0,b+e(q)*r1,b+e(p)*r1,bark))
     f=np.array([rn.normal()*.012,rn.normal()*.012,.27]); limb(np.zeros(3),f,.022,.015); lob=[]
     for i in range(n): a=i*2.399+rn.random()*.5; r=R*np.sqrt((i+.4)/n)*rn.uniform(.85,1.1); q=min(r/R,1.); lob.append((np.array([np.cos(a)*r,np.sin(a)*r,zc+zh*((1-q*q)**.5*rn.uniform(.1,1.)-.45*rn.random())]),rn.uniform(.075,.125)))
+    if kind=='cone': lob=[(np.array([np.cos(i*2.399)*(1-i/n)*.13,np.sin(i*2.399)*(1-i/n)*.13,.16+.80*i/n]),.035+.085*(1-i/n)) for i in range(n)]
+    if kind=='tall': lob=[(c+[0,0,rn.uniform(-.10,.14)],r*.92) for c,r in lob]
     for i in range(0,n,3): c=lob[i][0]; m=f+(c-f)*.5+np.array([0,0,-.03]); limb(f,m,.010,.006); limb(m,c,.006,.002)
     T=[];P=[]
     for c,r in lob:
@@ -125,4 +127,5 @@ def make(pm,left):
     for k,m in(('person0',person(pm,.06)),('person1',person(pm,.17)),('signal',signal(pm)),('shelter',shelter(pm,left)),('stop',stop(pm,left)),('entrance',entrance(pm)),('pylon',pylon(pm))): M.append(m); names.append(k)
     for k,m in zip(people.NAMES,people.people(pm)): M.append(m); names.append(k)   # detailed figures for close views
     for k,m in zip(vehicles.NAMES,vehicles.vehicles(pm,left)): M.append(m); names.append(k)   # vehicles for close views
+    for k in('tall','cone'): M.append(crown_near(rn,k,pm)); names.append('near_'+k)
     return M,names

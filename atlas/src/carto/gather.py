@@ -1,6 +1,6 @@
 """Collects all names for the labels: data/derived/carto_pts.parquet (points) and carto_lines.npz + carto_lines.parquet (streets, rivers).
 Real mapped names only; a missing English name stays missing."""
-import json, re, os, sys, collections, numpy as np, pyarrow as pa, pyarrow.parquet as pq, pyarrow.compute as pc
+import json, re, os, unicodedata, sys, collections, numpy as np, pyarrow as pa, pyarrow.parquet as pq, pyarrow.compute as pc
 A = '/home/user/prd-atlas/'; D = A+'data/derived/'; sys.path.insert(0, A+'src/common')
 from proj import ll2xy, xy2ll
 import rasterio
@@ -26,6 +26,8 @@ def split(name, en=None, tags=None, reg=0):
         m = re.match(r'^(.*['+CJK+r'][^A-Za-z\u00c0-\u024f]*?)[\s/\-–(（]+([A-Za-z\u00c0-\u024f][^'+CJK+']*)$', name)
         if m:
             zh = zh or m[1].strip(' /-–'); e = m[2].strip(' )）')
+            n_ = re.search(r'[號号]\s+(\d+[A-Z]?)$', m[1])      # 皇后大道中八號 8 Queen's Road Central
+            if n_: e = n_[1]+' '+e; zh = m[1][:n_.start()+1]
             if not en and len(e) > 2: en = e
         zh = zh or name
     else: en = en or name or None
@@ -33,14 +35,50 @@ def split(name, en=None, tags=None, reg=0):
     if zh: zh = zh.split(';')[0].split(' / ')[0].strip()
     if en: en = title(en.split(';')[0].strip()); en = None if _h.search(en) else en
     return zh or None, en or None
+# ---- numbered parts of a complex: Chinese and English name the same thing
+_NZ = '0-9一二三四五六七八九十甲乙丙丁A-ZⅠ-Ⅹ東西南北东'; _NE = r'(?:[0-9]{1,3}[A-Za-z]?|[A-Z][0-9]{0,2}|I{1,3}|IV|VI{0,3}|IX|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|North|South|East|West)'
+_PZ = re.compile('[ ,，、·\\-]*[(（]?(?:第?['+_NZ+r']{1,3} ?(?:號|号)? ?(?:座|期|栋|幢|棟|楼|樓|塔|翼)(?![\u3400-\u9fff])|(?<=[\u3400-\u9fff]) ?(?:[A-Z]?[0-9]{1,3}[A-Z]?|I{1,3}|IV|VI{0,3}|[Ⅰ-Ⅹ]))[)）]?$')
+_PE = re.compile(r'(?i:[ ,(\-–]+(?:tower|block|blk\.?|phase|building|bldg\.?|bloco|stage)s?) *(?:(?i:no)\.? *)?'+_NE+r'\)?$|[ ,]+'+_NE+r'(?i: (?:tower|block|wing))$|[ ,\-]+(?:[0-9]{1,2}[A-Za-z]?|[A-Z][0-9]{1,3}[A-Z]?|II{1,2}|IV|VI{0,3}|IX|(?i:One|Two|Three|Four|Five|Six))$|(?<!Cheng) I$')
+_LE = re.compile(r'^(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\b(?! &| and )', re.I)
+_TZ = re.compile('[0-9]|第?一城$|第[一二三四五六七八九十]|[一二三四五六七八九十]{1,3}[號号期座棟栋幢代]|[A-ZⅠ-Ⅹ][座栋棟塔]'); _TE = re.compile(r'\d|\b(?:I{1,3}|IV|VI{0,3}|One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|[B-Z])\b')
+_OZ = re.compile(r'第?[\dA-Z一二三四五六七八九十#~\-]{0,6}(?:區|区)?第?[\dA-Z一二三四五六七八九十#~\-]{1,6}(?:號|号)?(?:座|期|栋|幢|棟|楼|樓|塔|区|區)?(?:[\d一二三四五六七八九十]*(?:单元|座))?')      # nothing but a number
+def _cut(t, p):
+    for _ in range(3):
+        u = p.sub('', t).strip(' -·,(（')
+        if u == t or len(u) < 2: break
+        t = u
+    return t
+def pair(z, e, model=0):
+    """(zh, en) without the number of a tower when only one of them has it, or when it is one of many towers of an estate; numbered in both: One Pacific Place 太古廣場一座"""
+    if z: z = unicodedata.normalize('NFKC', z).replace('塲', '場'); z = ' '.join(z.split())
+    if e:
+        e = ' '.join(unicodedata.normalize('NFKC', e).split())
+        if model:
+            if ' / ' in e: e = max(re.sub(r' \(.*', '', e).split(' / '), key=len)
+            e = re.sub(r' \([^)]*( m\b|/|[A-Z][a-z]+ [A-Z])[^)]*\)$', '', e); e = re.sub(r' parcel \d+ tower ', ' Tower ', e)
+        e = re.sub(r' \([A-Z]\d{1,2}\)$', '', e)
+    if e and re.fullmatch(r'(?i:(?:tower|block|blk\.?|phase|building|bldg\.?|zone)(?: ?no\.?)?) *(?:\d[\w\-~#]*|[A-Z][\d\-~]*|[IVX]+)(?i: (?:unit|block|tower) *\w+)?', e): e = None
+    if z and _OZ.fullmatch(z): z = None
+    if not z or not e: return (z and (z if model else _cut(z, _PZ))) or None, (e and (e if model else _cut(e, _PE))) or None
+    z2, e2 = _cut(z, _PZ), _cut(e, _PE); lead = _LE.match(e); pz, pe = z2 != z, e2 != e
+    if lead: return (z, e) if pz or not pe else (z, e2)      # own official name
+    if model and pz == pe: return z, e
+    if pz != pe and (_TE.search(e) if pz else _TZ.search(z)): return z, e      # the other name carries the number elsewhere
+    if pz and pe and re.search(r'[^A-Z\d][ ]?(\d{1,2}|[IV]{1,4})$', z) and re.search(r' (\d{1,2}|[IV]{1,4})$', e): return z, e      # second phase with a name of its own
+    if e2 and e2 != e: e2 = title(e2)
+    if pz and pe or pz or pe:
+        if re.fullmatch(r'(?i)(tower|block|blk\.?|phase|building|bldg\.?)( no\.?)? *'+_NE, e.strip()): e2 = None
+        return z2, e2
+    if re.fullmatch(r'(?i)(tower|block|blk\.?|phase|building|bldg\.?)( no\.?)? *'+_NE, e.strip()): e = None
+    return z, e
 _R = rasterio.open(D+'region_30.tif'); _RA = _R.read(1)
 def region(x, y):
     c, r = ~_R.transform*(np.asarray(x, float), np.asarray(y, float)); c = np.clip(c.astype(int), 0, _R.width-1); r = np.clip(r.astype(int), 0, _R.height-1); return _RA[r, c]
 def main():
     F = collections.defaultdict(list); bad = re.compile('變電站|變壓|泵房|公廁|廁所|公共厕所|配电|配電|垃圾|訊號|開關站|洗手間|水泵|Substation|Toilet|Pump|停車場|停车|车棚|門衛|门卫|保安|更亭|控制室|機房|收费站|收費', re.I)
-    def add(kind, zh, en, x, y, rank, h=np.nan, dz=np.nan, reg=0, r=0., src=''):
+    def add(kind, zh, en, x, y, rank, h=np.nan, dz=np.nan, reg=0, r=0., src='', ai=-1):
         if not (zh or en) or not (-150e3 < x < 135e3 and -120e3 < y < 120e3): return
-        for k, v in dict(kind=kind, zh=zh, en=en, x=float(x), y=float(y), rank=float(rank), h=float(h), dz=float(dz), reg=int(reg), r=float(r), src=src).items(): F[k].append(v)
+        for k, v in dict(kind=kind, zh=zh, en=en, x=float(x), y=float(y), rank=float(rank), h=float(h), dz=float(dz), reg=int(reg), r=float(r), src=src, ai=int(ai)).items(): F[k].append(v)
     # ---- tags of all named places in the extract
     import osmium
     KEYS = ('place', 'natural', 'waterway', 'man_made', 'leisure', 'tourism', 'historic')
@@ -101,7 +139,7 @@ def main():
         if m > 5:
             q = vv[r0:r0+m]; b = np.roll(q, -1, 0).astype('f8'); q = q.astype('f8'); o = q[0]; k = (q[:, 0]-o[0])*(b[:, 1]-o[1])-(b[:, 0]-o[0])*(q[:, 1]-o[1])
             if abs(k.sum()) > 1: X1 = o[0]+((q[:, 0]+b[:, 0]-2*o[0])*k).sum()/3/k.sum(); Y1 = o[1]+((q[:, 1]+b[:, 1]-2*o[1])*k).sum()/3/k.sum()
-        add(c[0], zh, e, X1, Y1, c[1]+6*np.log10(max(a, 100)/1e4), reg=g[j], r=np.sqrt(a/np.pi), src='area')
+        add(c[0], zh, e, X1, Y1, c[1]+6*np.log10(max(a, 100)/1e4), reg=g[j], r=np.sqrt(a/np.pi), src='area', ai=I[j])
     print('areas', len(F['zh']))
     # ---- points: attractions, monuments, ferry piers, metro exits are read elsewhere
     pi = np.load(D+'pt_items.npy', mmap_mode='r'); t = pq.read_table(D+'pt_names.parquet', filters=pc.is_valid(pc.field('name'))); I = t['i'].to_numpy(); S = pi[I]; g = region(S['x'], S['y'])
@@ -154,8 +192,8 @@ def main():
     pos = collections.defaultdict(list)
     for i in range(len(F['zh'])):
         if F['kind'][i] == 'bld' and F['src'][i] == 'bld':
-            z, e = F['zh'][i], F['en'][i]; z2 = re.sub(r'(第?[0-9０-９一二三四五六七八九十A-Za-zＡ-Ｚ]{1,3}(座|期|栋|幢|棟|号楼|號樓|座樓))+$', '', z or '').strip(' -·') if z else z
-            if z2 and z2 != z and len(z2) >= 2: F['zh'][i] = z2; F['en'][i] = re.sub(r'[, ]+(Tower|Block|Phase|Building|Block No\.?)?\s*(No\.? *)?([0-9]{1,2}[A-Za-z]?|[A-Z]|I|II|III|IV|One|Two|Three|Four|Five|Six)$', '', e or '').strip(' ,') or None
+            F['zh'][i], F['en'][i] = pair(F['zh'][i], F['en'][i])
+        elif F['kind'][i] == 'bld': F['zh'][i], F['en'][i] = pair(F['zh'][i], F['en'][i], 1)
         k = F['zh'][i] or F['en'][i]
         if F['kind'][i] not in ('estate', 'works', 'village', 'hamlet', 'locality', 'peak', 'bay', 'water'): pos[k].append(i)
     for k, L in pos.items():

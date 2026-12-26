@@ -6,7 +6,7 @@ from rasterio.warp import Resampling, transform_bounds
 from rasterio.windows import Window
 B = "/vsicurl/https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/tge-labs/meta-chm-v2/"
 T = [x for x in pq.read_table(sys.argv[1], columns=["quadkey", "bbox"]).to_pylist()
-     if x["bbox"]["xmax"] > 112.2 and x["bbox"]["xmin"] < 115.1 and x["bbox"]["ymax"] > 21.78 and x["bbox"]["ymin"] < 24.02]
+     if x["bbox"]["xmax"] > 112.1 and x["bbox"]["xmin"] < 115.1 and x["bbox"]["ymax"] > 21.6 and x["bbox"]["ymin"] < 24.02]
 print(len(T), "tiles", flush=True)
 crs = rasterio.CRS.from_proj4(PRDTM); w, h, t = grid(4); S = 2048; V = []
 for x in T:

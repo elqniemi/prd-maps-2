@@ -7,7 +7,17 @@ from proj import ll2xy,xy2ll,EXTENT
 from linecfg import *
 from anchors import TRAIN,depth_n
 import hk
-R='/home/user/prd-atlas/data/raw/rail/'; D='/home/user/prd-atlas/data/derived/'
+FOREIGN=[]
+def foreign(P,p,cls,pos):
+    """platform of another railway above or below: its long axis crosses the own track, or a metro platform of main line length"""
+    if cls=='metro' and p['length']>400: return True
+    c=np.array(P.minimum_rotated_rectangle.exterior.coords); e=np.diff(c[:3],axis=0); h=np.hypot(*e.T); k=int(h.argmax())
+    if h[k]<3*h[1-k]: return False
+    an=[]
+    for q in p['tracks']:
+        X=LineString(pos[q[0]][max(0,q[1]-14):q[1]+15,:2]); t=X.project(P.centroid); u=np.subtract(X.interpolate(t+8).coords[0],X.interpolate(max(0,t-8)).coords[0]); an.append(math.degrees(math.acos(min(1,abs(float(u@e[k]))/(math.hypot(*u)*h[k]+1e-9)))))
+    return bool(an) and min(an)>60
+R='/home/user/prd-atlas/data/raw/rail/'; D='/home/user/prd-atlas/data/derived/'; O=os.environ.get('RAIL_OUT',D)      # RAIL_OUT: trial export into another folder
 TL={'SZ11':186,'SZ14':186,'SZ13':186,'SZ20':186,'SZ16':120,'SZ12':140,'SZ3':118,'SZ6B':140,'GZ4':72,'GZ5':107,'GZ6':72,'GZ3':118,'GZ7':118,'GZ9':118,'GZ14':118,'GZ21':118,'GZ18':186,'GZ22':186,'GZ18S':186,'GH':186,'FB':186,'GF':78,'GZ12':120,'GZ10':118,'GZ13':186,'GZ11':186,'FS2':118,'FS3':118,'DG1':118,'DG2':120,'MOT':46,'MOH':46,'MOSP':46,'APM':40,'QYM':45,'SKY':30,'DRL':95,'SIL':68,'HKT':20,'LR':40,'PEAK':40,'GZH':215,'EKL':40,'KTG':40}
 HEIGHT=lambda l: .9 if l['cls'] in('metro','ic','hsr','apm') else .3
 def main():
@@ -165,6 +175,7 @@ def main():
                 L['z_rail']=round(float(np.mean([h['z'] for h in hp])),2); L['depth']=round(rec['ground']-L['z_rail'],2)
             for p in ([] if hp else r['plat']):
                 P=PL[p['i']]['poly']; zt=[]; ed=[]
+                if foreign(P,p,l['cls'],pos): FOREIGN.append((rec['zh'],lid,p['id'],round(p['length']))); continue
                 for c,jn,rv,d,ov in p['tracks']:
                     ls=LineString(pos[c][max(0,jn-14):jn+15]); co=np.array(P.exterior.coords); pr=hk.proj(np.array(ls.coords),co); near=pr[:,1]<d+1.6
                     # platform edge = part of the outline running along the track
@@ -264,10 +275,11 @@ def main():
     for o in OT: sl=slice(o['v0'],o['v0']+o['nv']); PA[sl,2]=qz(o['lines'],PV[sl,:2])
     out={'rail_verts.npy':VL,'rail_vattr.npy':A,'rail_phys.npy':np.c_[PV,DK].astype('f4'),'rail_phys_attr.npy':np.c_[PA,DQ].astype('u1')}   # all files are swapped together
     for f_,a_ in out.items():
-        with open(D+f_+'.tmp','wb') as h_: np.save(h_,a_)
-    json.dump(J,open(D+'rail.json.tmp','w'),ensure_ascii=False,separators=(',',':'),default=lambda o:int(o) if isinstance(o,np.integer) else float(o))
-    for f_ in(*out,'rail.json'): os.replace(D+f_+'.tmp',D+f_)
-    import resource; print('peak MB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024); print('rail.json',round(os.path.getsize(D+'rail.json')/1e6,1),'MB',round(time.time()-t0,1),'s')
+        with open(O+f_+'.tmp','wb') as h_: np.save(h_,a_)
+    print('platforms of another railway left out',len(FOREIGN),FOREIGN)
+    json.dump(J,open(O+'rail.json.tmp','w'),ensure_ascii=False,separators=(',',':'),default=lambda o:int(o) if isinstance(o,np.integer) else float(o))
+    for f_ in(*out,'rail.json'): os.replace(O+f_+'.tmp',O+f_)
+    import resource; print('peak MB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024); print('rail.json',round(os.path.getsize(O+'rail.json')/1e6,1),'MB',round(time.time()-t0,1),'s')
 def decks(OT,PV,PA):
     """lateral distance from each track centre to the edge of its deck / track bed"""
     from scipy.spatial import cKDTree

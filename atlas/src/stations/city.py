@@ -14,7 +14,7 @@ def clipz(v, f, zmax):
             if (a[2] <= zmax) != (b[2] <= zmax): w = (zmax-a[2])/(b[2]-a[2]); q.append(a+(b-a)*w)
         for j in range(1, len(q)-1): out.append(np.array([[q[0], q[j], q[j+1]]])); src.append([i])
     return np.concatenate(out), np.concatenate(src).astype(int)
-def section(v, f, z, close=False):
+def section(v, f, z, close=False, inner=False):
     """closed outline of a mesh cut at height z"""
     t = v[f]; k = t[:, :, 2] <= z; S = []
     for p, q in zip(t[k.any(1) & ~k.all(1)], k[k.any(1) & ~k.all(1)]):
@@ -27,7 +27,9 @@ def section(v, f, z, close=False):
             d = np.linalg.norm(o[:, None]-o[None], axis=2)+np.eye(len(o))*1e9
             while len(o) > 1 and d.min() < 1e8: i, j = np.unravel_index(d.argmin(), d.shape); S.append(LineString([o[i], o[j]])); d[[i, j]] = 1e9; d[:, [i, j]] = 1e9
         S = [shapely.snap(x, shapely.multipoints(u), .12) for x in S]
-    g = unary_union([p for p in shapely.ops.polygonize(shapely.union_all(S, grid_size=.05)) if p.area > .5]+[Polygon()]).buffer(.05); return MultiPolygon([Polygon(p.exterior) for p in polys(g)])
+    pg = [p for p in shapely.ops.polygonize(shapely.union_all(S, grid_size=.05)) if p.area > .5]; g = unary_union(pg+[Polygon()]).buffer(.05)
+    if inner: return [Polygon(p.exterior) for p in pg if p.area > 20 and p.area < .5*g.area and unary_union([g]).buffer(-3).contains(p)]
+    return MultiPolygon([Polygon(p.exterior) for p in polys(g)])
 def empties(S, block, path, keep):
     """plots inside the block whose building is not drawn, larger than a forecourt: taken off the outline"""
     sv = unary_union(list(Hs.polygons(S, block).values())+[Polygon()])
@@ -83,8 +85,8 @@ def city(M, S, vf, H, G, block, E, phi, path, cap=60., rng=None, glass_ids=None)
         inG = g.intersection(G).area/g.area; h = float(it['h'])
         if h < 1.5 or inG < .10: continue                              # stands over the opening: left out of the plate
         zg = float(np.min(H(np.array(g.exterior.coords if g.geom_type == 'Polygon' else g.convex_hull.exterior.coords)[:, :2]))); off = bool(it['lm']) and lm.get(int(it['lm']), {}).get('kind') != 'tile' and int(it['lm']) in lm; fb = g.intersection(block).area/g.area
-        if (fb < .42 and not off and h > 9) or (inG < .30 and h > 9) or (h > 14 and g.intersection(G).buffer(-2.8).is_empty): S.setdefault('drop', []).extend((i, p) for p in polys(g.intersection(G))); occ.append(g.intersection(G)); continue      # no slices at the edge of the block
-        whole = inG > ((.42 if h > 60 else .60) if off else .78) and fb > (.34 if off else .62); lim = max(40., .02*foot.area); whole &= inG > .97 or hides(g, zg, min(h, cap)) <= lim or hides(MultiPolygon(polys(g.intersection(G.buffer(-.35)))), zg, min(h, cap)) > lim; hv = h if whole and it['lm'] and h < .55*U_ and lm.get(int(it['lm']), {}).get('kind') != 'tile' else min(h, cap*(.86+.14*((it['seed'] % 97)/97))); qg = g if whole else MultiPolygon(polys(g.intersection(G.buffer(-.35))))
+        if (fb < .42 and not off and h > 9) or (inG < .30 and h > (4 if off else 9)) or (h > 14 and g.intersection(G).buffer(-2.8).is_empty): S.setdefault('drop', []).extend((i, p) for p in polys(g.intersection(G))); occ.append(g.intersection(G)); continue      # no slices at the edge of the block
+        whole = inG > ((.42 if h > 60 else .60) if off else .78) and fb > (.34 if off else .62); lim = max(40., .02*foot.area); whole &= inG > .97 or hides(g, zg, min(h, cap)) <= lim or hides(MultiPolygon(polys(g.intersection(G.buffer(-.35)))), zg, min(h, cap)) > lim; hv = h if whole and it['lm'] and h < .55*U_ and lm.get(int(it['lm']), {}).get('kind') != 'tile' else min(h, cap*(.86+.14*((it['seed'] % 97)/97))); hv = h if h-hv < max(4., .06*h) else hv; qg = g if whole else MultiPolygon(polys(g.intersection(G.buffer(-.35))))
         if not whole and h > 9:                                        # thin remains beside the opening are left out
             pp = polys(qg); ok = [p.area > (.2 if h > 60 else .03)*qg.area and not p.buffer(-2.6).is_empty for p in pp]; S.setdefault('drop', []).extend((i, p) for p, o in zip(pp, ok) if not o); qg = MultiPolygon([p for p, o in zip(pp, ok) if o])
             if qg.is_empty or h > 26 and qg.area < (.30 if off else .5)*g.area: S.setdefault('drop', []).extend((i, p) for p in polys(qg)); occ.append(g.intersection(G)); continue
@@ -103,21 +105,25 @@ def city(M, S, vf, H, G, block, E, phi, path, cap=60., rng=None, glass_ids=None)
         I.append((i, qg, it, zg, hv, hs, 1. if whole else inG, g)); occ.append(g)
     n = -1                                                             # towers whose podium is left out are left out too
     while n != len(I): n = len(I); I = [q for q in I if float(q[2]['h0']) < 4 or any(p is not q and p[7].intersection(q[7]).area > .3*q[7].area and float(p[2]['h0']) < float(q[2]['h0'])-1 and p[5] > float(q[2]['h0'])-4 for p in I)]
-    lab = street_labels(S, G, unary_union([sweep(g.buffer(0), -vf, hs*c1) for _, g, _, _, hv, hs, _, _ in I if hs > 2]+[over(l, vf, H, cot) for l in S['levels'] if not l['under']]+[Polygon()]), vf); M.part = 13; vehicles(M, cl, Rin.difference(lab), H, rng, S.get('op') == 'mtr' or S.get('reg') == 'HK')
+    in_ = {q[0] for q in I}; out_ = [(g, float(it['h0']), float(it['h'])) for i, g, it in B if i not in in_ and i not in mine and float(it['h']) > 26]      # and what remains of a cut podium whose tower is left out
+    for q in [q for q in I if q[6] < .9 and any(h_ > float(q[2]['h'])+4 and b_ > float(q[2]['h'])-4 and p.intersection(q[7]).area > .3*p.area and p.area > .3*q[7].area for p, b_, h_ in out_)]: I.remove(q); S.setdefault('drop', []).extend((q[0], p) for p in polys(q[7].intersection(G))); S.setdefault('podium_out', []).append(int(q[0]))
     done = models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi); S['by_model'] = set(done)
     for i, g, it, zg, hv, hs, inG, _ in I:
         h0 = float(it['h0']); h = float(it['h'])
+        if i in done and h0 < .5 and h > 7: shoplight(M, g, zg, pave, H, int(it['seed']))
         if i in done or h0 > cap: continue
         col = hx('#%02x%02x%02x' % (int(it['fr']), int(it['fg']), int(it['fb']))) if it['fr'] or it['fg'] else SEEDC[int(it['seed']) % 6]; tc_ = S.get('tcol', {}).get(int(i)); col = tuple(.66*np.array(col)+.34*np.array(hx('#E2E0DB'))) if tc_ is None else tuple(.90*tc_[0]+.10*np.array(hx('#E2E0DB'))); top = tuple(.86*np.array(col)) if tc_ is None or tc_[1] is None else tuple(.88*tc_[1]+.12*np.array(hx('#E2E0DB'))); z1 = min(hs, h); q = MultiPolygon(polys(g.simplify(.12) if inG == 1. else g.simplify(.12).intersection(G.buffer(-.35))))
         if q.is_empty: continue
         zg = float(min(H(np.array(p.exterior.coords)[:, :2]).min() for p in polys(q)))
         if z1 > h0+3: drawn.add(i); M.prism(q, zg, h0-(.4 if h0 == 0 else 0), z1 if hs >= h else z1-3.2, top, col, mat=FACADE); storey(M, q, zg, z1, h0, col) if hs < h else None
         if hs < hv and h0 < 16: drawn.add(i); glass(M, MultiPolygon(polys(q.intersection(G.buffer(-.35)))), H, zg, max(h0, z1 if z1 > h0+3 else 0), max(min(hv, 16.), min(hv, z1+7)))
-        if h0 < .5 and z1 > 7 and q.area > 60: shopfronts(M, q, zg, pave, H, int(it['seed']), z1)
+        villa = h < 13 and g.area < 420 and not any(r[0] != i and r[7].distance(g) < .6 for r in I)       # detached low houses have no shops
+        if h0 < .5 and z1 > 7 and q.area > 60 and not villa: shopfronts(M, q, zg, pave, H, int(it['seed']), z1)
         if hs >= h and q.area > 60 and z1 > 6: roof(M, q, it, zg, z1, col)
-    S['bnames'] = names([(q[0], q[1], q[2], q[3], min(q[4], q[5]) if q[5] > 8 else 16.) for q in I if q[0] in drawn], lm, S)
+    S['bnames'] = names([(q[0], q[1], q[2], q[3], min(q[4], q[5]) if q[5] > 8 else 16.) for q in I if q[0] in drawn], lm, S, {q[0]: q[5] for q in I if 8 < q[5] < float(q[2]['h'])-.5}, vf)
     sh = unary_union([g for _, g, _, _, hv, _, _, _ in I]+[Polygon()]); ms = block if any(lm.get(int(q[2]['lm']), {}).get('kind') == 'tile' for q in I if q[2]['lm']) else unary_union([q[7].buffer(9) for q in I if q[0] in done]+[Polygon()])
     if hk: Hs.decks(M, S, H, G, foot, vf, cot, ms.union(own.buffer(1.)))
+    lab = street_labels(S, G, unary_union([sweep(g.buffer(0), -vf, hs*c1) for _, g, _, _, hv, hs, _, _ in I if hs > 2]+[over(l, vf, H, cot) for l in S['levels'] if not l['under']]+[Polygon()]), vf, cover(M, H, block, vf, E, c1)); M.part = 13; vehicles(M, cl, Rin.difference(lab), H, rng, S.get('op') == 'mtr' or S.get('reg') == 'HK')
     line = unary_union([e['track'].buffer(5.5, cap_style='flat') for l, e in S['tracks'] if not l['under']]+[l['poly'].buffer(.8) for l in S['levels'] if not l['under']]+[Polygon()]); nt_ = Hs.trees(M, S, H, G, sh.buffer(.6).union(line), rng) if hk else 0
     # trees where the canopy model has them
     M.part = 13; free = pave.buffer(-.8).union(V).difference(line).difference(unary_union([g.buffer(1.) for g in occ]+[Polygon()])); X, Y = np.meshgrid(np.arange(block.bounds[0], block.bounds[2], 5.), np.arange(block.bounds[1], block.bounds[3], 5.)); P = np.c_[X.ravel(), Y.ravel()]+rng.uniform(-1.8, 1.8, (X.size, 2)); P = P[shapely.contains_xy(free, P[:, 0], P[:, 1])]
@@ -128,19 +134,21 @@ def city(M, S, vf, H, G, block, E, phi, path, cap=60., rng=None, glass_ids=None)
             q = P[(h//2).astype(int) == j]; ht = j*2+1.; rr = min(ht*.30, 3.2); v, f, t = D.merge([(D.ngon(.16, 0, ht*.45, 6), 0), *[(blob(q_[0], q_[1], q_[2], q_[3], j+i_), 1) for i_, q_ in enumerate(((rr*.80, ht-rr*.9, 0, 0), (rr*.62, ht-rr*1.25, rr*.55, .1*rr), (rr*.58, ht-rr*1.35, -rr*.42, rr*.42), (rr*.55, ht-rr*1.3, -.1*rr, -rr*.58)))]]); g = np.array([hx('#8A7F72'), hx('#8FA077')]); cc = np.stack([np.tile(g[0], (len(q), 1)), g[1]*rng.uniform(.88, 1.1, (len(q), 1))], 1); D.inst(M, v, f, t, q, rng.uniform(0, 6.28, len(q)), H(q), col=cc, fl=NOLINE, mat=np.tile(np.where(t == 1, LEAF, MATTE), len(q))); M.pt[-1][:] = 13
     D.people(M, ix(pave, G).difference(unary_union([g.buffer(.5) for g in occ]+[Polygon()])), 75., lambda q: H(q)+.14, rng, cap=420)
     return I
-def storey(M, q, zg, z, z0, col=None, side=True):
-    """top of a building that is cut at a storey: floor, outer wall, core and columns in section"""
-    f = max(z-3.2, z0); dark = hx('#54595C'); M.flat(q, zg, f+.05, hx('#CFCAC1'))
+def storey(M, q, zg, z, z0, col=None, side=True, real=None):
+    """section through a building that is drawn lower than it is: even dark faces where walls and core are cut, all at one height, on the bare floor of the storey below. real: outline of the house, where q is also cut by the edge of the block"""
+    f = max(z-3.2, z0); dark = hx('#33383B')
     for p in polys(q):
-        for r in [p.exterior, *p.interiors]:
-            c = np.array(r.coords)[:, :2]
-            if side: M.wall(c, zg, f, z, tuple(.9*np.array(col)))
-            M.beam(c, -.12, .28, zg, z-.12, z+.04, dark, caps=False, fl=NOLINE); M.wall(c[::-1], zg, f, z, hx('#D6D2CA'), fl=NOLINE)
-        k = p.buffer(-7.); core = max(polys(k), key=lambda g: g.area) if polys(k) else None; ax = D.axis_of(dict(edges=[], poly=MultiPolygon([p]))); an = float(np.arctan2(ax[1], ax[0]))
-        if core is not None and core.area > 40: c = np.array(core.centroid.coords[0]); w = min(np.sqrt(core.area)*.8, 22.); M.prism(shapely.affinity.rotate(box(c[0]-w/2, c[1]-w*.36, c[0]+w/2, c[1]+w*.36), np.degrees(an), origin=(c[0], c[1])).intersection(core), zg, f, z, dark, hx('#C6C1B8'))
-        P, _ = D.grid(p.buffer(-1.6), ax, 7.5, 7.5)
-        if core is not None and len(P): P = P[~shapely.contains_xy(core.buffer(1), P[:, 0], P[:, 1])]
-        if len(P): v, g = D.cube(-.4, .4, -.4, .4, f, z); D.inst(M, v, g, np.array([hx('#C9C6BF') if a_ else dark for a_ in (np.arange(len(g)) > -1)], float), P, np.full(len(P), an), zg, fl=NOLINE); M.pt[-1][:] = 13
+        t = float(np.clip(.03*np.sqrt(p.area), .7, 1.7)); i = p.buffer(-t, join_style=2); ring = p.difference(i)
+        if real is not None: ring = ring.intersection(real.buffer(t+1.2))
+        M.flat(p, zg, f+.05, hx('#97958F'), fl=NOLINE); M.flat(MultiPolygon(polys(ring)), zg, z+.03, dark, fl=NOLINE)
+        if side:
+            for r in [p.exterior, *p.interiors]: M.wall(np.array(r.coords)[:, :2], zg, f, z, tuple(.9*np.array(col)))
+        for g in polys(ring):
+            for r in [g.exterior, *g.interiors]:
+                for a, b in zip(r.coords[:-1], r.coords[1:]):
+                    if p.boundary.distance(Point((a[0]+b[0])/2, (a[1]+b[1])/2)) > .1: M.wall(np.array([a[:2], b[:2]]), zg, f, z, hx('#CFCCC5'), fl=NOLINE)
+        k = p.buffer(-7.); core = max(polys(k), key=lambda g: g.area) if polys(k) else None; ax = D.axis_of(dict(edges=[], poly=MultiPolygon([p])))
+        if core is not None and core.area > 40: c = np.array(core.centroid.coords[0]); w = min(np.sqrt(core.area)*.8, 22.); M.prism(shapely.affinity.rotate(box(c[0]-w/2, c[1]-w*.36, c[0]+w/2, c[1]+w*.36), np.degrees(float(np.arctan2(ax[1], ax[0]))), origin=(c[0], c[1])).intersection(core), zg, f, z+.03, dark, hx('#CFCCC5'), fl=NOLINE)
 def glass(M, q, H, zg, z0, z1):
     """obstructing part of a building as a clear volume with crisp edges"""
     if z1-z0 < 2: return
@@ -304,7 +312,7 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
         m = lm[k]; p = A+f"models/{m['slug']}.npz"
         if not os.path.exists(p): continue
         x, y = proj.ll2xy(m['lon'], m['lat']); x, y = float(x)-S['ox'], float(y)-S['oy']; bb = m.get('bbox'); d = np.load(p); v = d['v'].astype(float); r = np.radians(m.get('rot', 0) or 0); v = np.c_[v[:, 0]*np.cos(r)+v[:, 1]*np.sin(r)+x, -v[:, 0]*np.sin(r)+v[:, 1]*np.cos(r)+y, v[:, 2]]; tile = m.get('kind') == 'tile'; f = d['f'].astype(int)
-        area = unary_union([G]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(unary_union([p.buffer(.5) for i, p in S.get('drop', [])]+[Polygon()])); area = unary_union([area]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(free); area = area.difference(unary_union([q[7].buffer(.3) for q in Q]).difference(unary_union([near_cut(q[1], q[7]) for q in Q]))); area = area.intersection(area.buffer(-.9, join_style=2).buffer(.95, join_style=2)); area = MultiPolygon([p for p in polys(area) if p.area > 3]); x0, y0, x1, y1 = area.bounds; a = v[f]; w = np.flatnonzero((a[:, :, 0].max(1) > x0) & (a[:, :, 0].min(1) < x1) & (a[:, :, 1].max(1) > y0) & (a[:, :, 1].min(1) < y1)); t = a[w]
+        area = unary_union([G]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(unary_union([p.buffer(.5) for i, p in S.get('drop', [])]+[Polygon()])); area = unary_union([area]+[q[1].buffer(1.6) if q[6] == 1. else near_cut(q[1], q[7]) for q in Q]).difference(free); area = area.difference(unary_union([q[7].buffer(.3) for q in Q]).difference(unary_union([near_cut(q[1], q[7]) for q in Q]))); area = area.intersection(area.buffer(-.9, join_style=2).buffer(.95, join_style=2)); area = MultiPolygon([p for p in polys(area) if p.area > 3]); x0, y0, x1, y1 = area.bounds; a = v[f]; w = np.flatnonzero((a[:, :, 0].max(1) > x0) & (a[:, :, 0].min(1) < x1) & (a[:, :, 1].max(1) > y0) & (a[:, :, 1].min(1) < y1)); t = a[w]
         if os.environ.get('STN_DBG'): print('MODEL', m['slug'], m.get('kind'), [(q[0], round(q[7].area), round(q[1].area), q[6], round(q[5]), [round(v) for v in q[7].bounds]) for q in Q], 'area parts', len(polys(area)))
         if not len(w): continue
         zabs = float(m['z0']) if m.get('z0') is not None else 0.; zb = 0. if tile or m.get('zref') else float(H([[x, y]])[0]); t[:, :, 2] += (zabs if tile else 0.)
@@ -347,6 +355,10 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
                 z = np.zeros(len(t), bool); z[shapely.STRtree(oth).query(in_, predicate='intersects')[0]] = True; own_[z & ~np.isin(np.arange(len(t)), T.query(in_, predicate='intersects')[0])] = -1
             has = {q[0] for q in Q}; rest = [g for i, g, it in buildings(S, block) if i not in has]; keep &= (own_ >= 0) | (t[:, :, 2].max(1)-float(H([[0., 0.]])[0]) < 24); T2 = shapely.STRtree(rest) if rest else None
             if T2 is not None: ij = T2.query(shapely.points(c[:, :2]), predicate='dwithin', distance=1.3)[0]; z = np.zeros(len(t), bool); z[ij] = True; keep &= ~(z & (own_ < 0))
+        for q in Q:                                                    # shafts inside the model end below the storey that is shown in section
+            if q[5] < float(q[2]['h'])-.5:
+                n_ = t[shapely.intersects(shapely.box(*q[7].buffer(1.5).bounds), shapely.polygons(t[:, :, :2]))]; sh_ = section(n_.reshape(-1, 3), np.arange(3*len(n_)).reshape(-1, 3), q[5]+q[3]-zb-.2, True, inner=True) if len(n_) else []
+                if sh_: k_ = shapely.contains_xy(unary_union(sh_).buffer(.4), c[:, 0], c[:, 1]); ztop[k_] = np.minimum(ztop[k_], q[5]+q[3]-zb-3.4)
         full = t; kv, kf = np.unique(np.round(t.reshape(-1, 3), 1), axis=0, return_inverse=True); kf = kf.reshape(-1, 3)
         if tile:                                                       # street structures of which only a stub stands on the block
             from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
@@ -373,16 +385,18 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
                     k_ = top_ > z+zg-zb+2.7
                     if not k_.any(): return MultiPolygon()
                     q_ = section(vv, ff, z+zg-zb+1., True).intersection(unary_union(shapely.buffer(shapely.points(Pr[k_]), .8, cap_style='square')).buffer(1.2, join_style=2).buffer(-1.5, join_style=2)); return MultiPolygon([p for p in polys(gg.intersection(q_.buffer(-.3))) if p.area > 6])
-                g0 = inside(max(h0, 0)+.1); ax = D.axis_of(dict(edges=[], poly=MultiPolygon(polys(g)))); z1_ = min(hs, h); P_, _ = D.grid(gg.buffer(-.8), ax, 7.5, 7.5); zs_ = [max(h0, 0)+.1, *np.arange(max(h0, 0)+4.4, min(hs, h)-1.5, 4.)]
+                g0 = inside(max(h0, 0)+.1); ax = D.axis_of(dict(edges=[], poly=MultiPolygon(polys(g)))); z1_ = min(hs, h); P_, _ = D.grid(gg.buffer(-.8), ax, 7.5, 7.5); short_ = hs < h-.5; ze_ = hs-4.6 if short_ else min(hs, h)-1.5; zs_ = [max(h0, 0)+.1, *np.arange(max(h0, 0)+4.4, ze_, 4.)]
                 def frame(q, z, dz):                                   # columns and core of one storey
                     k_ = shapely.contains_xy(q.buffer(-.5), P_[:, 0], P_[:, 1]) if len(P_) and not q.is_empty else np.zeros(len(P_), bool); v_, f_ = D.cube(-.4, .4, -.4, .4, z, z+dz)
                     if k_.any(): D.inst(M, v_, f_, np.tile(hx('#C9C6BF'), (len(f_), 1)), P_[k_], np.full(int(k_.sum()), float(np.arctan2(ax[1], ax[0]))), zg, fl=NOLINE); M.pt[-1][:] = 13
                     c_ = gg.buffer(-7.5).intersection(q)
                     if c_.area > 25: M.prism(MultiPolygon(polys(c_)), zg, z, z+dz, hx('#B9B5AD'), hx('#BFBBB3'))
                 frame(g0, zs_[0], 3.4); M.flat(gg, zg, max(h0, 0)+.1, hx('#CBC6BD')); rooms(M, g0, zg, max(h0, 0)+.1, ax, int(it['seed']))
-                for z in np.arange(max(h0, 0)+4.4, min(hs, h)-1.5, 4.):
-                    gz_ = inside(z); frame(gz_, z, 3.4); rooms(M, gz_, zg, z, ax, int(it['seed'])+int(z)); M.flat(gz_, zg, z, hx(('#CBC6BD', '#C6C5C1', '#CEC7BA', '#C2C4C3')[(int(it['seed'])+int(z*7)) % 4])); M.flat(gz_, zg, z-.45, hx('#D9D5CC'), up=False, nt=(1.1, .98, .78)); [M.wall(np.array(r.coords)[:, :2], zg, z-.45, z, hx('#6A6D6E'), fl=NOLINE) for p_ in polys(gz_) for r in [p_.exterior, *p_.interiors]]
-            if hs < h-.5 and h0 < hs: storey(M, inside(hs-3) if inG < 1. else gg, zg, hs, max(h0, 0), side=False)
+                for z in np.arange(max(h0, 0)+4.4, ze_, 4.):
+                    gz_ = inside(z); frame(gz_, z, min(3.4, hs-3.3-z) if short_ else 3.4); rooms(M, gz_, zg, z, ax, int(it['seed'])+int(z)); M.flat(gz_, zg, z, hx(('#CBC6BD', '#C6C5C1', '#CEC7BA', '#C2C4C3')[(int(it['seed'])+int(z*7)) % 4])); M.flat(gz_, zg, z-.45, hx('#D9D5CC'), up=False, nt=(1.1, .98, .78)); [M.wall(np.array(r.coords)[:, :2], zg, z-.45, z, hx('#6A6D6E'), fl=NOLINE) for p_ in polys(gz_) for r in [p_.exterior, *p_.interiors]]
+            if hs < h-.5 and h0 < hs:
+                n_ = full[shapely.intersects(shapely.box(*g.buffer(1.5).bounds), shapely.polygons(full[:, :, :2]))]; a_ = (n_.reshape(-1, 3), np.arange(3*len(n_)).reshape(-1, 3), hs+zg-zb-.2, True); sec = section(*a_); sec = MultiPolygon([p for p in polys(sec.intersection(g.buffer(4.) if inG == 1. else gg)) if p.area > 12]); sec = sec if sec.area > .4*gg.area else inside(hs-3) if inG < 1. else gg
+                storey(M, sec, zg, hs, max(h0, 0), side=False, real=None if inG == 1. else g.boundary)
             if hs < hv: glass(M, MultiPolygon(polys(gg.intersection(G.buffer(-.35)))), H, zg, max(h0, hs), max(min(hv, 16.), min(hv, hs+7)))
     return done
 def blob(r, zc, dx=0., dy=0., seed=1):
@@ -405,10 +419,11 @@ def veg(S, block, grn):
 def near(path, x, y):
     import rasterio
     with rasterio.open(path) as d: return np.array([a[0] for a in d.sample(list(zip(x, y)))])
+STREETLIGHT = (66., 50., 30.)                                          # lamp head about 9 m above the road, warm white
 SHOP = [hx(c) for c in ('#B9524A', '#C98A3C', '#3F7C74', '#48658E', '#8A5A7A', '#D8C9A0', '#E6E4DE', '#5F6E5A', '#2F3A44', '#C4A24E')]; NEON = [(1., .18, .12), (1., .55, .12), (.15, .9, .75), (.25, .45, 1.), (1., .25, .7), (1., .85, .55), (.95, .97, 1.), (.4, 1., .35), (.8, .9, 1.), (1., .75, .2)]
 def shopfronts(M, q, zg, pave, H, seed, top):
     """glazed ground-floor bays with a fascia, and projecting blade signs on street fronts (dressing, no names)"""
-    r = np.random.default_rng(seed); M.part = 13
+    r = np.random.default_rng(seed); M.part = 13; M.lamps = getattr(M, 'lamps', [])
     for p in polys(q):
         c = np.array(p.exterior.coords)[:, :2]; ccw = p.exterior.is_ccw
         for a, b in zip(c[:-1], c[1:]):
@@ -420,15 +435,43 @@ def shopfronts(M, q, zg, pave, H, seed, top):
             for i in range(k):
                 o = a+d*(i+.5)*w; g = float(H(o+n*.5)[0])
                 if g-zg > 1.8 or zg+top-g < 5: continue
-                j = int(r.integers(len(SHOP))); col = np.array(SHOP[j])*.8+np.array(hx('#D9D7D2'))*.2; nt = np.array(NEON[j])
-                D.obox(M, o+n*.03, d, w-.5, .10, g, .25, 2.9, hx('#5E6B70'), mat=GLASS, nt=(1.5, 1.25, .95), caps=True); D.obox(M, o+n*.10, d, w-.2, .28, g, 3.05, 3.95, tuple(col), nt=tuple(nt*.9))
+                j = int(r.integers(len(SHOP))); M.lamps.append([*(o+n*1.5), g, 3.0, *(np.array((1., .86, .66))*5.+np.array(NEON[j])*1.6)]); col = np.array(SHOP[j])*.8+np.array(hx('#D9D7D2'))*.2; nt = np.array(NEON[j])
+                m_ = max(2, int((w-.5)//1.35)); pw = (w-.5)/m_; ws = np.array((1., .84, .62) if r.random() < .6 else (.90, .95, 1.))*(.55+.5*r.random()); D.obox(M, o+n*.01, d, w-.4, .08, g, .05, 2.95, hx('#3A4145'))      # shop window: panes, lit back wall, goods, a darker door
+                for e_ in range(m_):
+                    x_ = o+d*((e_+.5)*pw-(w-.5)/2); u_ = .75+.4*r.random(); door = e_ == m_//2; D.obox(M, x_+n*.04, d, pw-.10, .08, g, .12 if door else .45, 2.80, hx('#5E6B70'), mat=GLASS, nt=tuple(ws*u_*(.55 if door else 1.)))
+                    if not door:
+                        for y_ in (-.27, 0., .27): h_ = .35+r.random()*.75; D.obox(M, x_+d*y_*pw+n*.07, d, pw*.20, .06, g, .45, .45+h_, hx(('#4A4038', '#6B3B33', '#38484F', '#7A6A45', '#54604A')[int(r.integers(5))]), nt=tuple(ws*.10), fl=NOLINE)
+                D.obox(M, o+n*.10, d, w-.2, .28, g, 3.05, 3.95, tuple(col), nt=tuple(nt*.9))
                 if r.random() < .22 and top > 12: z = 5+r.random()*2; h = 2.2+r.random()*3.4; D.obox(M, o+n*.95, n, 1.5, .22, g, z, min(z+h, top-1), tuple(col), nt=tuple(nt*1.4))
+def shoplight(M, q, zg, pave, H, seed):
+    """light in front of the street fronts of modelled and photographed houses; their own shop windows show in it (dressing)"""
+    r = np.random.default_rng(seed); M.lamps = getattr(M, 'lamps', [])
+    for p in polys(q.simplify(.8)):
+        c = np.array(p.exterior.coords)[:, :2]; ccw = p.exterior.is_ccw
+        for a, b in zip(c[:-1], c[1:]):
+            L = np.linalg.norm(b-a)
+            if L < 5: continue
+            d = (b-a)/L; n = np.array([d[1], -d[0]]) if ccw else np.array([-d[1], d[0]])
+            if not shapely.contains_xy(pave, *((a+b)/2+n*1.6)): continue
+            k = max(1, int(L//5.5)); w = L/k
+            for i in range(k):
+                o = a+d*(i+.5)*w; g = float(H(o+n*.5)[0]); u = r.random()
+                if g-zg > 1.8 or u > .8: continue
+                M.lamps.append([*(o+n*1.5), g, 3.0, *(np.array((1., .86, .66) if u < .5 else (.94, .95, 1.))*(4.+3.5*r.random()))])
 def over(l, vf, H, cot):
     """ground hidden behind a raised storey, seen from the camera"""
     g = unary_union([l['poly'].buffer(0)]+[e['track'].buffer(3.) for e in l['edges'] if 'track' in e])
     if g.is_empty: return Polygon()
     d = float(np.median(l['z']-H(np.array(g.envelope.exterior.coords)[:, :2])))*cot; return unary_union([g, shapely.affinity.translate(g, *(vf*max(d, 0)))]).buffer(1.5)
-def street_labels(S, G, occl, vf):
+def cover(M, H, block, vf, E, c1, c=.4):
+    """share of an area that lies under something drawn more than 2 m above the ground, or is hidden by it from the camera"""
+    from PIL import Image, ImageDraw
+    d = M.get(); v = d['v']; f = d['f'][((d['fl'] & NOCAM) == 0)]; x0, y0, x1, y1 = block.bounds; w, h = int((x1-x0)/c)+1, int((y1-y0)/c)+1; up = (v[:, 2]-H(v[:, :2]))*E+v[:, 3]; f = f[up[f].min(1) > 2.]; im = Image.new('1', (w, h)); D_ = ImageDraw.Draw(im)
+    for sh in (0., c1): q = ((v[:, :2]+vf[None]*up[:, None]*sh-(x0, y0))/c)[f].reshape(-1, 6); [D_.polygon(t, fill=1) for t in q.tolist()]
+    a = np.array(im); X, Y = np.meshgrid(np.arange(w)*c+x0, np.arange(h)*c+y0)
+    def share(g): bx = g.bounds; i0, i1, j0, j1 = [max(0, int(t)) for t in ((bx[0]-x0)/c, (bx[2]-x0)/c+1, (bx[1]-y0)/c, (bx[3]-y0)/c+1)]; k = shapely.contains_xy(g, X[j0:j1, i0:i1], Y[j0:j1, i0:i1]); return float(a[j0:j1, i0:i1][k].mean()) if k.any() else 1.
+    return share
+def street_labels(S, G, occl, vf, cover=lambda g: 0.):
     """places for the street names on the carriageway, kept free of traffic. S['slab']: (text, middle, direction, em size in m, length, major road)"""
     import text3d as X3; reg = 'HK' if S.get('op') == 'mtr' or S.get('reg') == 'HK' else 'SC'; r = np.array([vf[1], -vf[0]]); fr = G.buffer(-1.5).difference(occl); out = S['slab'] = []; took = Polygon(); done = set()
     for g, zh, en, major in S.get('streets', []):
@@ -439,7 +482,7 @@ def street_labels(S, G, occl, vf):
                 L = X3.width(nm, mm, reg)
                 for m in np.arange(L*.54+1, t.length-L*.54, 4.)[:60]:
                     a, b = [np.array(t.interpolate(m+s*L/2).coords[0][:2]) for s in (-1, 1)]; mid = np.array(t.interpolate(m).coords[0][:2]); w = LineString([a, b]).buffer(mm*.62, cap_style='flat')
-                    if np.linalg.norm(b-a) > L*.985 and np.linalg.norm((a+b)/2-mid) < mm*.35 and not w.intersects(took) and w.difference(fr).area < .02*w.area: ok = True; break
+                    if np.linalg.norm(b-a) > L*.985 and np.linalg.norm((a+b)/2-mid) < mm*.35 and not w.intersects(took) and w.difference(fr).area < .02*w.area and cover(w) < .02: ok = True; break
                 if ok: break
             if not ok: continue
             d = (b-a)/np.linalg.norm(b-a); d = d if d@r > 0 else -d; out.append((nm, (a+b)/2, d, mm, L, major)); took = took.union(w.buffer(1.2)); done.add(zh or en)
@@ -451,16 +494,16 @@ def lamps(M, cl, pave, H, block):
         for i, s in enumerate(np.arange(8., g.length-4, 24.)):
             a, b = [np.array(g.interpolate(q).coords[0][:2]) for q in (max(0, s-1), min(g.length, s+1))]; d = (b-a)/max(np.linalg.norm(b-a), 1e-6); nn = np.array([-d[1], d[0]])*(1 if i % 2 else -1); p = (a+b)/2+nn*(wd/2+.7)
             if not shapely.contains_xy(pave, *p) or any(np.hypot(*(p-q)) < 13 for q in occ): continue
-            occ.append(p); z = float(H(p[None])[0]); D.obox(M, p, d, .16, .16, z, .1, 9., m, mat=METAL, fl=NOLINE); D.obox(M, p-nn*.9, nn, 2., .10, z, 8.95, 9.05, m, mat=METAL, fl=NOLINE); q = p-nn*1.9; D.obox(M, q, nn, .9, .34, z, 8.90, 9.03, hx('#D8DADB'), nt=(7., 5.9, 4.2)); M.lamps.append([*q, z, 8.6, 26., 20.5, 13.])
+            occ.append(p); z = float(H(p[None])[0]); D.obox(M, p, d, .16, .16, z, .1, 9., m, mat=METAL, fl=NOLINE); D.obox(M, p-nn*.9, nn, 2., .10, z, 8.95, 9.05, m, mat=METAL, fl=NOLINE); q = p-nn*1.9; D.obox(M, q, nn, .9, .34, z, 8.90, 9.03, hx('#D8DADB'), nt=(7., 5.9, 4.2)); M.lamps.append([*q, z, 8.6, *STREETLIGHT])
 def vehicles(M, cl, R, H, rng, hk=True):
     """traffic (dressing): Hong Kong keeps to the left with red taxis, double-deck buses and minibuses; the mainland to the right with cars, vans and single-deck buses"""
-    KT = {}; dark = hx('#2E363B')
+    KT = {}; dark = hx('#2E363B'); M.lamps = getattr(M, 'lamps', [])
     def car(L, W, h, cab, kind):
         q = [(D.cube(-L/2, L/2, -W/2, W/2, .28, h*.56), 0), (D.cube(-L*cab[0], L*cab[1], -W*.46, W*.46, h*.56, h*.93, .82, .88), 1), (D.cube(-L*cab[0]*.84, L*cab[1]*.84, -W*.41, W*.41, h*.93, h), 2)]
-        return D.merge(q+[(D.cube(x-.32, x+.32, -W/2-.02, W/2+.02, 0, .62), 1) for x in (-L*.30, L*.30)]+[(D.cube(L/2-.02, L/2+.03, s-.2, s+.2, h*.36, h*.48), 3) for s in (-W*.36, W*.36)]+[(D.cube(-L/2-.03, -L/2+.02, s-.2, s+.2, h*.36, h*.50), 4) for s in (-W*.36, W*.36)])
+        return D.merge(q+[(D.cube(x-.32, x+.32, -W/2-.02, W/2+.02, 0, .62), 5) for x in (-L*.30, L*.30)]+[(D.cube(L/2-.02, L/2+.03, s-.2, s+.2, h*.36, h*.48), 3) for s in (-W*.36, W*.36)]+[(D.cube(-L/2-.03, -L/2+.02, s-.2, s+.2, h*.36, h*.50), 4) for s in (-W*.36, W*.36)])
     def bus(L, W, h, dk):
         q = [(D.cube(-L/2, L/2, -W/2, W/2, .35, h), 0), (D.cube(-L/2+.3, L/2-.3, -W/2+.2, W/2-.2, h, h+.06), 2)]; z = [(1.25, 2.1)]+([(2.85, 3.75)] if dk else [])
-        q += [(D.cube(-L/2+.5, L/2+.03, -W/2-.03, W/2+.03, a, b), 1) for a, b in z]+[(D.cube(x-.48, x+.48, -W/2-.02, W/2+.02, 0, .96), 1) for x in ((-L*.30, L*.30) if not dk else (-L*.33, -L*.22, L*.32))]+[(D.cube(L/2-.01, L/2+.05, s-.2, s+.2, .7, .9), 3) for s in (-W*.36, W*.36)]+[(D.cube(-L/2-.05, -L/2+.01, s-.2, s+.2, .7, .95), 4) for s in (-W*.38, W*.38)]
+        q += [(D.cube(-L/2+.5, L/2+.03, -W/2-.03, W/2+.03, a, b), 1) for a, b in z]+[(D.cube(x-.07, x+.07, -W/2-.05, W/2+.05, a, b), 0) for a, b in z for x in np.arange(-L/2+1.9, L/2-.6, 1.45)]+[(D.cube(L/2-.02, L/2+.05, -.05, .05, a, b), 0) for a, b in z]+[(D.cube(x-.48, x+.48, -W/2-.02, W/2+.02, 0, .96), 5) for x in ((-L*.30, L*.30) if not dk else (-L*.33, -L*.22, L*.32))]+[(D.cube(L/2-.01, L/2+.05, s-.2, s+.2, .7, .9), 3) for s in (-W*.36, W*.36)]+[(D.cube(-L/2-.05, -L/2+.01, s-.2, s+.2, .7, .95), 4) for s in (-W*.38, W*.38)]
         return D.merge(q)
     T = dict(taxi=(car(4.7, 1.75, 1.5, (.33, .22), 0), hx('#B8342E'), hx('#D9DCDD')), car=(car(4.6, 1.82, 1.46, (.36, .20), 0), None, None), van=(car(5.0, 1.9, 2.05, (.46, .34), 0), hx('#DCDEDD'), hx('#E6E7E6')), mini=(bus(6.9, 2.1, 2.75, 0), hx('#E4DFC6'), hx('#3E7E5A')), bus=(bus(12., 2.5, 4.4, 1), None, hx('#E2E0DB')))
     if not hk: T['bus'] = (bus(12., 2.5, 3.1, 0), None, hx('#E2E0DB'))
@@ -476,7 +519,9 @@ def vehicles(M, cl, R, H, rng, hk=True):
                 occ.append((c, hl)); P[k][0].append(c); P[k][1].append(np.arctan2(dr[1], dr[0])); P[k][2].append((BUS if k == 'bus' else paint)[rng.integers(3 if k == 'bus' else len(paint))])
     for k, (X, A, C) in P.items():
         if not X: continue
-        (v, f, t), body, roof = T[k]; col = np.array([[body or c, dark, roof or c, hx('#F6F3E6'), hx('#8E2A26')] for c in C], float); nt = np.zeros((len(f), 3)); nt[t == 3] = (3., 2.8, 2.4); nt[t == 4] = (1.6, .12, .06); nt[t == 1] = (.35, .33, .28) if k in ('bus', 'mini') else 0; X = np.array(X); D.inst(M, v, f, t, X, np.array(A), H(X)+.02, col=col, nt=np.tile(nt, (len(X), 1))); M.pt[-1][:] = 13
+        fr_ = dict(bus=6., mini=3.45, van=2.5).get(k, 2.35)
+        for x, t in zip(X, A): u = np.array([np.cos(t), np.sin(t)]); z = float(H(np.array(x)[None])[0]); M.lamps += [[*(x+u*(fr_+o)), z, h, *(np.array((1., .93, .80))*i)] for o, h, i in ((2., 1.5, 1.5), (4.2, 2.1, 2.9), (7.2, 2.8, 4.2), (11., 3.4, 3.6))]      # patch of the headlights
+        (v, f, t), body, roof = T[k]; col = np.array([[body or c, dark, roof or c, hx('#F6F3E6'), hx('#8E2A26'), dark] for c in C], float); nt = np.zeros((len(f), 3)); nt[t == 3] = (9., 8.4, 7.2); nt[t == 4] = (2.2, .16, .08); nt[t == 1] = (.62, .47, .27) if k in ('bus', 'mini') else 0; X = np.array(X); D.inst(M, v, f, t, X, np.array(A), H(X)+.02, col=col, nt=np.tile(nt, (len(X), 1))); M.pt[-1][:] = 13
 ABBR = set('HKU BOC AIA HKUST YMCA YWCA ICBC CITIC CUHK SOHO IFC ICC CEO USA UK HSBC PMQ BEA AXA EDPS HKFYG TWGHS TWGHs ELCHK SKH LKF K11 II III IV VI VII VIII IX XI XII ONE8 PCCW HKPC HKEX HKICC CMA CGCC MLC'.split()); SMALL = {'of', 'and', 'the', 'at', 'in', 'on', 'for', 'de', 'by', 'to'}
 def casing(t):
     """capitalised register names in normal casing; abbreviations, possessives and names already in mixed case stay as published"""
@@ -488,18 +533,20 @@ def casing(t):
     o = re.sub(r"[A-Z0-9.'’-]+", w, t); return ' '.join(x.lower() if i and x.lower() in SMALL else x for i, x in enumerate(o.split(' ')))
 GENERIC = {'podium', 'block', 'tower', 'office', 'building', 'mansion', 'carpark', 'car park', 'market', 'temple', 'school', 'shopping centre', 'commercial centre', '平台', '大廈', '商場', '停車場', '辦公室', '街市', '學校'}
 def base(zh, en): return re.sub(r'(?:第?[一二三四五六七八九十0-9A-Za-z]+[座期幢]|[A-Z]?座)$', '', zh), re.sub(r'[ ,]*(?:\(.*\)|(?:Block|Tower|Phase|Blk) ?[0-9A-Z]{0,3})$', '', en, flags=re.I)
-def names(I, lm, S):
+def names(I, lm, S, cut={}, vf=None):
     """named buildings on the block: (zh, en, xy, ground, height)"""
     import pyarrow.parquet as pq
     p = A+'derived/bld_ids.parquet'; out = []; done = set()
     if not I or not os.path.exists(p): return out
     if not hasattr(names, 't'): names.t = pq.read_table(p, columns=['name', 'name_en'])
     for i, g, it, zg, hv in sorted(I, key=lambda q: -q[1].area*q[4]*(4. if q[2]['lm'] and lm.get(int(q[2]['lm']), {}).get('kind') not in ('tile', None) or lm.get(int(q[2]['lm']), {'kind': 'tile'}).get('kind') is None else 1.)):
-        m = lm.get(int(it['lm'])) if it['lm'] else None; r = names.t.slice(i, 1).to_pylist()[0]; own = (unicodedata.normalize('NFKC', r['name'] or ''), unicodedata.normalize('NFKC', r['name_en'] or '')); zh, en = (m['zh'], m['en']) if m and m.get('kind') != 'tile' and not (len(m.get('replaces') or []) > 1 and any(own) and '&' in m['en']) else own
+        m = lm.get(int(it['lm'])) if it['lm'] else None; r = names.t.slice(i, 1).to_pylist()[0]; own = (unicodedata.normalize('NFKC', r['name'] or ''), unicodedata.normalize('NFKC', r['name_en'] or '')); zh, en = (m['zh'], m['en']) if m and m.get('kind') != 'tile' and not (len(m.get('replaces') or []) > 1 and any(own) and re.search(r'&|\btowers\b', m['en'], re.I)) else own
         a = ''.join(re.findall(r'[\u3400-\u9fff0-9]+', zh)); en = casing(re.sub(r"(?<![sS])['’](?= |$)", '', re.sub(r'\s+', ' ', en).strip())); e = en or ' '.join(re.findall(r"[A-Za-z][A-Za-z'. &-]+", zh)).strip(); zh = a if re.search(r'[\u3400-\u9fff]', a) else ''
         if not (zh or e) or g.area < 150 or e.lower() in GENERIC or zh in GENERIC or re.search('substation|clinic|toilet|refuse|pumping|transformer|sewage|car ?park|store$', e, re.I): continue
         zb, eb = base(zh, e); zb = zb if eb != e or not e else zh; key = {x.lower() for x in (zb, eb) if x}; sc = g.area*hv*(3. if m and m.get('kind') != 'tile' else 1.)
         if key & done or out and sc < .10*top: continue
         top = top if out else sc
-        done |= key; zh, e = zb or zh, eb or e; c = np.array(g.representative_point().coords[0]); out.append((zh, e, c, zg, hv+1.))
+        done |= key; zh, e = zb or zh, eb or e; c = np.array(g.representative_point().coords[0]); hl = hv+1.
+        if i in cut: r_ = LineString([c, c-np.asarray(vf)*400]).intersection(g); c = c-np.asarray(vf)*max([Point(c).distance(Point(v)) for q_ in lns(r_) for v in q_.coords] or [0.]); hl = .8*cut[i]      # shortened: the name stands on the facade, not on the cut
+        out.append((zh, e, c, zg, hl))
     return out[:8]

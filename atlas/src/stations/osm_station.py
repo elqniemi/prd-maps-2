@@ -1,7 +1,7 @@
 """OpenStreetMap indoor / level mapping → the same station dictionaries as hk_official.py.
 Plan positions are as mapped (q 1); storey elevations are NOT surveyed: they follow a fixed storey rule below/above the terrain model (zq 2)."""
 import json, os, pickle, re, sys, numpy as np, shapely, functools
-A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/common', A+'/src/stations']
+A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/common', __file__.rsplit('/', 1)[0]]
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point
 from shapely.ops import unary_union, linemerge, substring
 from shapely.strtree import STRtree

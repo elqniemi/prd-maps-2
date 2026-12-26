@@ -7,6 +7,7 @@ import dress as D, text3d as X3, re
 PAL = dict(unpaid='#CFCDC7', paid='#DAD4C8', platform='#BFC4C6', wall='#D6D4CF', wallin='#EFEDE8', slab='#85827D', solid='#BDBBB6', solidside='#A3A19C', room='#D8D2C6', roomside='#BEB6A8', shop='#E8A66B', shopside='#C9854E',
            toilet='#9CC5C9', toiletside='#77A5AA', track='#66645F', trackside='#8A8882', esc='#3C434A', escside='#8E979E', stair='#CFCCC5', lift='#B9D3DE', stairlift='#A9B2B7', road='#A9A59D', open='#D8DCCB', glass='#BFE0E6', travel='#4A5259')
 C = {k: hx(v) for k, v in PAL.items()}
+from steps import height, seams
 def lcol(l, S): return S.get('colors', {}).get(l) or (HK[l][2] if l in HK else '#8A8F94')
 def stock(l, S): return S.get('stock', {}).get(l) or (HK[l][3:] if l in HK else (6, 22.5, 2.9, 4, 'gen'))
 def seg_walls(M, P, zb, vf, col, zl=0., hi=3.1, lo=.22, th=.3, skip=None, obj=None, alpha=1., mat=MATTE):
@@ -107,7 +108,8 @@ def prepare(S):
             q = x.interpolate(.5, normalized=True); n = np.array([-t[1], t[0]])*8; s = LineString([(q.x-n[0], q.y-n[1]), (q.x+n[0], q.y+n[1])]).intersection(u['g']); s = [a.length for a in lns(s) if a.distance(q) < .3]
             if s: w = max(w or 0, s[0])
         w = w or {'escalator': 1.6, 'stairs': 2.0}.get(c['k'], 2.); w = min(max(w, 1.0), 1.9 if c['k'] == 'escalator' else 9.)
-        out.append(dict(k=c['k'], p=p, w=float(w), dir=c.get('dir'), q=c.get('q')))
+        kd = c['k'] if c['k'] != 'ramp' or dz <= .45*run or S.get('q', 0) else 'stairs' if dz <= run else 'step'      # surveyed as ramps, but far too steep for one: steps, or a plain change of level
+        out.append(dict(k=kd, p=p, w=float(w), dir=c.get('dir'), q=c.get('q')))
     K = []                                                             # drop repeated lines on the same flight
     for c in sorted(out, key=lambda c: -(c['p'][-1, 2]-c['p'][0, 2])):
         d = False
@@ -127,9 +129,21 @@ def prepare(S):
             if d < 2 and (best is None or d < best[0]): best = (d, u['g'])
         g['g'] = best[1] if best else Point(g['xy']).buffer(1.2, cap_style='square')
     S['conn'] = K; S['lifts'] = G
+def loose_ends(S, H):
+    """ends of stairs and escalators outside every surveyed floor and away from the street: (point, direction outwards, width)"""
+    if S.get('q', 0): return []
+    E = [(p, i) for i, c in enumerate(S['conn']) for p in (c['p'][0], c['p'][-1])]; F = [(l, unary_union([l['poly'].buffer(0)]+[u['g'] for u in l['units']])) for l in S['levels']]; R = []
+    for i, c in enumerate(S['conn']):
+        for a, b in ((c['p'][0], c['p'][1]), (c['p'][-1], c['p'][-2])):
+            pt = Point(a[:2]); d = a[:2]-b[:2]; n = np.linalg.norm(d)
+            if n < .2 or any(abs(float(height(l, a[None, :2])[0])-a[2]) <= .35 and g.distance(pt) < 1. for l, g in F) or any(j != i and np.linalg.norm(q-a) < 3.6 and abs(q[2]-a[2]) < .6 for q, j in E) or abs(float(H(a[None, :2])[0])-a[2]) < 1.3: continue
+            R.append((a, d/n, c['w']))
+    return R
 def add_connector(M, c):
     a, b = c['p'][0], c['p'][-1]; w = c['w']/2; t = (b[:2]-a[:2]); run = np.linalg.norm(t); t /= run; n = np.array([-t[1], t[0]]); dz = b[2]-a[2]; o = M.new()
     esc = c['k'] in ('escalator', 'travelator')
+    if c['k'] == 'step':
+        M.beam(np.array([a[:2], b[:2]]), -w, w, np.array([a[2], a[2]]), -.2, .03, C['stair'], obj=o); M.beam(np.array([b[:2]-n*w, b[:2]+n*w]), 0., .25, np.array([a[2], a[2]]), -.2, dz+.03, C['solidside'], obj=o); return
     if c['k'] == 'ramp' or dz < .35:
         M.beam(np.array([a[:2], b[:2]]), -w, w, np.array([a[2], b[2]]), -.2, .03, C['stair'], obj=o); return
     M.part = 5; N = max(2, int(round(dz/.17)) if not esc else int(round(run/.42)))
@@ -175,7 +189,7 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
     reg = 'HK' if S.get('op') == 'mtr' or S.get('reg') == 'HK' else 'SC'; hue = HUE.get(S['slug']) if S.get('op') == 'mtr' else None; hue = tuple(.52*np.array(hx(hue))+.48*np.array(hx('#DCDAD4'))) if hue else hx('#D3D1CB')
     base = max(Ls, key=lambda l: sum(e['g'].length for e in l['edges'])); d0 = D.axis_of(base); M.ang = float(np.arctan2(d0[1], d0[0])); o0 = np.array(core_of(base).centroid.coords[0]) if not core_of(base).is_empty else np.zeros(2)
     for li, l in enumerate(Ls):
-        zb = l['z']; und = l.get('under', True); U = {}
+        zb = l['z']; und = l.get('under', True); U = {}; nv = len(M.v)
         for u in l['units']: U.setdefault(u['k'], []).append(u['g'])
         rm = RM.get(id(l), Polygon()); shapely.prepare(rm); keep = lambda p, rm=rm: not shapely.contains_xy(rm, p[0], p[1]); mp = lambda g: MultiPolygon(polys(g)); cut = lambda g: mp(shapely.difference(mp(g), mp(rm), grid_size=.002)) if not rm.is_empty else mp(g)
         T0 = unary_union(U.get('track', [Polygon()])); poly0 = unary_union([l['poly'].buffer(0), *[g.buffer(.01) for k, gs in U.items() for g in gs]]); T, poly = cut(T0), cut(poly0); used = unary_union([g.buffer(.12) for gs in U.values() for g in gs]); l['kept'] = unary_union([poly, T]).buffer(0)
@@ -205,12 +219,13 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
         M.part = 5
         for g in U.get('stairlift', []): M.prism(cut(g), zb, 0., .25, C['stairlift'], C['stairlift'])
         for g in U.get('travelator', []):
+            if any(c['k'] in ('travelator', 'escalator') and abs(c['p'][-1, 2]-c['p'][0, 2]) > .8 and g.distance(Point((c['p'][0, :2]+c['p'][-1, :2])/2)) < .8 for c in S['conn']): continue      # drawn as a sloped one
             r = g.minimum_rotated_rectangle; q = np.array(r.exterior.coords)[:4]; e = np.linalg.norm(q[1]-q[0]), np.linalg.norm(q[2]-q[1]); a, b = ((q[0]+q[3])/2, (q[1]+q[2])/2) if e[0] > e[1] else ((q[0]+q[1])/2, (q[2]+q[3])/2); w = min(e)/2
             if not keep((a+b)/2): continue
             c = np.array([a, b]); M.beam(c, -w, w, zb, 0., .06, C['travel'], mat=METAL)
             for s0, s1 in ((-w, -w+.12), (w-.12, w), (-.06, .06)): M.beam(c, s0, s1, zb, .06, .95, C['glass'], mat=GLASS, alpha=.6)
         # outer walls: none across the running tunnels, none along the peeled edge
-        M.part = 1; ends = unary_union([Point(LineString([a, b]).centroid).buffer(3.2) for a, b in []]); sk = rm.buffer(.06) if not rm.is_empty else Polygon(); port = unary_union([C2.buffer(2.3, cap_style='flat') for C2 in portals(l, S, T0)]+[sk, Polygon()])
+        M.part = 1; ends = unary_union([Point(LineString([a, b]).centroid).buffer(3.2) for a, b in []]); sk = rm.buffer(.06) if not rm.is_empty else Polygon(); port = unary_union([C2.buffer(2.3, cap_style='flat') for C2 in portals(l, S, T0)]+[sk, seams(S, l), Polygon()])
         seg_walls(M, unary_union([poly, T]).buffer(0), zb, vf, C['wall'], hi=3.1 if und else 1.1, skip=port if not (und and l['edges']) else unary_union([port, T.buffer(4.5)]), mat=MOSAIC if und else MATTE)
         if und and l['edges']:
             ps_ = unary_union([poly, T]).buffer(0); by = {}
@@ -317,7 +332,10 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
                 z0 = max([q['z'] for q in Ls if q['z'] < zb-2 and shapely.contains_xy(q['poly'], *p)]+[float(H(p[None])[0])]); 
                 if zb-z0 > 2.2 and not any(connector_rect(c, Ls).buffer(.6).contains(Point(p)) for c in S['conn']): w = v.copy(); M.add(np.c_[w[:, :2]+p, np.where(w[:, 2] > 0, zb, z0), np.where(w[:, 2] > 0, -.6, 0)], f, hx('#C3C1BC'))
             if not T.is_empty: M.flat(T, zb, -2.1, C['slab'], up=False); [M.wall(np.array(r.coords)[:, :2], zb, -2.1, -1.45, hx('#B5B3AE')) for p in polys(T) for r in [p.exterior, *p.interiors]]
+        if l.get('slope'):                                             # the passage slopes: everything on it follows
+            for i_ in range(nv, len(M.v)): v = M.v[i_].copy(); v[:, 2] += height(l, v[:, :2])-zb; M.v[i_] = v
     for c in S['conn']: add_connector(M, c)
+    for e, d, w in loose_ends(S, H): w = w/2+.1; q = np.array([e[:2]-d*.05, e[:2]+d*1.7]); z = np.full(2, e[2]); M.beam(q, -w, w, z, -.28, .03, C['stair']); [(M.strip(np.c_[q+np.array([-d[1], d[0]])*sg*(w-.06), z, [.03, .03]], np.c_[q+np.array([-d[1], d[0]])*sg*(w-.06), z, [1.05, 1.05]], C['glass'], mat=GLASS, alpha=.35, fl=NOSHADOW|NOLINE)) for sg in (1, -1)]      # short landing where the survey ends
     M.part = 5
     for g in S['lifts']:
         q = g['g'].minimum_rotated_rectangle.buffer(-.05, join_style=2); z0, z1 = g['z']

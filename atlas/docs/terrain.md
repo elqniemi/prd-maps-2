@@ -171,6 +171,16 @@ Checked 2026-12-25 after Macau's New Urban Zone Area D turned out to be water. A
 - Left as land: fishponds and other basins behind dykes, mudflats, and visible fill. None of the 109 needed a change in Hong Kong. The basin on Guishan island (113.7979, 22.1709, 3.9 ha) holds water in both years but has a gate that was closed in 2024, so it stays.
 - The water at 114.8067, 22.8096 is shallow, with mudflat patches at its northern edge; where the shoreline runs there depends on the tide.
 
+## Edge extension (data/staging_edge)
+
+The rotated overview and wall sheets reach past the main grid. `data/staging_edge` holds the same rasters under the same names with a larger extent: x −158520…135000, y −135540…120000 (10 m: 29,352 × 25,554; 30 m: 9,784 × 8,518; 4 m: 73,380 × 63,885). The extent is a multiple of 60 m from the old origin, so all old cells keep their place; their values are unchanged (`s11c_check.py` compares every cell). `dem_hk5.tif` needs no extension, `water_poly.parquet` already reaches past the new edge.
+
+- **Method:** `s11_edge.py` runs the same steps with the same sources on two strips (west of x −144000, south of y −114000) that overlap the main grid by 6 km. `s11b_merge.py` joins them. In the overlap, more than 50 m inside the old edge, the strips give the finished heights again: median difference −0.1 m, 98 % of the land cells within 1.4 m.
+- **At the old edge** the difference between main grid and strip is carried outwards and fades: heights within 60 m (single cells) and 600 m (smoothed), seabed and rivers up to 3 km, colour over the smoothed overlap. Steps across the old edge are as large as between ordinary neighbours beside it.
+- **Lakes across the edge** keep the level of their old part if the two differ by up to 1 m. Six differ by more, because the old grid saw only a small arm of them; there the water surface slopes to the old level within 300 m of the edge. The largest is a reservoir at x −150000, y −101400 (28.5 m against 34.0 m).
+- **Differences from the main grid:** the building footprints of the first download began at longitude 112.30, so main-grid cells west of x −145000 have no roofs in the tree and land cover masks, while the new strip has them. `dem_q_30` shows it as more cells of class 2 west of x −150000. Built heights in the strip (used only to correct the surface model) are estimated from the roof share. The corner of both strips is blended by direction.
+- **Inputs:** `bld_w.parquet` (longitude 112.10–112.36, latitude 21.60–24.02) and `bld_s.parquet` (112.10–115.10, 21.60–21.92) are Overture buildings, release 2026-12-16.0; `chm_tiles.parquet` is `tiles.parquet` of `us-west-2.opendata.source.coop/tge-labs/meta-chm-v2/`. For each strip, `osmium extract -s smart` with the same boxes, then `lc.geojson` as below, `riv.geojson` from `w/waterway=river`, `bridge.geojson` from `w/bridge`. All deleted after the run.
+
 ## Known weaknesses
 - Outside Hong Kong there is no official ground to test against. The numbers above are cross-validated inside Hong Kong; Guangzhou and Shenzhen can differ. OSM heights in the mainland cities are too few and too inconsistent to serve as a check.
 - Terrain outside Hong Kong cannot show anything smaller than about 30–60 m: no embankments, terraces or street-level steps. Earthworks after 2015 are missing except for mapped reclamation.
@@ -195,6 +205,7 @@ After a change of buildings or bridges: `s6b_vol30.py`, then `s8_dem.py decks30 
 
 `s9_albedo.py fix` runs once after `render` (not twice on the same file): removes two brightness seams inside the source mosaics (north of Boluo and of Zhaoqing, steps of 0.004–0.006 reflectance in blue), damps the blue cast of shaded forest and gives small waters the colour of the nearest water with an estimate. `s10b_breakwaters.py in.tif out.tif` runs after `s10_landcover.py` (2,887 cells, water to bare).
 The correction model is trained by `s7d_hktwin.py`, `s7g_truth.py`, `s7f_fit.py`; the table of dense spots comes from `check_spots.py`.
+Edge strips: `s11_edge.py run WORKDIR w`, `… s`, the same with `colour`, then `s11b_merge.py WORKDIR heights classes colour` and `s11c_check.py`. Repeat them after any change of the main rasters.
 After a new `dem_30.tif` or `landcover_10.tif`: `src/ground/all.sh data/raw/osm/prd.osm.pbf skip-areas` (`src/ground/build.py` reads both).
 
 ## Deleted raw and intermediate files

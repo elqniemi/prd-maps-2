@@ -103,6 +103,9 @@ def water(x0,y0,x1,y1):
             if q.geom_type=='Polygon' and q.area>1: o.append((q,int(wpk[j])))
     return o
 def srgb(h): return (h>>16&255,h>>8&255,h&255)
+def lattice(x0,y1,res,n,cell,sd):
+    """smooth noise -1..1 on a lattice fixed to the map, so that all ground levels agree"""
+    i0,j0=int(np.floor(x0/cell))-2,int(np.floor((y1-n*res)/cell))-2; m=int(n*res/cell)+6; i,j=np.meshgrid(np.arange(i0,i0+m,dtype='i8'),np.arange(j0,j0+m,dtype='i8')); h=(i*73856093^j*19349663^sd*83492791)&0xffffffff; h=(h^(h>>15))*2246822519&0xffffffff; h=(h^(h>>13))*3266489917&0xffffffff; return ((h^(h>>16))/2147483648.-1).astype('f4'),i0*cell,j0*cell,cell
 def paint(res,n,ox,oy,detail):
     x0,y1=round((O[0]+ox)/res)*res-n*res/2,round((O[1]+oy)/res)*res+n*res/2; tr=from_origin(x0,y1,res,res); out=np.zeros((n,n,4),'u1')
     lr=max(res,5.); lc=grid('landcover_10.tif',x0,y1,lr,max(1,int(n*res/lr)),max(1,int(n*res/lr)),rs=Resampling.nearest); al=grid('albedo_10.tif',x0,y1,max(res,5.),max(1,int(n*res/max(res,5.))),max(1,int(n*res/max(res,5.))),band=[1,2,3])
@@ -112,7 +115,20 @@ def paint(res,n,ox,oy,detail):
     for j_ in range(0,hh_,512):
         bs_=base[j_:j_+512]; a=al8[j_:j_+512].astype('f4'); m=(a.sum(2)>0)&(bs_[...,3]!=1); q=bs_[...,:3].astype('f4'); fo=(bs_[...,3]==6)[...,None]; k=np.where(fo,q*(.55+.45*(a.mean(2,keepdims=True)/mm_)),q*.55+(a*(128/np.maximum(mean,1)).astype('f4')*.45)); q[m]=k[m]; bs_[...,:3]=np.clip(q,0,255)
     del al8
-    if base.shape[0]!=n:
+    if res<3.5: # borders of the 10 m land cover are bent by noise and frayed, as in the maps, so that no cells show
+        def ax_(t):   # lattice cell and smooth weight along one axis
+            i_=np.floor(t).astype('i4'); f_=(t-i_).astype('f4'); return i_,f_*f_*(3-2*f_)
+        N_=[]; xs_=(np.arange(n)+.5)*res; hb_,wb_=base.shape[:2]; bs_=base.reshape(-1,4)
+        for c_,a_,sd_ in ((21.,13.,3),(8.,4.5,13),(2.2,1.6,23))[:3 if res<1 else 2]:
+            for s_ in (sd_,sd_+1):
+                g_,lx,ly,_=lattice(x0,y1,res,n,c_,s_); i_,f_=ax_((x0+xs_-lx)/c_); N_.append(((g_[:,i_]*(1-f_)+g_[:,i_+1]*f_)*np.float32(a_),*ax_((y1-xs_-ly)/c_)))
+        for j_ in range(0,n,128):
+            r_=slice(j_,min(n,j_+128)); D_=[0.,0.]
+            for q_,(g_,i_,f_) in enumerate(N_): f=f_[r_][:,None]; D_[q_&1]=D_[q_&1]+g_[i_[r_]]*(1-f)+g_[i_[r_]+1]*f
+            u_=((xs_.astype('f4')[None]+D_[0])/lr-.5).clip(0,wb_-1.001); v_=((xs_[r_].astype('f4')[:,None]+D_[1])/lr-.5).clip(0,hb_-1.001); a_=u_.astype('i4'); b_=v_.astype('i4'); f=(u_-a_)[...,None]; g=(v_-b_)[...,None]; k_=b_*wb_+a_
+            out[r_][...,:3]=(bs_[k_,:3]*((1-f)*(1-g))+bs_[k_+1,:3]*(f*(1-g))+bs_[k_+wb_,:3]*((1-f)*g)+bs_[k_+wb_+1,:3]*(f*g)+.5).astype('u1'); out[r_][...,3]=bs_[k_+(f[...,0]>.5)+wb_*(g[...,0]>.5),3]
+        del N_
+    elif base.shape[0]!=n:
         im=Image.fromarray(base[...,:3]).resize((n,n),Image.BICUBIC); out[...,:3]=np.asarray(im); out[...,3]=np.asarray(Image.fromarray(base[...,3]).resize((n,n),Image.NEAREST))
     else: out[:]=base
     if res>8: return dict(x0=x0-O[0],y1=y1-O[1],res=res,w=n,h=n,c=4),out
@@ -393,7 +409,7 @@ AD=V.get('ac',420.); gz_=(cc==5)&(H>14)&(np.array([rn2(q,5) for q in bl['seed'].
 if len(m):
     ob=np.zeros((900000,9),'f8'); gf_=np.where(wl['f'][m]&1,4.4,np.where(H[w[m]]>24,4.0,0.)); n=window_kit(len(m),wa[m][:,0],wa[m][:,1],zb[w[m]],wl['d'][m][:,0].astype('f8'),wl['d'][m][:,1].astype('f8'),el_[m],(H-rh)[w[m]],bl['seed'][w[m]].astype(np.uint64),gf_,np.isin(reg[w[m]],(1,2)),cc[w[m]],ob,np.array([pm(hx(0xc9c9c4),seed=2),pm(hx(0xb0aea4),seed=2),pm(hx(0xdcdcd8),seed=2)]),np.array([pm(hx(0x9a9fa2)),pm(hx(0xe6e4de)),pm(hx(0x5f7fa0)),pm(hx(0xa84a44)),pm(hx(0x4a5058)),pm(hx(0xc8b06a))])); q=ob[:n]; obox(q[:,:3],q[:,3:6],q[:,6],q[:,7],q[:,8].astype(int)); del ob; log('window units and racks',n)
 # ---------------------------------------------------------------- bridges and flyovers
-ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]; cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); deck=[];side=[];slope=[]
+ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]; cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); deck=[];side=[];slope=[];line=[]
 for i in ids:
     c=int(lic[i]); 
     if not lif[i]&1 or c not in LSTY or c in(24,25,30,31,32,33): continue
@@ -411,6 +427,17 @@ for i in ids:
     if len(p)<2: continue
     d=np.diff(p[:,:2],axis=0); l=np.hypot(*d.T); t=d/l[:,None]; tv=np.r_[t[:1],(t[:-1]+t[1:])/2,t[-1:]]; tv/=np.maximum(np.hypot(*tv.T),.3)[:,None]; nn=np.stack([-tv[:,1],tv[:,0]],1); hw=max(float(liw[i]),2.)/2+(.6 if c<=6 or c>=14 else .15); a_,b_=p[:,:2]+nn*hw,p[:,:2]-nn*hw; z=p[:,2]; th=1.5 if hw>3 else .8; pr=.95; Q=lambda xy,dz: np.c_[xy,z+dz]
     def strip(A_,B_,out): k_=KD if KD is not None else slice(None); out.append(np.stack([A_[:-1],B_[:-1],B_[1:]],1)[k_]); out.append(np.stack([A_[:-1],B_[1:],A_[1:]],1)[k_])
+    if c in(1,2,3,4,5,6,14,15,16) and np.hypot(p[:,0]-C[0],p[:,1]-C[1]).min()<V.get('decklines',2500.): # lane lines
+        s_=np.r_[0,np.cumsum(l)]; W2=max(float(liw[i]),2.)/2; nl_=max(1,int(round(W2*2/3.4))); us_=[(W2-.3,0),(-(W2-.3),0)]+[((k_-nl_/2)*W2*2/nl_,1) for k_ in range(1,nl_)]
+        for o_,da_ in us_:
+            if s_[-1]<8: continue
+            if da_ and not (not lif[i]&4 and abs(o_)<.3): g0=np.arange(3-(p[0,0]*.0),s_[-1]-3,9. if c>2 else 12.); g1=np.minimum(g0+(3. if c>2 else 5.),s_[-1]); hw_=.07
+            else: g0=np.r_[0,s_[1:-1]]; g1=np.r_[s_[1:-1],s_[-1]]; hw_=.07
+            if not len(g0): continue
+            def at_(g): return np.stack([np.interp(g,s_,p[:,k_]) for k_ in(0,1,2)],1),np.stack([np.interp(g,s_,nn[:,k_]) for k_ in(0,1)],1)
+            (P0,N0),(P1,N1)=at_(g0),at_(g1); m_=np.ones(len(g0),bool)
+            if KD is not None: m_=KD[np.clip(np.searchsorted(s_,(g0+g1)/2)-1,0,len(KD)-1)]
+            e0=lambda P,N,w: np.c_[P[:,:2]+N*(o_+w),P[:,2]+.03]; A0,B0,A1,B1=e0(P0,N0,hw_)[m_],e0(P0,N0,-hw_)[m_],e0(P1,N1,hw_)[m_],e0(P1,N1,-hw_)[m_]; line+=[np.stack([A0,B0,B1],1),np.stack([A0,B1,A1],1)]
     if fill:
         strip(Q(a_,0),Q(b_,0),deck); nd+=1
         for e_,sg_ in((a_,1),(b_,-1)):
@@ -424,7 +451,8 @@ for i in ids:
         g=np.arange(14,s[-1]-6,32); x=np.interp(g,s,p[:,0]);y=np.interp(g,s,p[:,1]);zz=np.interp(g,s,z)-th; zg=zat(x,y); hh=(zz-zg+2)/2; m=(hh>2)&~bridge_spans.inspan(x+O[0],y+O[1],zz); j=np.clip(np.searchsorted(s,g)-1,0,len(t)-1); 
         if m.any(): obox(np.c_[x,y,zg-2+hh][m],np.c_[np.full(m.sum(),.8),np.full(m.sum(),min(hw*.45,1.6)),hh[m]],t[j][m][:,0],t[j][m][:,1],cn)
 if deck: add(np.concatenate(deck),8,asp_); add(np.concatenate(side),0,sd); log('decks',nd)
-if slope: add(np.concatenate(slope),0,pm(hx(0x66764a),seed=3)); log('embankment slopes',sum(map(len,slope)))
+if slope: add(np.concatenate(slope),0,pm(hx(0x66764a),seed=8)); log('embankment slopes',sum(map(len,slope)))
+if line: add(np.concatenate(line),0,pm(hx(0xd8d8d2))); log('lane lines on decks',sum(map(len,line)))
 # ---------------------------------------------------------------- lamps
 LA=np.load(D+'lights.npy',mmap_mode='r'); LT=np.load(D+'lights_tiles.npy'); LR=V.get('lights',9000.); S=[]
 for ty in range(120):
@@ -496,23 +524,32 @@ if len(rl_):
             if ((u_>-.02)&(v_>-.02)&(u_+v_<1.02)).any(): off.append(j)
     log('rule boards: made smaller',len(big),'taken off photographed walls',len(off)); SG=np.delete(SG,off) if off else SG
 # projecting signs that reach into a building move out along their own plane until they stand free; what then still cuts a wall goes
-xa=np.concatenate(XA) if XA else np.zeros((0,3,3)); lo_,hi_=xa.min(1),xa.max(1); nmv=0; gone=[]
+xa=np.concatenate(XA) if XA else np.zeros((0,3,3)); lo_,hi_=xa.min(1),xa.max(1); nmv=nct=0; gone=[]
 for j in np.nonzero((SG['flags']&1>0)&(SG['w']>.8)&(np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<300))[0] if len(xa) else ():
-    p_=np.array([SG['x'][j]-O[0],SG['y'][j]-O[1],SG['z'][j]]); w_=float(SG['w'][j]); u_=np.array([-SG['ny'][j],SG['nx'][j],0.]); h_=float(SG['h'][j]); k_=np.nonzero(((lo_<p_+[w_,w_,h_/2])&(hi_>p_-[w_,w_,h_/2])).all(1))[0]
-    if not len(k_): continue
-    q_=xa[k_]; e1,e2=q_[:,1]-q_[:,0],q_[:,2]-q_[:,0]; cut=[]   # crossings of the plane of the board, along its width
-    for dz in(-.42,-.15,.15,.42):
-        o_=p_+[0,0,dz*h_]; pv=np.cross(u_,e2); dt=(e1*pv).sum(1); g_=np.abs(dt)>1e-9; iv=1/np.where(g_,dt,1); tv=o_-q_[:,0]; a_=(tv*pv).sum(1)*iv; qv=np.cross(tv,e1); b_=(u_*qv).sum(1)*iv; tt_=(e2*qv).sum(1)*iv; cut+=list(tt_[g_&(a_>=0)&(b_>=0)&(a_+b_<=1)&(np.abs(tt_)<w_/2)])
-    if not cut: continue
-    a0,a1=min(cut),max(cut); left_,right_=a0+w_/2,w_/2-a1   # free width on either side
-    if max(left_,right_)<.35*w_: gone.append(j); continue
-    mv_=-(w_-left_)-.08 if left_>right_ else (w_-right_)+.08; SG['x'][j]+=u_[0]*mv_; SG['y'][j]+=u_[1]*mv_; nmv+=1
+    for it_ in range(3):
+      p_=np.array([SG['x'][j]-O[0],SG['y'][j]-O[1],SG['z'][j]]); w_=float(SG['w'][j]); u_=np.array([-SG['ny'][j],SG['nx'][j],0.]); h_=float(SG['h'][j]); k_=np.nonzero(((lo_<p_+[w_,w_,h_/2])&(hi_>p_-[w_,w_,h_/2])).all(1))[0]
+      if not len(k_): break
+      q_=xa[k_]; e1,e2=q_[:,1]-q_[:,0],q_[:,2]-q_[:,0]; cut=[]   # crossings of the plane of the board, along its width
+      for dz in(-.42,-.15,.15,.42):
+          o_=p_+[0,0,dz*h_]; pv=np.cross(u_,e2); dt=(e1*pv).sum(1); g_=np.abs(dt)>1e-9; iv=1/np.where(g_,dt,1); tv=o_-q_[:,0]; a_=(tv*pv).sum(1)*iv; qv=np.cross(tv,e1); b_=(u_*qv).sum(1)*iv; tt_=(e2*qv).sum(1)*iv; cut+=list(tt_[g_&(a_>=0)&(b_>=0)&(a_+b_<=1)&(np.abs(tt_)<w_/2)])
+      cz_=[]; pz_=q_[:,0]; e2z=np.stack([-e2[:,1],e2[:,0],np.zeros(len(e2))],1); dtz=(e1*e2z).sum(1); gz=np.abs(dtz)>1e-9; ivz=1/np.where(gz,dtz,1)   # crossings along its height: jutting floors
+      for du in(-.4,-.1,.2,.42):
+          tv=p_+u_*(du*w_)-pz_; a_=(tv*e2z).sum(1)*ivz; qv=np.cross(tv,e1); b_=qv[:,2]*ivz; tt_=(e2*qv).sum(1)*ivz; cz_+=list(tt_[gz&(a_>=0)&(b_>=0)&(a_+b_<=1)&(np.abs(tt_)<h_/2)])
+      if cz_ and h_>1.6 and it_<2:
+          lo2,hi2=min(cz_)+h_/2,h_/2-max(cz_); fr2=max(lo2,hi2)-.08   # free height below or above
+          if fr2<max(.28*h_,.8): gone.append(j); break
+          SG['z'][j]+=(-(h_-fr2)/2 if lo2>=hi2 else (h_-fr2)/2); SG['h'][j]=fr2; nct+=1; h_=fr2; p_[2]=SG['z'][j]; continue   # look again along its width
+      if not cut: break
+      a0,a1=min(cut),max(cut); left_,right_=a0+w_/2,w_/2-a1   # free width on either side
+      if max(left_,right_)<.35*w_: gone.append(j); break
+      mv_=-(w_-left_)-.08 if left_>right_ else (w_-right_)+.08; SG['x'][j]+=u_[0]*mv_; SG['y'][j]+=u_[1]*mv_; nmv+=1; break
 if gone: SG=np.delete(SG,gone)
-log('signs pulled out of model walls',nmv,'dropped',len(gone)); del XA,xa,lo_,hi_
+log('signs pulled out of model walls',nmv,'cut to the free height',nct,'dropped',len(gone)); del XA,xa,lo_,hi_
 # large official panels: the size is surveyed, the name next to it is only the nearest shop, so they stay without lettering unless it is a store or hotel
 bg_=np.nonzero((SG['q']==1)&(SG['tid']>=0)&((SG['w']>8)|(SG['h']>5.5))&(SG['kind']!=1)&(SG['flags']&8==0))[0]
 for j in bg_:
     if not any(w in (txt['zh'][SG['tid'][j]] or '')+(txt['en'][SG['tid'][j]] or '').lower() for w in('百貨','酒店','商場','department','hotel','mall','sogo')): SG['tid'][j]=-1; SG['lb'][j]=min(SG['lb'][j],1.2)
+txt['en']=[re.sub(r'\s*[<>〈〉|_*#~]+\s*',' ',q).strip() if q and re.search(r'[<>〈〉|_*#~]',q) else q for q in txt['en']]
 log('large official panels without lettering',int((SG['tid'][bg_]<0).sum()))
 ip_=np.nonzero((SG['flags']&1>0)&(SG['w']>.8)&(np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<600))[0]
 if len(ip_):
@@ -521,6 +558,22 @@ if len(ip_):
     u_=np.linspace(-.46,.46,13); ux,uy=-SG['ny'][ip_],SG['nx'][ip_]; w_=SG['w'][ip_]; X_,Y_=SG['x'][ip_]-O[0],SG['y'][ip_]-O[1]; ins=lambda X,Y: fmask((X[:,None]+ux[:,None]*w_[:,None]*u_).ravel(),(Y[:,None]+uy[:,None]*w_[:,None]*u_).ravel()).reshape(-1,13)
     m0=ins(X_,Y_); f0=m0.mean(1); si=np.sign(((~m0)*u_).sum(1)*(1) - (m0*u_).sum(1)); mv=np.where(f0>.10,f0*w_+.3,0)*np.where(si==0,1,si); X2,Y2=X_+ux*mv,Y_+uy*mv; f2=ins(X2,Y2).mean(1); use=f2<f0; SG['x'][ip_]=np.where(use,X2,X_)+O[0]; SG['y'][ip_]=np.where(use,Y2,Y_)+O[1]; bad=np.minimum(f0,f2)>.35
     SG=np.delete(SG,ip_[bad&(SG['w'][ip_]*SG['h'][ip_]>6)]); log('signs moved out of walls',int((mv!=0).sum()),'dropped',int((bad&(w_*1>0)).sum()))
+# two boards in the same plane never cover each other: the surveyed one stays, among equals the larger one
+from scipy.spatial import cKDTree
+i_=np.nonzero((np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<700)&(SG['kind']!=4))[0]; i_=i_[np.lexsort((-SG['w'][i_]*SG['h'][i_],SG['q'][i_]))]; go_=np.zeros(len(SG),bool)
+if len(i_)>1:
+    pr_=cKDTree(np.c_[SG['x'][i_],SG['y'][i_],SG['z'][i_]]).query_pairs(12.,output_type='ndarray'); pr_.sort(1); a_,b_=i_[pr_[:,0]],i_[pr_[:,1]]; dx_,dy_,dz_=(SG[k_][b_]-SG[k_][a_] for k_ in 'xyz'); nx_,ny_=SG['nx'][a_],SG['ny'][a_]
+    su_=np.abs(-dx_*ny_+dy_*nx_); ov_=np.minimum((SG['w'][a_]+SG['w'][b_])/2-su_,np.minimum(SG['w'][a_],SG['w'][b_])); oh_=np.minimum((SG['h'][a_]+SG['h'][b_])/2-np.abs(dz_),np.minimum(SG['h'][a_],SG['h'][b_]))
+    k_=(np.abs(nx_*SG['nx'][b_]+ny_*SG['ny'][b_])>.94)&(np.abs(dx_*nx_+dy_*ny_)<.7)&(ov_>0)&(oh_>0); k_&=ov_*oh_>.12*np.minimum(SG['w'][a_]*SG['h'][a_],SG['w'][b_]*SG['h'][b_])
+    # boards at an angle that run through each other (a root that only touches the other one is no crossing)
+    ax_,ay_,bx_,by_=-ny_,nx_,-SG['ny'][b_],SG['nx'][b_]; de_=ax_*by_-ay_*bx_; de_=np.where(np.abs(de_)<.3,np.nan,de_); sa_=np.abs((dx_*by_-dy_*bx_)/de_); sb_=np.abs((dx_*ay_-dy_*ax_)/de_); x_=(sa_<SG['w'][a_]/2-.3)&(sb_<SG['w'][b_]/2-.3)&(oh_>.25); k_|=x_
+    # hanging boards one close behind the other: only one stays, rather the one with a name
+    nm_=np.array([bool(q_>=0 and (txt['zh'][q_] or txt['en'][q_])) for q_ in SG['tid']]); c_=(SG['flags'][a_]&SG['flags'][b_]&1>0)&(np.abs(nx_*SG['nx'][b_]+ny_*SG['ny'][b_])>.94)&(np.abs(dx_*nx_+dy_*ny_)<1.7)&(ov_*oh_>.35*np.minimum(SG['w'][a_]*SG['h'][a_],SG['w'][b_]*SG['h'][b_]))&(ov_>0)&(oh_>0)
+    for u_,v_ in sorted(zip(pr_[c_,0],pr_[c_,1])):
+        if not (go_[i_[u_]] or go_[i_[v_]]): go_[i_[u_ if nm_[i_[v_]] and not nm_[i_[u_]] else v_]]=True
+    for u_,v_ in sorted(zip(pr_[k_,0],pr_[k_,1])):
+        if not go_[i_[u_]]: go_[i_[v_]]=True
+log('boards covered or crossed by another one, dropped',int(go_.sum()),'of',len(i_),'surveyed',int((go_&(SG['q']==1)).sum())); SG=SG[~go_]
 SG=SG[np.argsort(np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1]))]; sd_=np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1]); NF='/usr/share/fonts/opentype/noto/'; FI={'hk':3,'sc':2} ; fc={}
 def font(face,sz,reg_):
     k=(face,sz,reg_)
@@ -584,10 +637,15 @@ for r0,r1,sp in V.get('trees',[[0,1500,5.5],[1500,4000,9.],[4000,9000,16.]]):
     ch=np.zeros(len(gx),'f4'); 
     with rasterio.open(D+'canopy_4.tif') as d_:
         xa,ya=gx.min()+O[0]-8,gy.max()+O[1]+8; nx_,ny_=int((gx.max()-gx.min())/4)+6,int((gy.max()-gy.min())/4)+6; a=d_.read(1,window=Window(int((xa-X0)//4),int((Y1-ya)//4),nx_,ny_),boundless=True,fill_value=0); ch=a[((ya-gy-O[1])/4).astype(int).clip(0,ny_-1),((gx+O[0]-xa)/4).astype(int).clip(0,nx_-1)].astype('f4')
-    g=gcls(gx,gy); k=(ch>=(3.5 if sp<8 else 5))&(g!=1)&~((g==2)&(ch<7)); k&=~bldmask(gx,gy); k&=~intr(gx,gy); k&=(MT.query(np.c_[gx,gy],distance_upper_bound=4.5)[0]>4.5) if MT is not None and len(gx) else True; gx,gy,ch=gx[k],gy[k],ch[k]*rn.uniform(.8,1.2,k.sum()); ch=np.clip(ch,3.5,28); wd=np.maximum(sp*1.35,ch*.95)/.62*.62; r=rn.random(len(gx)); hill=zat(gx,gy)>60; me=np.where(r<.62,rn.integers(0,3,len(gx)),np.where(r<.86,3+rn.integers(0,2,len(gx)),np.where(r<.955,5,np.where(hill,6,7)))); wd=np.where(me==7,ch*1.0,np.where(me==5,ch*1.1,np.maximum(ch*1.05,sp*1.5)))
+    g=gcls(gx,gy); k=(ch>=(3.5 if sp<8 else 5))&(g!=1)&~((g==2)&(ch<7)); bu_=(g==6)&~k&(ch<5)&(sp<12); bu_[bu_]&=~bldmask(gx[bu_],gy[bu_])&~intr(gx[bu_],gy[bu_])&(np.hypot(gx[bu_]-C[0],gy[bu_]-C[1])>9); BU=np.c_[gx[bu_],gy[bu_]]; k&=~bldmask(gx,gy); k&=~intr(gx,gy); k&=(MT.query(np.c_[gx,gy],distance_upper_bound=4.5)[0]>4.5) if MT is not None and len(gx) else True; gx,gy,ch=gx[k],gy[k],ch[k]*rn.uniform(.8,1.2,k.sum()); ch=np.clip(ch,3.5,28); wd=np.maximum(sp*1.35,ch*.95)/.62*.62; r=rn.random(len(gx)); hill=zat(gx,gy)>60; me=np.where(r<.62,rn.integers(0,3,len(gx)),np.where(r<.86,3+rn.integers(0,2,len(gx)),np.where(r<.955,5,np.where(hill,6,7)))); wd=np.where(me==7,ch*1.0,np.where(me==5,ch*1.1,np.maximum(ch*1.05,sp*1.5)))
+    if len(BU): # wood in the land cover without a measured crown: scrub in clumps of all sizes, crowns that stand half in the ground
+        q_=np.hypot(BU[:,0]-C[0],BU[:,1]-C[1]); m_=np.where(q_<900,7,np.where(q_<2200,3,1)); BU=np.repeat(BU,m_,0); nr_=np.repeat(m_,m_); BU=BU+np.where(nr_>1,1,0)[:,None]*rn.normal(0,sp*.55,BU.shape)
+        cl_=np.sin((BU[:,0]+O[0])/17.+2*np.sin((BU[:,1]+O[1])/29.))*np.sin((BU[:,1]+O[1])/13.+2*np.sin((BU[:,0]+O[0])/37.)); k=(rn.random(len(BU))<np.clip(.55+.75*cl_,.08,1)); k[k]&=(gcls(BU[k][:,0],BU[k][:,1])==6)&~bldmask(BU[k][:,0],BU[k][:,1])&~intr(BU[k][:,0],BU[k][:,1])&(np.hypot(BU[k][:,0]-C[0],BU[k][:,1]-C[1])>9); BU,nr_,cl_=BU[k],nr_[k],cl_[k]
+        bw_=np.where(nr_>1,(.9+3.6*rn.random(len(BU))**2.2)*(1+.35*np.clip(cl_,0,1)),rn.uniform(.6,1.,len(BU))*(4.2 if sp<8 else 6.5)); me_=rn.integers(0,3,len(BU)); me_=np.where(np.hypot(BU[:,0]-C[0],BU[:,1]-C[1])<V.get('neartrees',420.),16+me_%2,me_)
+        inst(np.c_[BU,zat(BU[:,0],BU[:,1])-bw_*.62],rn.random(len(BU))*6.28,bw_*rn.uniform(1.0,1.3,len(BU)),bw_*rn.uniform(.85,1.1,len(BU)),me_,rn.integers(0,2**31,len(BU))); log('bushes',len(BU))
     if r0<200: # no crown around the camera and none that fills the first metres of the view
         q=np.stack([gx-C[0],gy-C[1]],1); al,ac=q@hv,np.abs(q@rv); zt=zat(gx,gy)+ch*1.05; k=(np.hypot(*q.T)>wd*.5+4)&~((al>0)&(al<V.get('clear',70.))&(ac<al*T*1.15+wd*.5)&(zt>cz-al*.25)); gx,gy,ch,wd,me=gx[k],gy[k],ch[k],wd[k],me[k]
-    if r0<200: q=np.hypot(gx-C[0],gy-C[1])<V.get('neartrees',170.); me=np.where(q&(me<3),16+(me%2),np.where(q&(me<5),18,me))
+    if r0<200: q=np.hypot(gx-C[0],gy-C[1])<V.get('neartrees',420.); me=np.where(q&(me<3),16+(me%2),np.where(q&(me<5),18,np.where(q&(me==5),names.index('near_tall'),np.where(q&(me==6),names.index('near_cone'),me))))
     inst(np.c_[gx,gy,zat(gx,gy)-.15-(ch*.18 if sp>8 else 0)],rn.random(len(gx))*6.28,wd,ch*1.12,me,rn.integers(0,2**31,len(gx))); log('trees',r0,r1,len(gx))
 TR=V.get('traffic',2200.); dens={1:26,2:22,3:19,4:14,5:9,6:4,14:14,15:14,16:12,17:4,7:2}; tr=[]
 for i in qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-TR,C[1]-TR,C[0]+TR,C[1]+TR):
@@ -678,6 +736,7 @@ if IN: np.concatenate(IN).tofile(OUT+'/inst.bin')
 np.concatenate(LG).tofile(OUT+'/lights.bin')
 if BX: np.concatenate(BX).tofile(OUT+'/boxes.bin')
 if TT: np.concatenate(TT).tofile(OUT+'/tt.bin')
+CW_={(.17,.155,.125):6,(.045,.04,.03):7,(.4,.34,.26):6,(.24,.2,.145):6,(.06,.05,.036):7}; pm.l=[(*k_[:7],CW_[tuple(float(v_) for v_ in k_[3:6])]) if tuple(float(v_) for v_ in k_[3:6]) in CW_ and k_[7]==0 else k_ for k_ in pm.l]   # windows of buses, trams and trains get an inside
 pm.save(OUT+'/pm.bin'); 
 FT.close(); FI_.close()
 sa,se=np.radians(V.get('sun',[232,42])); day=dict(sun=[float(np.sin(sa)*np.cos(se)),float(np.cos(sa)*np.cos(se)),float(np.sin(se))])

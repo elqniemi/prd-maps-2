@@ -6,11 +6,12 @@ from rasterio.windows import Window
 from PIL import Image
 from proj import Camera
 from text import width, adv, on, full
-A = '/home/user/prd-atlas/'; D = A+'data/derived/'; HARD, RIB, MESH, OPEN, HC, HB = 1, 2, 4, 8, 16, 32      # HC, HB: taken only while openings are shown / not shown
-SC = ((HARD, 49), (HC, 17), (HB, 33))                     # scope 0 all modes, 1 with openings, 2 without: bit to set, bits that block
+A = '/home/user/prd-atlas/'; D = A+'data/derived/'; HARD, RIB, MESH, OPEN, HC, HB, EV = 1, 2, 4, 8, 16, 32, 64      # HC, HB: taken only while openings are shown / not shown
+SC = ((HARD, 113), (HC, 81), (HB, 97), (HARD, 49))       # scope 0 all modes, 1 with openings, 2 without, 3 may push out EV: bit to set, bits that block
+# EV: names of stations of one line on small scales; an interchange without room takes the place of one
 L, L0, R, R0 = 1, 2, 4, 8; ALL = 15
 @nb.njit(cache=True)
-def _sum(o, x0, y0, x1, y1, hm=49):
+def _sum(o, x0, y0, x1, y1, hm=113):
     H, W = o.shape; h = r = m = q = 0
     if x0 < 0 or y0 < 0 or x1 >= W or y1 >= H: return -1, 0, 0, 0
     for y in range(y0, y1+1):
@@ -25,7 +26,7 @@ def _disc(o, x, y, r, bit):
         for i in range(max(0, int(x-r)), min(W, int(x+r)+2)):
             if (i+.5-x)**2+(j+.5-y)**2 <= r*r: o[j, i] |= bit
 @nb.njit(cache=True)
-def _probe(o, x, y, r, hm=57):
+def _probe(o, x, y, r, hm=121):
     H, W = o.shape; h = b = m = 0; n = 0
     for j in range(int(y-r), int(y+r)+1):
         for i in range(int(x-r), int(x+r)+1):
@@ -60,7 +61,7 @@ def _along(P, vis, blk, rib, W, dens):
     return best, bc
 class Ground:
     """terrain height at points, 5 m model of Hong Kong first"""
-    def __init__(s): s.ds = [rasterio.open(D+f) for f in ('dem_hk5.tif', 'dem_30.tif')]
+    def __init__(s): s.ds = [rasterio.open(D+f) for f in ('dem_hk5.tif', 'dem_10.tif')]
     @functools.lru_cache(200)
     def _b(s, k, r, c): return s.ds[k].read(1, window=Window(c*512, r*512, 512, 512), boundless=True, fill_value=-9999)
     def __call__(s, x, y):
@@ -100,7 +101,7 @@ KIND = dict(
  campus=((20, 36, N), (2.6, 2, 0), 'ink', 'M'), hospital=((22, 34, N), (2.6, 2, 0), 'ink', 'M'), venue=((18, 36, N), (2.6, 2, 0), 'ink', 'M'), civic=((18, 47, N), (2.4, 1.9, 0), 'ink', 'M'), museum=((30, 46, N), (2.5, 1.9, 0), 'ink', 'M'),
  attraction=((24, 42, 62), (2.8, 2.1, 1.6), 'ink', 'M'), monument=((18, 34, N), (2.3, 1.9, 0), 'ink', 'M'), temple=((14, 30, N), (2.3, 1.9, 0), 'ink', 'M'), viewpoint=((14, 30, N), (2.2, 1.8, 0), 'ink', 'M'), lighthouse=((0, 24, N), (2.4, 1.9, 0), 'ink', 'M'), tower=((0, 24, N), (2.4, 1.9, 0), 'ink', 'M'),
  cemetery=((12, 30, N), (2.6, 2, 0), 'park', 'M'), estate=((12, 27, N), (2.6, 1.9, 0), 'ink', 'M'), works=((8, 24, N), (2.6, 1.9, 0), 'ink', 'M'), pier=((14, 32, N), (2.3, 1.9, 0), 'ink', 'M'), ferry=((0, 36, N), (2.5, 1.9, 0), 'ink', 'M'),
- port=((20, 40, N), (3.4, 2.6, 1.8), 'ink', 'M'), airport=((40, 58, 74), (4.4, 3.4, 2), 'ink', 'B'), bridge=((40, 48, 74), (3, 2.3, 1.7), 'ink', 'M'), bld=((23, 58, 92), (2.25, 1.9, 1.6), 'ink', 'M'))
+ port=((20, 40, N), (3.4, 2.6, 1.8), 'ink', 'M'), airport=((40, 58, 74), (4.4, 3.4, 2), 'ink', 'B'), bridge=((40, 48, 74), (3, 2.3, 1.7), 'ink', 'M'), bld=((23, 58, 125), (2.25, 1.9, 1.6), 'ink', 'M'))
 PRI = dict(city=300, district=200, strait=62, island=60, airport=90, town=80, quarter=45, bridge=30, peak=30, bay=14, bld=0, estate=4, street=18, museum=4, port=30)
 SCL = (5., 20., 100.)
 def at(v, S, log=1):
@@ -137,7 +138,7 @@ class Placer:
     def inside(s, x, y, m=0): return -m <= x <= s.W+m and -m <= y <= s.H+m
     def visible(s, x, y, z, tol=4., cut=0):
         q = (s.zc if cut else s.zb).look(x, y); return ~(q > np.asarray(z)+tol)
-    def probe(s, x, y, r): return _probe(s.o, x, y, r, SC[s.sc][1] | (0 if s.sc == 2 else OPEN))
+    def probe(s, x, y, r, op=1): return _probe(s.o, x, y, r, SC[s.sc][1] | (0 if s.sc == 2 or not op else OPEN))
     def test(s, b, pad=.35):
         k = s.k; x0, y0, x1, y1 = b
         if x0 < 1.2 or y0 < 1.2 or x1 > s.W-1.2 or y1 > s.H-1.2: return -1, 0, 0, 0
@@ -151,15 +152,26 @@ class Placer:
             a, n = t['v0'], t['nv']; p = np.asarray(V[a:a+n], 'f8')
             if p[:, 0].max() < s.bb[0] or p[:, 0].min() > s.bb[2] or p[:, 1].max() < s.bb[1] or p[:, 1].min() > s.bb[3]: continue
             q = np.stack(s.pg(p[:, 0], p[:, 1], p[:, 2]), 1)*s.k; _line(s.o, q, rw/2*s.k, RIB)
-        s.cuts = {}; s.hide = []
-        for i, x in s.st.items():
-            sl = next((l['slug'] for l in x['lines'] if l.get('slug')), None); f = A+f'data/stations/mesh/{sl}_cut.json'
-            if not sl or not os.path.exists(f): continue
-            c = json.load(open(f)); rings = [np.array(r) for r in _rings(c.get('lip') or [])]; z = x['ground']; pol = [np.stack(s.pg(r[:, 0], r[:, 1], z), 1) for r in rings if len(r) > 2]; pol = [p for p in pol if s.inside(*p.mean(0), 60)]
+        s.cuts = {}; s.hide = []; own = {l['slug']: i for i, x in s.st.items() for l in x['lines'] if l.get('slug')}; XY = np.array([x['xy'] for x in s.st.values()]); ids = list(s.st)
+        for f in sorted(glob.glob(A+'data/stations/mesh/*_cut.json')) if s.S < 30 else []:      # openings are not drawn on smaller scales
+            c = json.load(open(f)); sl = os.path.basename(f)[:-9]; rings = [np.array(r) for r in _rings(c.get('lip') or [])]; rings = [r for r in rings if len(r) > 2]
+            if not rings or not (s.bb[0]-400 < rings[0][0][0] < s.bb[2]+400 and s.bb[1]-400 < rings[0][0][1] < s.bb[3]+400): continue
+            i = own.get(sl)
+            if i is None: q = np.concatenate([np.array(r) for r in _rings(c['footprint'])]).mean(0) if c.get('footprint') else rings[0].mean(0); d = np.hypot(*(XY-q).T); i = ids[int(d.argmin())] if d.min() < 200 else None
+            pol = []
+            for r in rings:
+                z = s.st[i]['ground'] if i else float(s.G(*r.mean(0))[0]); p = np.stack(s.pg(r[:, 0], r[:, 1], z), 1); (s.inside(*p.mean(0), 60) and pol.append(p))
             if not pol: continue
-            s.cuts[i] = dict(slug=sl, pol=pol); s.hide += c.get('hide_xy') or []
+            s.hide += c.get('hide_xy') or []
+            if i: s.cuts.setdefault(i, dict(slug=sl, pol=[]))['pol'] += pol
             for p in pol: _fill(s.o, p*s.k, OPEN)
         seen = set()
+        s.term = collections.defaultdict(list)             # termini behind one arrow: two where the line branches further on
+        def two(key, a):
+            t = (a.get('term_zh') or '', a.get('term_en') or '')
+            if not t[0] and not t[1]:                  # ring line: the next station
+                x = s.st.get(a.get('next')); t = (x['zh'], x['en']) if x else t
+            if any(t) and t not in s.term[key]: s.term[key].append(t)
         s.acut = {}; y_ = s.c.get('layers', {})                  # cut-aways move arrows to the edge of the opening
         for d, cut in [(d, u) for d, u in ((y_.get('base'), 0), (y_.get('cut'), 1)) if d]:
             fa = sorted(glob.glob(d+'/anchors*.json'))
@@ -173,13 +185,23 @@ class Placer:
                     seen.add(key); s.markers[a['station']].append((A_, B_, a['z'], a['status'], _tree([((u-s.cam.u0)/s.S, (s.cam.v0-v)/s.S) for u, v in a.get('nodes') or []]) or [(A_, B_)]))
                 else:
                     if a.get('drawn') is False: continue            # no arrow in the picture, no tag
-                    P_ = f(a['px']); key = (a['station'], a['line'], a['dir'])
+                    P_ = f(a['px']); key = (a['station'], a['line'], a['dir'], a.get('next')); two(key, a)
                     if cut:
                         s.acut.setdefault(key, P_)
-                        if key not in seen: seen.add(key); s.arrows.append(dict(a, p=P_, only=1, to=[a['to'][0], -a['to'][1]]))      # shown in the opened picture alone
+                        if key not in seen: seen.add(key); s.arrows.append(dict(a, key=key, p=P_, only=1, to=[a['to'][0], -a['to'][1]]))      # shown in the opened picture alone
                         continue
                     if key in seen: continue
-                    seen.add(key); s.arrows.append(dict(a, p=P_, to=[a['to'][0], -a['to'][1]]))   # page y runs down
+                    seen.add(key); s.arrows.append(dict(a, key=key, p=P_, to=[a['to'][0], -a['to'][1]]))   # page y runs down
+        if s.S < 50:
+            got = {a['key'] for a in s.arrows}; ren = {k[0] for k in got} | {k[0] for k in s.acut}
+            for i, x in s.st.items():
+                if i in ren or x['status'] == 'P' and 0: continue
+                for l in x['lines']:
+                    if s.lines[l['line']]['cls'] in ('tram', 'lrt') or l.get('in_service') is False: continue
+                    for e in l.get('leaving') or []:
+                        if not e.get('ahead') or not l.get('stops'): continue
+                        a, b = s.pg(*e['xy'], l['stops'][0]['z']), s.pg(*e['ahead']); d = math.hypot(b[0]-a[0], b[1]-a[1]); k = (i, l['line'], e['dir'], e.get('next')); two(k, e)
+                        if d > .1 and s.inside(*b) and k not in got: got.add(k); s.arrows.append(dict(key=k, station=i, line=l['line'], dir=e['dir'], status=max((x['status'], e['status']), key='OUP'.index), next=e.get('next'), term=e.get('term'), term_zh=e.get('term_zh'), term_en=e.get('term_en'), beyond=e.get('beyond'), z=e['ahead'][2], p=(float(b[0]), float(b[1])), to=[float(b[0]-a[0])/d, float(b[1]-a[1])/d]))
         for i, x in s.st.items():                      # not rendered here: marker at the track points of the lines
             if i in s.markers: continue
             for l in x['lines']:
@@ -188,13 +210,27 @@ class Placer:
         if s.S > 140:                                  # small scales: only interchanges of three or more lines, then none
             n_ = {i: len({l['line'] for l in x['lines'] if l['status'] != 'P'}) for i, x in s.st.items()}; s.markers = collections.defaultdict(list, {i: v for i, v in s.markers.items() if s.S < 300 and n_[i] >= 3})
         k = s.k
-        for v in s.markers.values():
-            for m in v:
-                for e in m[4]: _line(s.o, np.array(e)*k, 1.7*k if s.S < 50 else 1.*k, HARD)
+        for i, v in s.markers.items():
+            q = s.pg(*s.st[i]['xy'], s.st[i]['ground']); n_ = [m for m in v if math.hypot(m[0][0]-q[0], m[0][1]-q[1]) < 3500/s.S]
+            if n_: v[:] = n_
+        def cap(p):                                    # stops more than 450 m apart are separate places: no common capsule
+            t = _tree(p); lim = 450/s.S; e = [q for q in t if math.dist(*q) <= lim]; u = {q for k in e for q in k}; return e+[(q, q) for q in p if q not in u]
+        s.core = {}; s.caps = {}                                    # one capsule per station: links between all its stops, without and with the planned ones
+        for i, v in s.markers.items():
+            q = {}
+            for m in sorted(v, key=lambda m: 'OUP'.index(m[3])):
+                for e in m[4]:
+                    for p in e: q.setdefault((round(float(p[0]), 2), round(float(p[1]), 2)), m[3])
+            a = [p for p, t in q.items() if t != 'P']; s.caps[i] = cap(a or list(q)), (cap(list(q)) if a and len(a) < len(q) else None)
+            g = []                                     # the name stands at the part with most stops, then at the one nearest to the station point
+            for e in s.caps[i][0]: h = [c for c in g if any(p in d for d in c for p in e)]; g = [c for c in g if c not in h]+[[d for c in h for d in c]+[e]]
+            o = s.pg(*s.st[i]['xy'], s.st[i]['ground']); s.core[i] = max(g, key=lambda c: (len({p for e in c for p in e}), -min(math.dist(p, o) for e in c for p in e)))
+            for t in s.caps[i]:
+                for e in t or (): _line(s.o, np.array(e)*k, 1.7*k if s.S < 50 else .75*k, HB if i in s.cuts else HARD)      # no marker in an opening
         if s.S < 50:
             for a in s.arrows:
                 d = np.array([a['to'][0], a['to'][1]])
-                for p in (a['p'], s.acut.get((a['station'], a['line'], a['dir']))):
+                for p in (a['p'], s.acut.get(a['key'])):
                     if p: p = np.array(p); _line(s.o, np.array([p-d*2.6, p+d*2.6])*k, 2.*k, HARD)
     # ---- railway labels
     def badge(s, l, x, y, h, st, reg=0):
@@ -227,8 +263,9 @@ class Placer:
             if sl and os.path.exists(f):
                 q = json.load(open(f)); of = [(str(e['no']).upper(), q['ox']+e['xy'][0], q['oy']+e['xy'][1], v['z']) for v in q.get('levels', []) if not v.get('underground') for e in v.get('exits') or [] if e.get('no')]
                 L_ = [e for e in L_ if not any((o[0] == e[0] or o[0].rstrip('0123456789') == e[0]) and math.hypot(o[1]-e[1], o[2]-e[2]) < 90 for o in of)]+[o for o in of if len(o[0]) <= 3]
-            for r, X, Y, z in sorted(L_):
-                px, py = map(float, s.pg(X, Y, z))
+            for r, X, Y, z in sorted(L_, key=lambda e: (e[0], abs(e[3]-float(s.G(e[1], e[2])[0])))):
+                if any(q[0] == r and math.hypot(q[1]-X, q[2]-Y) < 90 for q in done): continue      # several doors or levels of one exit, or an exit of two joined stations
+                done.append((r, X, Y)); px, py = map(float, s.pg(X, Y, z))
                 if not s.inside(px, py, -h): continue
                 fs = h*.72; w = max(width(r, fs, 0, 'B')+h*.42, h); best = None
                 for dx, dy in [(0, 0), (0, -1.5), (1.5, 0), (-1.5, 0), (0, 1.5), (2.4, -2.4), (-2.4, -2.4), (0, -3.2), (3.2, 0), (-3.2, 0), (2.4, 2.4), (-2.4, 2.4), (0, 3.4), (4.5, 0), (-4.5, 0), (0, -5)]:
@@ -247,14 +284,22 @@ class Placer:
         s.sc = 1; n = 61; d = 2.25*s.tx; fs = d*.72; job = []
         for i, x in s.st.items():
             if i not in s.cuts: continue
+            tr = s.trains(s.cuts[i]['slug'])
             for l in x['lines']:
                 c = full(s.lines[l['line']]['colour']); seen = set()
                 for p in l.get('platforms') or []:
                     r = str(p.get('ref') or '')
-                    if not r or len(r) > 3 or 'edge' not in p or r in seen: continue
-                    seen.add(r); e = np.array(p['edge'], float); t = np.r_[0, np.cumsum(np.hypot(*np.diff(e, axis=0).T))]; q = np.linspace(0, t[-1], n); px, py = s.pg(np.interp(q, t, e[:, 0]), np.interp(q, t, e[:, 1]), p['z']+1.)
+                    q = p.get('edge') or next((k['line'] for k in p.get('edges') or [] if len(k['line']) > 1), None) if len(p.get('edges') or []) < 2 else None      # one number on an island of two tracks says nothing
+                    if not r or len(r) > 3 or not q or r in seen: continue
+                    seen.add(r); e = np.array(q, float); t = np.r_[0, np.cumsum(np.hypot(*np.diff(e, axis=0).T))]; q = np.linspace(0, t[-1], n); ex, ey = np.interp(q, t, e[:, 0]), np.interp(q, t, e[:, 1])
+                    if p.get('track_centre') and len(e) > 1:       # 3.5 or 6.5 m from the edge onto the platform, away from the train
+                        c_ = np.array(p['track_centre'], float); a_, b_ = c_[0], c_[-1]; u_ = (b_-a_)/max(np.hypot(*(b_-a_)), 1e-6); w_ = np.array([-u_[1], u_[0]]); sg = np.sign(((np.array([ex.mean(), ey.mean()])-c_.mean(0))*w_).sum()); ex = ex+w_[0]*sg*3.5; ey = ey+w_[1]*sg*3.5; in_ = w_*sg*3.
+                    else: in_ = None
+                    px, py = s.pg(ex, ey, p['z']+1.)
                     if not any(s.inside(a, b, -d) for a, b in zip(px, py)): continue
-                    job.append(dict(i=i, r=r, c=c, px=px, py=py, v=s.visible(px, py, p['z']+1., 1.5, 1), len=t[-1]/s.S, at=[]))
+                    if in_ is not None:
+                        p2, q2 = s.pg(ex+in_[0], ey+in_[1], p['z']+1.); w2 = np.array([tr(a, b, d/2)+.1 < tr(a2, b2, d/2) for a, b, a2, b2 in zip(p2, q2, px, py)]); px = np.where(w2, p2, px); py = np.where(w2, q2, py)
+                    job.append(dict(i=i, r=r, c=c, px=px, py=py, v=s.visible(px, py, p['z']+1., 1.5, 1), len=t[-1]/s.S, at=[], tr=[tr(a, b, d/2) for a, b in zip(px, py)]))
         for rnd in (0, 1):
             for w in sorted(job, key=lambda w: w['v'].sum()):      # the least visible edge chooses first
                 if rnd and (w['len'] < 30 or not w['at']): continue
@@ -263,75 +308,100 @@ class Placer:
                     x, y, f = w['px'][j], w['py'][j], j/(n-1)
                     if not .04 < f < .96 or not s.inside(x, y, -d): continue
                     if rnd and (abs(f-w['at'][0]) < .35 or not w['v'][j]): continue
-                    k = (0 if w['v'][j] else 3)+min(abs(f-.22), abs(f-.78))
+                    if w['tr'][j] > (.6, .3)[rnd]: continue         # not on a train
+                    k = (0 if w['v'][j] else 3)+min(abs(f-.22), abs(f-.78))+2.5*w['tr'][j]
                     if best and k >= best[0]: continue
                     b = (float(x-d/2), float(y-d/2), float(x+d/2), float(y+d/2))
                     if not s.test(b, .1)[0]: best = k, b, f
                 if not best: s.lost['platform'] += not rnd; continue
                 _, b, f = best; w['at'].append(f); r = w['r']; tw = width(r, fs, 0, 'B'); s.mark(b, .1); s.put('platform', [['c', b[0]+d/2, b[1]+d/2, d/2, w['c'], 'white', .2], ['t', b[0]+(d-tw)/2, b[1]+d/2+fs*.365, fs, 'B', 0, r, on(w['c']), 0, None]], b, m=L | R, id=w['i'], rank=10)
         s.sc = 0
+    def trains(s, slug):
+        """function: share of a disc at x,y with radius r (page mm) that covers a train of the opened station"""
+        try: z = np.load(A+f'data/stations/mesh/{slug}.npz')
+        except FileNotFoundError: return lambda x, y, r: 0.
+        f = z['f'][z['part'] == 3]
+        if not len(f): return lambda x, y, r: 0.
+        from PIL import Image, ImageDraw
+        v = z['v'][f].reshape(-1, 3).astype('f8'); o = z['o']; x, y = s.pg(v[:, 0]+o[0], v[:, 1]+o[1], v[:, 2]); q = 6.; x0, y0 = x.min()-3, y.min()-3; im = Image.new('L', (int((x.max()-x0+3)*q)+1, int((y.max()-y0+3)*q)+1)); d = ImageDraw.Draw(im); T = np.stack([(x-x0)*q, (y-y0)*q], 1).reshape(-1, 6)
+        for t in T.tolist(): d.polygon(t, fill=1)
+        a = np.asarray(im)
+        def cov(x, y, r):
+            i, j = int((x-r-x0)*q), int((y-r-y0)*q); n = int(2*r*q)+1; w = a[max(j, 0):max(j+n, 0), max(i, 0):max(i+n, 0)]; return float(w.sum())/(n*n)
+        return cov
     def incut(s, p):
         d = s.c.get('layers', {}).get('cut')
         if not d or not os.path.exists(d+'/manifest.json'): return False
         m = json.load(open(d+'/manifest.json')); x, y = s.to_layer(m, np.array([p[0]]), np.array([p[1]])); return os.path.exists(f"{d}/cut_{int(x[0]//m['tile'])}_{int(y[0]//m['tile'])}_z.png")
+    def unlab(s, i):
+        """take the name of a small station away again; stations() tries it once more elsewhere"""
+        b, o, x = s.slab.pop(i); k = s.k; q = {id(v) for v in o}; s.out = [v for v in s.out if id(v) not in q]; s.pushed.append(x)
+        s.o[max(0, int((b[1]-.3)*k)):int((b[3]+.3)*k)+1, max(0, int((b[0]-.3)*k)):int((b[2]+.3)*k)+1] &= 255-EV
+        for n in (x['zh'], x['en']): s.stn[n] = [p for p in s.stn[n] if abs(p[0]-(b[0]+b[2])/2) > .01]
+        for v in s.slab.values():                      # neighbours keep their margin
+            if v[0][0] < b[2]+1 and v[0][2] > b[0]-1 and v[0][1] < b[3]+1 and v[0][3] > b[1]-1: s.mark(v[0], .3, EV)
     def tags(s):
-        h1 = 2.5*s.tx; h2 = 1.85*s.tx; pad = .6*s.tx
+        h1 = 2.5*s.tx; h2 = 1.85*s.tx; pad = .6*s.tx; OFF = (.3, 1.6, 3.2, 5.5, 8., 11., 14.5, 18.)
         jobs = []
         for a in s.arrows:
-            c = s.acut.get((a['station'], a['line'], a['dir']))
+            c = s.acut.get(a['key'])
             if a.get('only'): jobs.append((a, R, None))
             elif c and math.hypot(c[0]-a['p'][0], c[1]-a['p'][1]) > 1.2: jobs += [(dict(a, p=c), R, a['p']), (a, R0, None)]
             else: jobs.append((a, R | R0 if c or not s.incut(a['p']) else R0, None))      # no arrow in the opened picture
         shared = set()
         for a, md, p0 in jobs:
-            if md == R0 and (a['station'], a['line'], a['dir']) in shared: continue
+            if md == R0 and a['key'] in shared: continue
             s.sc = 1 if md == R and not (p0 and math.hypot(p0[0]-a['p'][0], p0[1]-a['p'][1]) < 22) else 2 if md == R0 and s.cuts else 0
-            l = s.lines[a['line']]; reg = 1 if l['system'] in ('HK', 'MO') else 0; c = full(l['colour']); fg = on(c); zh, en = a.get('term_zh') or '', a.get('term_en') or ''
+            l = s.lines[a['line']]; reg = 1 if l['system'] in ('HK', 'MO') else 0; c = full(l['colour']); fg = on(c); tm = s.term[a['key']]; zh, en = (' / '.join(t[k] for t in tm if t[k]) for k in (0, 1))
             if not zh and not en: continue
             x = s.st.get(a['station']); reg = 1 if x and s.reg(x) else 0
             w = max(width(zh, h1, reg, 'B'), width(en, h2, reg, 'M')); H = pad*1.3+h1+h2*1.12; bh = h1*1.2; bt = l['badge']; fs = bh*.76; bw = max(width(bt, fs, reg, 'B')+bh*.5, bh*1.12) if bt else 0; aw = h1*1.05; W = w+2*pad+(bw+pad if bt else 0)+aw+pad; p = np.array(a['p']); d = np.array(a['to'], float); d /= np.hypot(*d)+1e-9; nrm = np.array([-d[1], d[0]]); best = None
             oth = np.array([q['p'] for q in s.arrows if q is not a]) if len(s.arrows) > 1 else np.zeros((0, 2))
-            for pd in (.3, 0.):
+            for pd, offs, top in ((.3, OFF, 19), (0., OFF, 19), (.15, (18., 22., 26., 31., 37.), 50)):      # last try: farther away on a leader
                 for an in range(24):
                     ux = np.array([math.cos(an*math.pi/12), math.sin(an*math.pi/12)]); al = float(ux@d); r0 = 2.2+1.3*abs(al)
-                    for off in (.3, 1.6, 3.2, 5.5, 8., 11., 14.5, 18.):
+                    for off in offs:
                         e = min((W/2)/max(abs(ux[0]), 1e-6), (H/2)/max(abs(ux[1]), 1e-6)); cx, cy = p+ux*(e+r0+off); b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T = s.test(b, pd)
                         if T[0] or T[3]: continue
                         gd = lambda Q: np.hypot(np.maximum(np.maximum(b[0]-Q[..., 0], Q[..., 0]-b[2]), 0), np.maximum(np.maximum(b[1]-Q[..., 1], Q[..., 1]-b[3]), 0)); near = len(oth) and gd(oth).min() < gd(p)+.4
                         k = off*.7+(1-al)*.7+T[1]*1.2+T[2]*1.+(5 if near else 0)
                         if best is None or k < best[0]:
                             q = np.array([min(max(p[0], b[0]), b[2]), min(max(p[1], b[1]), b[3])]); dl = math.hypot(*(q-p))
-                            if dl > 5.5: k += 1+4*sum(s.probe(*((p+(q-p)*u/dl)*s.k), 1)[0] > 0 for u in np.arange(4.4, dl-.6, .6))
+                            if dl > 5.5: k += 1+sum((4 if top > 19 else 0)*(s.probe(*((p+(q-p)*u/dl)*s.k), 1, 0)[0] > 0)+(s.probe(*((p+(q-p)*u/dl)*s.k), 1)[0] > 0)*(.6 if top > 19 else 4) for u in np.arange(4.4, dl-.6, .6))
                         if best is None or k < best[0]: best = k, b
-                if best: break
-            if not best or best[0] > 19: s.lost['tag'] += 1; continue
+                if best and best[0] <= top: break
+                best = None
+            if not best: s.lost['tag'] += 1; s.losttag = getattr(s, 'losttag', [])+[(a['line'], x and x['zh'], tm[0][0])]; continue
             b = tuple(float(v) for v in best[1]); x0 = b[0]+pad; pr = [['r', b[0], b[1], W, H, .5*s.tx, c, 'white', .18, None]]
             if bt: pr += [['r', x0, b[1]+(H-bh)/2, bw, bh, bh*.16, 'white', None, 0, None], ['t', x0+(bw-width(bt, fs, reg, 'B'))/2, b[1]+H/2+fs*.365, fs, 'B', reg, bt, 'black', 0, None]]; x0 += bw+pad
             pr += [['t', x0, b[1]+pad*.55+h1*.88, h1, 'B', reg, zh, fg, 0, None], ['t', x0, b[1]+pad*.55+h1+h2*.93, h2, 'M', reg, en, fg, 0, None]]
             ac = np.array([b[2]-pad-aw/2, (b[1]+b[3])/2]); nd = np.array([-d[1], d[0]]); pr.append(['p', fg, None, 0, [(ac+d*u*aw*.5+nd*v*aw*.5).tolist() for u, v in ((1, 0), (-.8, .75), (-.35, 0), (-.8, -.75))]])
             q = [min(max(a['p'][0], b[0]), b[2]), min(max(a['p'][1], b[1]), b[3])]; dl = math.hypot(q[0]-a['p'][0], q[1]-a['p'][1])
             if dl > 5.5: e = [a['p'][0]+(q[0]-a['p'][0])*2.6/dl, a['p'][1]+(q[1]-a['p'][1])*2.6/dl]; _line(s.o, np.array([e, q])*s.k, .6*s.k, SC[s.sc][0]); s.put('leader', [['l', 'white', .8, [e, q]], ['c', *e, .75, 'white', None, 0], ['l', c, .45, [e, q]], ['c', *e, .55, c, None, 0]], b, m=md, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30)
+            if p0 and s.sc == 1:                       # was only tested among the names of the opened picture
+                s.sc = 2; T = s.test(b, .15); p0 = None if T[0] else p0; s.sc = 0 if p0 else 1
             if p0:                                     # the same plate without cut-aways, when its arrow is near too
                 q = [min(max(p0[0], b[0]), b[2]), min(max(p0[1], b[1]), b[3])]; d0 = math.hypot(q[0]-p0[0], q[1]-p0[1])
                 if d0 < 5.5: md = R | R0
                 elif d0 < 22:
                     e = [p0[0]+(q[0]-p0[0])*2.6/d0, p0[1]+(q[1]-p0[1])*2.6/d0]
                     if sum(s.probe(*((np.array(e)+(np.array(q)-e)*u)*s.k), 1)[0] > 0 for u in np.linspace(.1, .9, 12)) < 2: _line(s.o, np.array([e, q])*s.k, .6*s.k, SC[s.sc][0]); s.put('leader', [['l', 'white', .8, [e, q]], ['c', *e, .75, 'white', None, 0], ['l', c, .45, [e, q]], ['c', *e, .55, c, None, 0]], b, m=R0, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30); md = R | R0
-                if md != R: shared.add((a['station'], a['line'], a['dir']))
+                if md != R: shared.add(a['key'])
             if a['status'] != 'O': B0 = next(v for v in pr if v[0] == 'r'); B0[6:8] = ['plate', c]; B0[8] = .4; B0[9] = [1.2, .7] if a['status'] == 'P' else None; [v.__setitem__(7, 'ink') for v in pr if v[0] == 't' and v[7] == fg]; pr[-1][1] = 'ink' if pr[-1][0] == 'p' else pr[-1][1]
             s.mark(b, .2); s.put('tag', pr, b, m=md, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30)
         s.sc = 0
     def reg(s, x):
         from gather import region
         return int(region(*x['xy']))
-    def stations(s):
+    def stations(s, part=lambda x: True):
         big = s.S < 50; H1 = at((4.4, 3.5, 2.), s.S)*s.tx; pad = .75*s.tx if big else .15
         allm = [(i, a) for i, v in s.markers.items() for a, *_ in v]; MX = np.array([m[1] for m in allm]) if allm else np.zeros((0, 2)); MI = np.array([m[0] for m in allm])
-        todo = [x for i, x in s.st.items() if i in s.markers and any(s.inside(*m[0], -.5) for m in s.markers[i])]; lt = lambda x: all(s.lines[l['line']]['cls'] in ('lrt', 'tram', 'apm') for l in x['lines']); todo.sort(key=lambda x: (lt(x), 'OUP'.index(x['status']), -len(x['lines']), x['id'])); rg = {x['id']: s.reg(x) for x in todo}
-        def one(x, sc, last):
-            i = x['id']; h1 = H1*sc*(.86 if lt(x) else 1); h2 = h1*(.66 if big else .74); reg = 1 if rg[i] else 0; zh, en = x['zh'], x['en']; M = np.array([p for m in s.markers[i] for e in m[4] for p in e]); pill = max(s.markers[i], key=lambda m: math.hypot(m[0][0]-m[1][0], m[0][1]-m[1][1])); lp = math.hypot(pill[0][0]-pill[1][0], pill[0][1]-pill[1][1]); main = np.array(pill[:2]).mean(0) if lp > .5 else M.mean(0); LM = np.array([[pill[0][k]+(pill[1][k]-pill[0][k])*u for k in (0, 1)] for u in (0, .25, .5, .75, 1)]) if lp > .5 else M
+        todo = [x for i, x in s.st.items() if i in s.markers and part(x) and any(s.inside(*m[0], -.5) for m in s.markers[i])]; lt = lambda x: all(s.lines[l['line']]['cls'] in ('lrt', 'tram', 'apm') for l in x['lines']); todo.sort(key=lambda x: (lt(x), 'OUP'.index(x['status']), -nl(x), x['id'])); rg = {x['id']: s.reg(x) for x in todo}
+        def one(x, sc, last, far=0, push=0):
+            n0 = len(s.out)
+            i = x['id']; h1 = H1*sc*(.86 if lt(x) else 1); h2 = h1*(.66 if big else .74); reg = 1 if rg[i] else 0; zh, en = x['zh'], x['en']; T_ = s.core[i]; M = np.array([p for e in T_ for p in e]); LM = np.concatenate([np.linspace(e[0], e[1], max(2, int(math.dist(*e)/1.5)+2)) for e in T_]); main = LM.mean(0)
             order = {'O': 0, 'U': 1, 'P': 2}; ls = sorted(x['lines'], key=lambda l: order[l['status']]); seen = set(); ls = [l for l in ls if not ((s.lines[l['line']]['badge'], s.lines[l['line']]['colour']) in seen or seen.add((s.lines[l['line']]['badge'], s.lines[l['line']]['colour'])))]
-            wz = width(zh, h1, reg, 'B'); we = width(en, h2, reg, 'M'); lines_en = [en]
+            wz = width(zh, h1, reg, 'B'); we = width(en, h2, reg, 'M'); lines_en = [en] if en else []
             if we > max(wz*1.6, 24*s.tx if big else 14) and ' ' in en:
                 ws = en.split(' '); k = min(range(1, len(ws)), key=lambda k: max(width(' '.join(ws[:k]), h2, reg, 'M'), width(' '.join(ws[k:]), h2, reg, 'M'))); lines_en = [' '.join(ws[:k]), ' '.join(ws[k:])]; we = max(width(t, h2, reg, 'M') for t in lines_en)
             bh = h1*.68; gap = bh*.22; bd = []; bx = 0; row = 0; wmax = max(wz, we, 5.6*bh)
@@ -347,29 +417,38 @@ class Placer:
                 P = np.concatenate([_res(p, 6.) for p in cut['pol']]); src += [tuple(p) for p in P]
             cand = []
             for sx, sy in src:
-                for rr in ((.4, 1.6, 3.2, 5.5, 8.5, 12, 16, 21, 27, 34) if big else ((.2, .8, 1.8, 3.2, 5) if sc == 1 else (.2, .8, 1.8, 3.2, 5, 7.5) if sc > .8 else (.8, 1.8, 3.2, 5, 7.5, 10, 13, 16))):
+                for rr in ((.4, 1.6, 3.2, 5.5, 8.5, 12, 16, 21, 27, 34) if big else ((.2, .8, 1.8, 3.2, 5) if sc == 1 else (.2, .8, 1.8, 3.2, 5, 7.5) if sc > .8 else (.8, 1.8, 3.2, 5, 7.5, 10, 13, 16)+((20, 24, 29, 34)+((40, 47, 55) if far > 1 else ()) if far else ()))):
                     r0 = 1.8 if big else 1.0
                     for ax in range(16 if rr > 1 else 8):
                         an = ax*math.pi/(8 if rr > 1 else 4); ux, uy = math.cos(an), math.sin(an); e = min((W/2)/max(abs(ux), 1e-6), (H/2)/max(abs(uy), 1e-6)); cx = sx+ux*(e+rr+r0); cy = sy+uy*(e+rr+r0); cand.append((rr+(0 if ux > -.3 else .3), cx, cy))
             best = None; cand.sort()
             for c0, cx, cy in cand:
-                if best and c0 > best[0]: break
+                if best and c0 > best[0] or push and c0 > 26: break
                 b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T = s.test(b, .3)
                 if T[0] or T[3]: continue
-                dm = math.hypot(max(b[0]-main[0], 0, main[0]-b[2]), max(b[1]-main[1], 0, main[1]-b[3])); c = c0+.3*dm+30*T[1]+9.*T[2]
+                dm = float(np.hypot(np.maximum(np.maximum(b[0]-LM[:, 0], LM[:, 0]-b[2]), 0), np.maximum(np.maximum(b[1]-LM[:, 1], LM[:, 1]-b[3]), 0)).min()); c = c0+.3*dm+30*T[1]+9.*T[2]
+                if push: vic = [k for k, v in s.slab.items() if v[0][0] < b[2]+.3 and v[0][2] > b[0]-.3 and v[0][1] < b[3]+.3 and v[0][3] > b[1]-.3]; c += sum(40 if s.slab[k][2]['zh'] in PIN else 4 if nl(x) > 1 else 12 for k in vic)
                 if len(MX):
                     dd = np.hypot(np.maximum(np.maximum(b[0]-MX[:, 0], MX[:, 0]-b[2]), 0), np.maximum(np.maximum(b[1]-MX[:, 1], MX[:, 1]-b[3]), 0)); own = dd[MI == i].min(); oth = dd[MI != i].min() if (MI != i).any() else 99
                     if oth < own: c += 9 if not cut else 4
                 if (best is None or c < best[0]) and dm > (4.2 if big else 2.2):       # the leader must not run through another name
                     n_ = min(LM, key=lambda m: math.hypot(max(b[0]-m[0], 0, m[0]-b[2]), max(b[1]-m[1], 0, m[1]-b[3]))); q_ = (min(max(n_[0], b[0]), b[2]), min(max(n_[1], b[1]), b[3])); L_ = math.hypot(q_[0]-n_[0], q_[1]-n_[1])
-                    nx = sum(_probe(s.o, (n_[0]+(q_[0]-n_[0])*u/L_)*s.k, (n_[1]+(q_[1]-n_[1])*u/L_)*s.k, 1)[0] > 0 for u in np.arange(1.6 if big else 1.4, L_-.5, .7)) if L_ > 2 else 0
-                    if nx > 1: continue
-                    c += 6*nx
+                    if cut: s.sc = 2                 # this leader is only drawn where the opening is closed
+                    nx = sum(s.probe((n_[0]+(q_[0]-n_[0])*u/L_)*s.k, (n_[1]+(q_[1]-n_[1])*u/L_)*s.k, 1 if big else .4)[0] > 0 for u in np.arange(1.6 if big else 1., L_-.5, .7 if big else .35)) if L_ > 2 else 0
+                    if cut: s.sc = 0
+                    if nx > (9 if cut else 1 if big else 2 if not far and not push else 5 if far < 2 else 18 if push and len(x['lines']) > 1 else 11): continue
+                    if not big: nx /= 2
+                    c += (2 if cut else 6)*nx
                 if best is None or c < best[0]: best = c, b, dm
+                if best[1] == b and push: s.vic = vic
             if not best:
                 if last: s.lost['station'] += 1; s.lostn.append(zh)
                 return 0
-            c, b, dm = best; b = tuple(map(float, b)); s.mark(b, .3); ph = x['status']; pr = []; ink = 'ink' if ph == 'O' else 'soft'
+            c, b, dm = best; b = tuple(map(float, b))
+            if push:
+                for k in s.vic: s.unlab(k)
+                n0 = len(s.out)
+            solo = not big and len({l['line'] for l in ls}) < 2; s.mark(b, .3, EV if solo else 0); ph = x['status']; pr = []; ink = 'ink' if ph == 'O' else 'soft'
             near = min(LM, key=lambda m: math.hypot(max(b[0]-m[0], 0, m[0]-b[2]), max(b[1]-m[1], 0, m[1]-b[3]))); q = [min(max(near[0], b[0]), b[2]), min(max(near[1], b[1]), b[3])]; dl = math.hypot(near[0]-q[0], near[1]-q[1])
             if dl > (4.2 if big else 2.2):
                 u = [(q[0]-near[0])/dl, (q[1]-near[1])/dl]; _line(s.o, np.array([near, q])*s.k, .5*s.k, HARD); st = [float(near[0]+u[0]*(1.6 if big else .8)), float(near[1]+u[1]*(1.6 if big else .8))]; q = [float(v) for v in q]; s.put('leader', [['l', 'halo', .75 if big else .45, [st, q]], ['l', 'edge', .32 if big else .18, [st, q]]], b, m=L0 | R0 if cut else ALL, pl=1 if ph == 'P' else 0, id=i, rank=40)
@@ -377,34 +456,68 @@ class Placer:
                 rw = max([q[1]+1 for q in bd if q[3]['status'] != 'P'], default=0); H0 = H-(nr-rw)*(bh+gap)-(gap if nr and not rw else 0); pl_ = ['r', b[0], b[1], W, H, .8*s.tx, 'plate', None, 0, None]
                 if rw < nr and ph != 'P': s.put('station', [pl_], b, pl=1, id=i, rank=39); s.put('station', [[*pl_[:4], H0, *pl_[5:]]], b, pl=2, id=i, rank=39)
                 else: pr.append(pl_)
-            hw = 0 if big else .32; y = b[1]+pad*.6+h1*.88; al = 0 if big or b[0] > main[0] else (1 if b[2] < main[0] else .5); IW = W-2*pad
+            hw = 0 if big else .32; y = b[1]+pad*.6+h1*.88; IW = W-2*pad; al = 0 if big else min((0, .5, 1), key=lambda v: abs(b[0]+pad+v*(IW-wz)+wz/2-q[0]))        # the Chinese name stands next to the marker
             pr.append(['t', b[0]+pad+al*(IW-wz), y, h1, 'B', reg, zh, ink, hw, 'halo']); y = b[1]+pad*.6+h1
             for t in lines_en: pr.append(['t', b[0]+pad+al*(IW-width(t, h2, reg, 'M')), y+h2*.93, h2, 'M', reg, t, ink, hw, 'halo']); y += h2*1.12
             y += gap*1.2; s.put('station', pr, b, pl=1 if ph == 'P' else 0, id=i, rank=40+len(ls))
             for bx, row, w, l in bd: p2, _ = s.badge(s.lines[l['line']], b[0]+pad+bx, y+row*(bh+gap), bh, l['status'], reg); s.put('badge', p2, b, pl=1 if l['status'] == 'P' or ph == 'P' else 0, id=i, rank=40)
-            s.stn[zh].append(((b[0]+b[2])/2, (b[1]+b[3])/2)); s.stn[en].append(s.stn[zh][-1])
+            s.stn[zh].append(((b[0]+b[2])/2, (b[1]+b[3])/2)); en and s.stn[en].append(s.stn[zh][-1])
+            if solo: s.slab[i] = b, s.out[n0:], x
             return 1
-        for sc in ((1, .85, .72) if not big else (1, .85)):
-            todo2 = [x for x in todo if not one(x, sc, sc == (.85 if big else .72))]; allx = todo if sc == 1 else allx; todo = todo2
+        allx = todo; rest = [x for x in todo if lt(x) or x['status'] != 'O'] if not big else []; keep = {x['id'] for x in rest}      # small scales: tram, light rail and future stations only take what is left
+        for todo in ([x for x in allx if x['id'] not in keep], rest):
+            for sc in ((1, .85, .72) if not big else (1, .85, .72)):
+                todo2 = [x for x in todo if not one(x, sc, 0)]; todo = todo2
+            if not big:
+                left = []; Q = collections.deque(todo); tries = collections.Counter()
+                while Q:                               # smaller type, longer lines, then in place of a neighbour that finds another place itself
+                    x = Q.popleft(); s.pushed = []; metro = not lt(x) and x['status'] == 'O' or x['zh'] in MUST
+                    if one(x, .72, 0, 1) or nl(x) < 2 and one(x, .64, 0, 1): continue
+                    if metro and tries[x['id']] < (8 if nl(x) > 1 else 4):
+                        tries[x['id']] += 1; s.sc = 3; ok = one(x, .72, 0, 1, 1) or one(x, .64, 0, 2, 1); s.sc = 0
+                        if ok: Q.extend(s.pushed); continue
+                    if one(x, .64, 0, 1) or metro and one(x, .64, 0, 2): continue
+                    if metro:                          # last resort: Chinese name alone
+                        y = dict(x, en=''); s.pushed = []; ok = one(y, .64, 0, 2)
+                        if not ok and tries[x['id']] < 12: tries[x['id']] += 4; s.sc = 3; ok = one(y, .64, 0, 2, 1); s.sc = 0
+                        if ok: Q.extend(s.pushed); continue
+                    left.append(x)
+                todo = left
+            s.lost['station'] += len(todo); s.lostn += [f"{x['zh']} {len({l['line'] for l in x['lines']})}{x['status']}" for x in todo]
         todo = allx
-        if big:                                        # station dots for the modes without ribbons
-            for x in todo:
-                for a, b, z, stt, sg in s.markers[x['id']]:
-                    m = R0 | (0 if x['id'] in s.cuts else R); pr = [['l', c_, w_, [[float(e[0][0]), float(e[0][1])], [float(e[1][0])+.001, float(e[1][1])]]] for c_, w_ in (('black', 3.1), ('white', 2.3)) for e in sg] if a != b else [['c', float(a[0]), float(a[1]), 1.35, 'white', 'black', .4]]
-                    s.put('dot', pr, (min(a[0], b[0])-1.6, min(a[1], b[1])-1.6, max(a[0], b[0])+1.6, max(a[1], b[1])+1.6), m=m, pl=1 if stt == 'P' else 0, id=x['id'], rank=60)
+        rw = s.c.get('ribbon_mm', 2.4)                 # station markers: circle for one stop, capsule along the stops of a complex
+        for x in todo if s.S < 300 else []:
+            r = .61*rw*(.8 if lt(x) else 1); e_ = .3*r; a, b = s.caps[x['id']]; pls = [(a, 1 if x['status'] == 'P' else 2 if b else 0)]+([(b, 1)] if b else [])
+            for t, pl in pls:
+                ln = [[list(e[0]), list(e[1])] for e in t]; w = [1. if math.dist(*e) < 14 else .55 for e in t]; nd = sorted({p for e in t for p in e}); X = [p[0] for p in nd]; Y = [p[1] for p in nd]; bx = (min(X)-r, min(Y)-r, max(X)+r, max(Y)+r)
+                pr = [['l', 'black', 2*r*f, e] for e, f in zip(ln, w) if e[0] != e[1]]+[['c', *p, r, 'black', None, 0] for p in nd]+[['l', 'white', 2*(r*f-e_), e] for e, f in zip(ln, w) if e[0] != e[1]]+[['c', *p, r-e_, 'white', None, 0] for p in nd]
+                op = bool(s.cuts) and (x['id'] in s.cuts or any(s.test((p[0]-r, p[1]-r, p[0]+r, p[1]+r), 0)[3] for p in nd)); s.put('dot', pr, bx, m=L0 | R0 if op else ALL, pl=pl, id=x['id'], rank=60)
     # ---- names of places, nature, buildings
     def block(s, zh, en, h, reg, wt, cx, cy, al, color, extra=None, hw=None):
         """two centred (al .5) or aligned lines around cx (alignment point), top cy; returns primitives, box"""
-        h2 = max(h*.72, 1.45*s.tx) if zh else h; hc = 'placeh' if color == 'place' else 'halo'; hw = hw or min(.36, .1+h*.075)*s.tx; rows = ([(zh, h, wt)] if zh else [])+[(t, h2, 'M' if wt == 'B' else 'M') for t in (en or [])]+([(extra, h2, 'R')] if extra else []); w = max(width(t, q, reg, k) for t, q, k in rows); x0 = cx-al*w; y = cy; pr = []
+        h2 = max(h*(.72 if zh else .86), 1.45*s.tx); hc = 'placeh' if color == 'place' else 'halo'; hw = hw or min(.36, .1+h*.075)*s.tx; rows = ([(zh, h, wt)] if zh else [])+[(t, h2, 'M' if wt == 'B' else 'M') for t in (en or [])]+([(extra, h2, 'R')] if extra else []); w = max(width(t, q, reg, k) for t, q, k in rows); x0 = cx-al*w; y = cy; pr = []
         for t, q, k in rows: pr.append(['t', x0+al*(w-width(t, q, reg, k)), y+q*.88, q, k, reg, t, color, hw, hc]); y += q*1.1
         return pr, (x0, cy, x0+w, y)
+    # full-width letters and digits to normal ones, stray spaces, one spelling mistake of the source; names with a question mark are left out
+    FW = {**{c: c-0xFEE0 for r in ((0xFF10, 0xFF1A), (0xFF21, 0xFF3B), (0xFF41, 0xFF5B)) for c in range(*r)}, 0x3000: ' '}
+    # descriptions of towers without a known name, and bare block numbers, are not names
+    NN = re.compile(r'\d+ ?米|AH\d{4}|\d+层大厦|^T\d+塔楼$|超高层|椭圆|^金田路南塔楼|^桂湾[南北]塔$|^增城东塔$|^(办公塔|主塔|塔楼)$|^[\dA-ZＡ-Ｚ０-９\-~、,]*(号|號)?([栋座楼幢棟塔]|单元|栋[\dA-Z]*(单元|座))?$')
+    def tidy(s, t):
+        t = [r for r in t if r['kind'] not in ('bld', 'estate') or not (s.NN.search(r['zh'] or '') if r['zh'] else False) and not re.search(r'unnamed|^Tower, ', r['en'] or '')]
+        for r in t:
+            if r['kind'] == 'bld' and r['en'] and r['zh']: r['en'] = re.sub(r'\s*["“][^"“”]*["”]', '', r['en']) or r['en']
+            if r['kind'] == 'bridge' and r['zh']: r['zh'] = re.sub(r'(·.*)?主塔$', '', r['zh']); r['en'] = re.sub(r',.*| towers?( \(.*)?$| \(under construction\)', '', r['en']) if r['en'] else None
+            for k in ('zh', 'en'):
+                if r[k]: r[k] = ' '.join(r[k].translate(s.FW).split()).replace('Unitied States', 'United States') or None
+        return [r for r in t if (r['zh'] or r['en']) and not any(c in (r['zh'] or '')+(r['en'] or '') for c in '?？')]
     def points(s):
         x0, y0, x1, y1 = s.bb; F = pc.field; t = pq.read_table(D+'carto_pts.parquet', filters=(F('x') > x0) & (F('x') < x1) & (F('y') > y0) & (F('y') < y1)).to_pylist(); T = []
-        for r in t:
+        for r in s.tidy(t):
             K = KIND.get(r['kind']); mn = at(K[0], s.S) if K else None
-            if mn is None or r['rank'] < mn-(6 if s.S < 5 else 0): continue
+            if mn is None or r['rank'] < mn-(6 if s.S < 5 else 0) and not (s.S > 14 and r['kind'] == 'bld' and r['zh'] in LAND and r['src'] == 'model'): continue
             if s.c.get('screen') and s.S > 70 and r['rank'] < SCR.get(r['kind'], 101)+(0 if s.S < 150 else 12 if s.S < 300 else 25): continue
-            r['z'] = 0.; r['pri'] = r['rank']+PRI.get(r['kind'], 0); T.append(r)
+            r['z'] = 0.; r['pri'] = r['rank']+PRI.get(r['kind'], 0)+(28 if s.S < 12 and r['kind'] == 'park' and r['r'] >= 50 else 0);      # parks have one place, buildings several
+            T.append(r)
         z = s.G([r['x'] for r in T], [r['y'] for r in T]) if T else []; T2 = []
         for r, g in zip(T, z):
             if r['kind'] in ('venue', 'square', 'monument', 'viewpoint', 'bld', 'estate') and TRIVIA.search(r['zh'] or '') and s.S < 50: continue
@@ -425,8 +538,33 @@ class Placer:
             for n in s.cell.get((int(x//30), int(y//30)), ()):
                 if zh and n and len(n) >= 3 and (zh.startswith(n) or n.startswith(zh)): return 1
         return 0
+    def ground_spot(s, r, W, H):
+        """places for the name of a mapped area where the box covers its own open ground, not a building; [(cost, x, y)]"""
+        if not hasattr(s, 'ari'): s.ari, s.arr, s.arv = (np.load(D+f'ar_{k}.npy', mmap_mode='r') for k in ('items', 'rings', 'verts'))
+        r0, m = s.arr[s.ari[r['ai']]['ring0']][:2]; v = np.asarray(s.arv[int(r0):int(r0)+int(m)], 'f8')[:, :2]; v = v[::max(1, len(v)//400)]
+        if len(v) < 3: return []
+        g = s.G(v[:, 0], v[:, 1]); px, py = s.pg(v[:, 0], v[:, 1], g); a = max(px.min(), 0), max(py.min(), 0), min(px.max(), s.W), min(py.max(), s.H)
+        if a[2] <= a[0] or a[3] <= a[1]: return []
+        q = max(math.sqrt((a[2]-a[0])*(a[3]-a[1])/300), 1.2); X, Y = np.meshgrid(np.arange(a[0]+q/2, a[2], q), np.arange(a[1]+q/2, a[3], q)); X, Y = X.ravel(), Y.ravel()
+        if not len(X): return []
+        def inside(x, y):
+            o = np.zeros(len(x), bool); x2, y2 = np.roll(px, -1), np.roll(py, -1)
+            for i in range(0, len(x), 4096):
+                b = y[i:i+4096, None]; c = (py > b) != (y2 > b); o[i:i+4096] = (c & (x[i:i+4096, None] < (x2-px)*(b-py)/np.where(y2 == py, 1, y2-py)+px)).sum(1) & 1
+            return o
+        k = inside(X, Y); X, Y = X[k], Y[k]
+        if not len(X): return []
+        fx, fy = [t.ravel() for t in np.meshgrid(np.linspace(-.47, .47, 7), np.linspace(-.45, .45, 4))]; SX = (X[:, None]+fx*W).ravel(); SY = (Y[:, None]+fy*H).ravel(); ok = inside(SX, SY)
+        z = s.zb.look(SX, SY); u, w = s.cam.u0+SX*s.S, s.cam.v0-SY*s.S; gz = np.full(len(SX), r['g'], float); gx, gy = s.cam.ground(u, w, gz); gz = s.G(gx, gy); gx, gy = s.cam.ground(u, w, gz); gz = s.G(gx, gy); h = z-gz
+        f = np.where(np.isnan(h), 1., np.where(h < 5, 1., np.where(h < 20, .85 if r['kind'] in ('park', 'golf', 'forest', 'cemetery', 'wetland', 'attraction') else .3, 0.)))*np.where(ok, 1., np.where(h > 20, 0., .35)); f = f.reshape(len(X), -1).mean(1)
+        c = 7*(1-f); c -= c.min(); c += .8*np.hypot(X-X.mean(), Y-Y.mean())/max(np.hypot(X-X.mean(), Y-Y.mean()).max(), 6); o = np.argsort(c)[:90]; o = o[c[o] < 3.4]; return [(float(c[i]), float(X[i]), float(Y[i])) for i in o]
     def generic(s, r):
-        kd = r['kind']; K = KIND[kd]; reg = 1 if r['reg'] else 0; zh, en = r['zh'], r['en']; h = at(K[1], s.S)*s.tx
+        if s.S < 12 and r.get('ai', -1) >= 0 and r['kind'] == 'park' and r['r'] >= 40:      # own ground is small: smaller type before no name
+            n = len(s.out), s.lost['park']; s.plain_name(r)
+            if len(s.out) == n[0] and s.lost['park'] > n[1]: s.lost['park'] = n[1]; s.plain_name(r, .78)
+        else: s.plain_name(r)
+    def plain_name(s, r, f_=1.):
+        kd = r['kind']; K = KIND[kd]; reg = 1 if r['reg'] else 0; zh, en = r['zh'], r['en']; h = at(K[1], s.S)*s.tx*f_
         if not h: return
         if s.c.get('screen') and s.S > 30: h = min(h, {'city': 4.4, 'district': 2.9, 'town': 2., 'quarter': 1.8, 'peak': 1.55, 'water': 1.55, 'river': 1.6, 'strait': 1.8, 'bay': 1.6}.get(kd, 1.7))
         if en and not r['reg']: en = plain(en)
@@ -442,7 +580,7 @@ class Placer:
         if s.sdup(zh, en, x, y): return
         if s.dup(zh, en, x, y, D_, kd in ('bld', 'estate', 'campus', 'hospital', 'venue', 'civic', 'park', 'attraction', 'museum', 'temple', 'square')): return
         if kd in ('town', 'quarter', 'hood', 'village', 'hamlet') and zh and any(abs(q[0]-x) < 45 and abs(q[1]-y) < 45 for w in ('镇', '村', '街', '') for q in s.stn.get(zh.rstrip('镇村')+w, ())): return
-        if kd == 'bld': h *= 1+min(max(r['rank']-45, 0), 40)/90
+        if kd == 'bld' and S < 50: h *= 1+min(max(r['rank']-45, 0), 40)/90
         wmax = max(h*8, 21*s.tx) if kd not in ('city', 'district') else 99; ens = []
         if en:
             h2 = max(h*.72, 1.45*s.tx) if zh else h; ens = [en]
@@ -466,9 +604,12 @@ class Placer:
             big = kd in ('city', 'district', 'town', 'quarter', 'hood', 'strait', 'bay', 'island', 'airport'); rr = {'city': 85., 'district': 22.}.get(kd) if S >= 15 and kd in ('city', 'district') else max(R_*.45, 4 if not big else h*2.6)
             for f in ((0, .08, .16, .25, .35, .45, .6, .8, 1.) if kd in ('city', 'district') else (0, .35, .7, 1.)):
                 for a in range(1 if f == 0 else 10): an = a*math.pi/5; cand.append((f*1.6, x+rr*f*math.cos(an), y+rr*.8*f*math.sin(an)-H/2, .5))
-        if kd == 'bld' and r['rank'] >= 62:
+        if S < 30 and r.get('ai', -1) >= 0 and not sym:
+            sp = s.ground_spot(r, W, H); cand = [(c, a, b-H/2, .5) for c, a, b in sp] or cand
+        land = S > 14 and kd == 'bld' and zh in LAND
+        if kd == 'bld' and (r['rank'] >= 62 or land):
             for q in (2.5, 5, 8, 12, 16):
-                if q > 5 and S >= 15: break
+                if q > 5 and S >= 15 and not (land and q < 9): break
                 for a in range(16): an = a*math.pi/8; cand.append((1.4+q*.09, x+math.cos(an)*(W/2+q), y+math.sin(an)*(H/2+q)-H/2, .5))
         if kd == 'bld':
             if r['rank'] >= 38 and kd in ('civic', 'museum', 'campus', 'hospital') and s.S < 12:   # stands behind something: aim at the roof
@@ -498,13 +639,16 @@ class Placer:
             c = c0+4*T_[1]+wm*T_[2]
             if best is None or c < best[0]: best = c, cx, ty, al
         if not best: s.lost[kd] += 1; s.lostn += [(r['zh'] or r['en'], round(r['rank']))] if r['rank'] > 30 and s.S < 12 else []; return
-        lim = 3.4
+        lim = 5.4 if land and S < 30 else 3.4
         if best[0] > lim: s.lost[kd] += 1; return
+        if land and S > 30 and best[0] > 1.55:                    # small scales: no line through other names
+            tx = best[1]-best[3]*W; q = (min(max(x, tx), tx+W), min(max(y, best[2]), best[2]+H)); n_ = int(math.hypot(q[0]-x, q[1]-y)/.35)+1
+            if sum(s.probe((x+(q[0]-x)*u/n_)*s.k, (y+(q[1]-y)*u/n_)*s.k, .3)[0] > 0 for u in range(3, n_-1)) > 3: s.lost[kd] += 1; return
         pr, b = s.block(zh, ens, h, reg, K[3], best[1], best[2], best[3], K[2], extra); s.mark(b, .25)
         if sym: s.mark((x-1, y-1, x+1, y+1), 0); pr = sym+pr
         if kd == 'bld' and best[0] > 1.55:             # label away from its building: thin line to the roof
             q = [min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3])]; dl = math.hypot(q[0]-x, q[1]-y)
-            if dl > 1.2 and not s.probe(x*s.k, y*s.k, .5*s.k)[0]:
+            if dl > 1.2 and (land or not s.probe(x*s.k, y*s.k, .5*s.k)[0]):
                 ln = [['l', 'halo', .5, [[x, y], q]], ['l', K[2], .2, [[x, y], q]], ['c', x, y, .42, K[2], 'halo', .25]]
                 u = np.linspace(0, 1, 40); iy = np.clip((y+(q[1]-y)*u)*s.k, 0, s.o.shape[0]-1).astype(int); ix = np.clip((x+(q[0]-x)*u)*s.k, 0, s.o.shape[1]-1).astype(int)
                 if not gone and (s.o[iy, ix] & OPEN).any(): s.put('leader', ln, b, m=L0 | R0, rank=r['pri'])      # a line never crosses an opening
@@ -611,15 +755,18 @@ class Placer:
             if T_[0] or T_[3] or T_[1] > .1: continue
             s.mark(b, .2); s.names['#'+t].append((x, y)); s.put('ref', [['r', b[0], b[1], w, h, h*.2, f, e, .16, None], ['t', b[0]+(w-width(t, fs, 0, 'B'))/2, y+fs*.365, fs, 'B', 0, t, c, 0, None]], b, rank=r['pri'])
     def run(s):
-        s.sc = 0; s.lost = collections.Counter(); s.lostn = []; s.cell = collections.defaultdict(list); s.stn = collections.defaultdict(list); s.network()
+        s.sc = 0; s.lost = collections.Counter(); s.lostn = []; s.slab = {}; s.pushed = []; s.cell = collections.defaultdict(list); s.stn = collections.defaultdict(list); s.network()
         g_ = s.generic
         def generic(r): g_(r); s.sc = 0
-        s.generic = generic; P = s.points(); top = 66 if s.S < 12 else 200; isf = lambda r: r['kind'] == 'city' or r['kind'] == 'bld' and r['rank'] >= top and r['src'] == 'model'; first = [r for r in P if isf(r) and r['kind'] != 'city']
+        s.generic = generic; P = s.points(); top = 66 if s.S < 12 else 98 if s.S < 30 else 200; isf = lambda r: r['kind'] == 'city' or r['kind'] == 'bld' and (r['rank'] >= top or s.S > 14 and r['zh'] in LAND) and r['src'] == 'model'; first = [r for r in P if isf(r) and r['kind'] != 'city']
         for r in first:                                # keep the station box off the heads of well-known towers
             if s.visible(*r['p'], r['z'], 8.)[0]: _disc(s.o, r['p'][0]*s.k, (r['p'][1]+1.5)*s.k, 3.2*s.k, MESH)
         if s.S <= 10: s.exits(); s.platforms()
+        main = lambda x: s.S > 30 and len({l['line'] for l in x['lines'] if l['status'] != 'P'}) > 2 and x['status'] != 'P'
+        s.stations(main)                               # small scales: large interchanges before the names of the cities
         for r in [r for r in P if r['kind'] == 'city']: s.generic(r)
-        s.stations()
+        if 14 < s.S < 30: [s.generic(r) for r in first if r['zh'] in LAND]; first = [r for r in first if r['zh'] not in LAND]      # wall map: the best-known towers keep their place
+        s.stations(lambda x: not main(x))
         for r in sorted(first, key=lambda r: (-r['rank'], r['zh'] or '')): s.generic(r)
         if s.S < 50: s.tags()
         s.V = np.load(D+'carto_line_verts.npy', mmap_mode='r')
@@ -636,7 +783,12 @@ class Placer:
         if s.cuts: print('over openings', dict(bad))
         with open(s.c['out']+'/labels.jsonl', 'w') as f:
             for o in s.out: o['p'] = json.loads(json.dumps(o['p'], default=float), parse_float=lambda v: round(float(v), 3)); f.write(json.dumps(o, ensure_ascii=False, separators=(',', ':'))+'\n')
-        print(collections.Counter(o['k'] for o in s.out).most_common()); print('no room', s.lost.most_common(), s.lostn[:20])
+        print(collections.Counter(o['k'] for o in s.out).most_common()); print('tags without room', getattr(s, 'losttag', [])); print('no room', s.lost.most_common(), sorted(s.lostn, key=lambda v: str(v)[-2:], reverse=True)[:60])
+# stations of one line in the middle of a centre: they count like an interchange when names compete for room on small scales
+LAND = {'平安金融中心', '京基100', '广州塔', '環球貿易廣場', '國際金融中心二期', '中銀大廈', '澳門旅遊塔', '新葡京酒店', '广州周大福金融中心', '中国华润大厦', '地王大厦'}      # towers named on every scale
+PIN = {'体育中心', '尖沙咀', '灣仔', '上環', '北京路', '江南西', '大剧院', '尖東', '旺角東', '东门', '市中心', '香港西九龍', '柯士甸', '佐敦'}
+MUST = set('文澜 会展中 比亚迪北 自然博物馆西 黄埔图书馆 中山公园西 玉泉路'.split())      # tram, light-rail and future stations that take room like an open metro station
+def nl(x): return len({l['line'] for l in x['lines']})+(x['zh'] in PIN and x['status'] == 'O')
 def _tree(p):
     """shortest links between the stops of one interchange, as the renderer draws them"""
     if not p: return []

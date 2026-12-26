@@ -4,7 +4,7 @@ from rasterio.vrt import WarpedVRT
 from rasterio.warp import Resampling, transform_bounds
 from rasterio.windows import Window
 B = "/vsicurl/https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/tge-labs/sentinel-2-quarterly-cloudless-mosaics/"
-TILES = ["49Q"+a+b for a in "FGH" for b in "EFG"]+["50Q"+a+b for a in "KL" for b in "KLM"]
+TILES = ["49Q"+a+b for a in "FGH" for b in "EFG"]+["50Q"+a+b for a in "KL" for b in "KLM"]+["49QFD", "49QGD", "49QHD", "50QKJ"]      # the last four lie south of y -130000: edge strips only
 CRS = rasterio.CRS.from_proj4(PRDTM)
 class Quarter:
     """All bands of one quarter; read(window) -> f4 [4,h,w] reflectance*1e4, NaN outside. Overlaps feathered by distance to the tile edge."""

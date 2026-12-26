@@ -67,9 +67,17 @@ Platform floors whose height in the indoor map contradicts the official city mod
 | q 2 | mainland interchanges without mapped platforms | outline and tracks mapped, platforms by rule | from docs/rail.md, by rule | map only: outline, tracks, platforms, trains; no halls, rooms, passages or figures |
 
 - A hall is drawn only where the outline is mapped as underground. Mapped platforms up to 1.9 m short of the train are widened to it.
+- Platform floors taken from the official 3D structure model instead of the indoor map (`level_fix.json`; trackbed measured, rail = trackbed + 0.22 m and floor = rail + 1.10 m assumed), m above mean sea level: Kwun Tong 18.49, Ngau Tau Kok 13.91, Kowloon Bay 14.26, Shek Mun 14.14, Ma On Shan 23.71, Wu Kai Sha 23.94, Kowloon Tong East Rail 18.44, Airport upper level 16.87.
+- Airport: the survey's two level names carry the platform numbers the wrong way round compared with its own platform edges; the plate follows the edges.
+- Foshan West: platforms of the main-line station that cross the metro track are left out.
 - Class q 1 on the mainland: 68 stations (Guangzhou 57, Foshan 8, Shenzhen 2: Futian Checkpoint and Nanyou, Dongguan 1). Class q 2: 14 Shenzhen interchanges. No single plates for q 2.
 - The lists of the mainland stations are `SZ`, `FS`, `DG` in `src/stations/rule_station.py` and the set in `osm_station.py`. Macau has none: the Taipa line is elevated.
 - In Hong Kong only exits of the survey are shown.
+- Storeys with more than one floor height (`steps.py`): at 26 stations the indoor map gives one height for a storey whose parts lie at different heights in the official walking network. Those storeys are split at the network heights; floors agree with the network to 0.07 m (Shek Kip Mei 0.27 m). Passages that rise evenly are sloped as in the network (Tai Koo 9 %, Shau Kei Wan 13 and 23 %). Level labels give the height of the storey proper.
+- Moving walkways that would be steeper than 22 % (Hong Kong 29 %, Admiralty 46 %) are drawn as escalators, a reading of the heights, not a surveyed type.
+- Objects the survey calls "Ramp" but steeper than 45 % (18 at 13 stations) are drawn as steps, above 100 % as a plain change of level (Fanling, Kwun Tong, Po Lam, Quarry Bay).
+- 44 stair and escalator ends at 27 stations lie outside every surveyed floor, mostly at neighbouring buildings and subways. Each has a short landing at its surveyed height (dressing).
+- Hong Kong West Kowloon: exits D, E, F, L, M and P are mapped where the ground is cut away on the plate, so they have no sign.
 - Stair flights and landings missing between two surveyed ends are completed by rule and carry q 2 in the json.
 
 ## What is measured, and what is dressing
@@ -87,11 +95,68 @@ Platform floors whose height in the indoor map contradicts the official city mod
 - Facade photographs of the Lands Department show real shop and company names. They are used as supplied; signs drawn by the generator carry none.
 - Photographed terrace houses with a missing side wall get a plain inner wall in their average colour (dressing). Overhanging upper storeys belong to the nearest house of fitting height.
 - Pit floors that would lie above the terrain as thin rims stay street; walls below a wider pit floor reach up to that floor.
+- Street names are set where nothing stands over or in front of them; otherwise they are left out.
+- Ledges narrower than about 0.9 m on pit walls go to the deeper pit beside them (plates only).
 - Footbridge pieces that touch neither the ground, the station nor a longer deck are left out.
-- Buildings on plates are cut at about 60 m, those in front of the station are glass or left out over the excavation, landmark models are opened together with the ground.
+- Buildings on plates are cut at about 60 m (more on long plates), those in front of the station are glass or left out over the excavation, landmark models are opened together with the ground.
+- A shortened building ends in a level section: dark faces where walls and core are cut, bare floor below. The core is placed by rule, not surveyed. Its name stands on the facade. Houses less than 4 m or 6 % too tall keep their full height and roof.
+- What remains of a cut podium whose tower is left out is left out too.
+
+### Shortened buildings
+True height and drawn height above the street in metres; 0 = drawn as clear volume only.
+
+- East Tsim Sha Tsui: The Masterpiece 246 to 138
+- Austin: Grand Austin Tower 1 106 to 77, The AustinTower 3 86 to 76, The Austin Tower 5 93 to 79
+- Causeway Bay: L'hart 92 to 63, Shun Hei Causeway Bay Centre 89 to 57, Circle Plaza 72 to 60, East Point Centre (New Wing) 83 to 59, Macau Yat Yuen Centre 84 to 65, Radio City 85 to 62, Wellable Commercial Building 75 to 60
+- Central: CCB Tower 132 to 96, unnamed 119 to 108
+- Cheung Sha Wan: Un Hei House 113 to 66, Un Yat House 79 to 67
+- Ho Man Tin: Onmantin Tower 1 80 to 55
+- Jordan: unnamed 79 to 59, Prudential Hotel 57 to 52
+- Kowloon: International Commerce Centre 485 to 102
+- Kwun Tong: Kwun Tong Methadone Clinic 14 to 0
+- Lai King: Yin Lai Court Shopping Centre 12 to 0
+- Lo Wu: Lo Wu Station 20 to 0
+- LOHAS Park: Tower 1 202 to 63, Tower 2 202 to 66
+- Mong Kok East: 新世紀廣場 Moko 40 to 0
+- Mong Kok: Hua Chiao Commercial Centre 72 to 58, Shanghai Commercial Bank Building 70 to 61, 700 Nathan Road 71 to 64, Yau Shing Commercial Centre 69 to 62
+- Racecourse: 第二座看台 Grandstand II 17 to 13
+- Sai Wan Ho: Golden Mansion 70 to 58, Dollar Building 67 to 61
+- Sai Ying Pun: Wing Cheung Court 89 to 77, Ivy Tower 89 to 78, Eco Tree Hotel 93 to 76, Two ArtLane 113 to 77
+- Nam Cheong: Cullinan West Tower 2 165 to 70, Cullinan West Tower 5 178 to 66, Cullinan West Tower 3 178 to 63, Cullinan West Tower 1 165 to 69, Cullinan West Tower 6 178 to 64
+- Ngau Tau Kok: Mtr Ngau Tau Kok Station 16 to 11
+- North Point: Java Commercial Centre 76 to 69, HKU School of Professional and Continuing Education 92 to 70, Tung Po Building 77 to 72, Kiu Fai Mansion 72 to 68, Kiu Kwan Mansion Block A 86 to 67, Kiu Kwan Mansion Block B 86 to 74
+- Olympic: HSBC Centre Tower 1 71 to 0
+- Quarry Bay: Casa 880 136 to 66, Novum East 116 to 60, Wah Shun Gardens 115 to 69, Wai Fong Court 68 to 64, The Hong Kong Federation of Youth Groups Building 116 to 64, unnamed 94 to 70
+- South Horizons: Cambridge Court 94 to 56, Dover Court 108 to 54
+- Shau Kei Wan: Tai On Court 75 to 58, Aldrich Garden Block 1 73 to 59
+- Siu Hong: Mtr Siu Hong Station 16 to 0, Siu Hong Shopping Centre 22 to 6, Mtr Siu Hong Station 18 to 0
+- Tai Koo: Kornhill Gardens Block 1 94 to 57, Kornhill Gardens Block 10 66 to 55
+- Tai Po Market: 新達廣場 Uptown Plaza 30 to 19
+- Tin Hau: Park View Mansion 73 to 63
+- To Kwa Wan: City Hub 111 to 75
+- Tsim Sha Tsui: 26 Nathan Road 110 to 72, unnamed 116 to 72
+- Wan Chai: Burlington Hotel 106 to 82
+- Yau Ma Tei: Bangkok Bank Building 72 to 59, Tai Shing Commercial Yaumatei Building 67 to 57, Golden Dragon Commercial Building 71 to 62, Ka Wing Building 70 to 63, Oxford Commercial Building 74 to 57, Nathan Tower 69 to 64
+- Yuen Long: The YOHO Hub Tower 1 140 to 20
 
 ## Night
-Same geometry and view as the day plate. Light sources: ceiling lights of the halls and platforms (3 m above the floor on a 7 m grid; small exits 2.1 m, closer and dimmer), street lamps, vehicle lights, shopfronts and signs with plain lettering, windows lit by chance (42 % of the panes), and the `e` value of the landmark models. On walls that carry an official photograph this floodlight is multiplied with the photograph. Which windows are lit and the colours of shop signs are dressing.
+Same geometry and view as the day plate, one scene build for both. Light sources:
+- ceiling lights of halls and platforms, 3 m above the floor on a 7 m grid, also over atria and foyers but not over planting, and following sloped floors; small exits 2.1 m on a 2.6 m grid, dimmer
+- street lamps at their surveyed places (by rule every 24 m where none are surveyed), with a lantern distribution that throws more light along the road
+- headlights with their patch on the road, tail lights, lit bus windows
+- shopfronts and signs of the generated houses; in front of modelled and photographed houses only light, no signs
+- windows lit by chance (42 % of the panes), and the `e` value of the landmark models, multiplied with the photograph where the wall carries one
+
+Every lamp that adds visibly to a surface gets its own shadow ray, the strongest first until less than 3 % of the light is left; one ray stands for the rest. Small bright faces (vehicle lights, lamp heads) are left out of the indirect light, since the lamps already carry it. Detached low houses get no shops.
+
+Which windows and shops are lit, the goods in the shop windows, the traffic and the colours of shop signs are dressing.
+
+## Page
+- Heights stand at the level labels only; exit signs carry the number. Two openings of one exit less than 30 m apart share a sign.
+- Label dots and platform discs avoid places covered by a storey, stairs, escalators or an exit canopy.
+- Where a platform lies on a storey the survey calls a concourse (Hong Kong, Sunny Bay, Tai Wo), the platform number is added to its label. Hong Kong station: the survey has platforms 1, 3, 4 and an unnumbered "Future Platform", no platform 2.
+- Kowloon Tong: the landing of exit B is filed as "Platform Level" in the survey and is not labelled.
+- `data/stations/check/<slug>.json` lists automatic findings: writing over writing, exits or platforms without a sign, holes, houses with missing walls.
 
 ## Path tracer
 `src/stations/stnrt` (Rust, CPU, AVX-512): visibility is rasterised, sun shadows use a tree in light direction with whole blocks of rays, indirect light is sampled at a third of the picture size along Owen-scrambled Sobol points, with more samples where the first round is noisy, then filtered and brought back along the surfaces. The picture is kept in 20 bytes per pixel and written tone mapped. Clear panes reflect with one exact ray, so they show no noise. Glass filters light once per pane; the earlier version counted panes several times, so shadows below glass are now slightly lighter.

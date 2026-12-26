@@ -1,8 +1,9 @@
 """areas/lines/points.parquet -> ar_*.npy, ln_*.npy, pt_items.npy (contract + docs/ground.md)."""
 import sys,json,os,re,time,shapely,shapely.geometry,numpy as np,pyarrow as pa,pyarrow.parquet as pq,rasterio
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra,connected_components; from scipy.sparse.linalg import spsolve
-A='/home/user/prd-atlas'; sys.path[:0]=[A+'/src/common',A+'/src/ground']; R=A+'/data/raw/ground/'; D=A+'/data/derived/'; from classes import *; from proj import EXTENT,ll2xy
-X0,Y0,X1,Y1=EXTENT; NTX,NTY=143,120; t0=time.time(); say=lambda *a:print(*a,round(time.time()-t0),flush=True)
+A='/home/user/prd-atlas'; sys.path[:0]=[A+'/src/common',A+'/src/ground']; R=os.environ.get('GROUND_RAW',A+'/data/raw/ground/'); D=os.environ.get('GROUND_OUT',A+'/data/derived/'); from classes import *; from proj import EXTENT,ll2xy
+X0,Y0,X1,Y1=eval(os.environ.get('GROUND_EXTENT','EXTENT'));   # GROUND_* : part of the region, set by edge.py
+NTX,NTY=143,120; t0=time.time(); say=lambda *a:print(*a,round(time.time()-t0),flush=True)
 def save(n,v):
     with open(D+n+'.tmp','wb') as f: np.save(f,v)
     os.replace(D+n+'.tmp',D+n)

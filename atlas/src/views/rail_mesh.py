@@ -21,8 +21,9 @@ def car(kind,end,M,rich):
     nose=(3.6 if kind=='hs' else .55) if end else 0.; x1=l-nose
     add(box(-l,-h,.95,x1,h,H-.45,0,.05),M['body']); add(box(-l,-h+.05,H-.45,x1,h-.05,H,.0,.55),M['roof']); add(box(-l+1,-h+.25,.35,x1-.6,h-.25,.95),M['dark'])
     if nose:                                                   # sloping front with windscreen
-        zt,zb=H-.2,1.0; k=.55 if kind!='hs' else .35; add([[(x1,-h+.05,H-.45),(x1,h-.05,H-.45),(x1,h-.6,H),(x1,-h+.6,H)],[(x1,-h,zb),(l,-h*k,zb),(l,-h*k,zb+.9),(x1,-h+.05,H-.45)],[(l,h*k,zb),(x1,h,zb),(x1,h-.05,H-.45),(l,h*k,zb+.9)],[(l,-h*k,zb),(l,h*k,zb),(l,h*k,zb+.9),(l,-h*k,zb+.9)]],M['body']); a=np.array([(l,-h*k,zb+.9),(l,h*k,zb+.9),(x1,h-.05,H-.45),(x1,-h+.05,H-.45)]); add([a],M['wind']); add([[(x1,-h+.05,H-.45),(x1,h-.05,H-.45),(x1,h-.6,H),(x1,-h+.6,H)]],M['roof'])
-        for s in(-1,1): add([[(l+.02,s*h*k*.75-.14,1.25),(l+.02,s*h*k*.75+.14,1.25),(l+.02,s*h*k*.75+.14,1.5),(l+.02,s*h*k*.75-.14,1.5)]],M['head'])
+        zt,zb=H-.2,1.0; k=.55 if kind!='hs' else .35; add([[(x1,-h+.05,H-.45),(x1,h-.05,H-.45),(x1,h-.6,H),(x1,-h+.6,H)],[(x1,-h,zb),(l,-h*k,zb),(l,-h*k,zb+.9),(x1,-h+.05,H-.45)],[(l,h*k,zb),(x1,h,zb),(x1,h-.05,H-.45),(l,h*k,zb+.9)],[(l,-h*k,zb),(l,h*k,zb),(l,h*k,zb+.9),(l,-h*k,zb+.9)]],M['body']); a=np.array([(l,-h*k,zb+.9),(l,h*k,zb+.9),(x1,h-.05,H-.45),(x1,-h+.05,H-.45)]); add([a],M['mask']); f=lambda y0,y1,u0,u1,o=.012: [[(l+(x1-l)*u+o,y*(h*k+(h-.05-h*k)*u)/h,zb+.9+(H-.45-zb-.9)*u+o*.4) for y,u in((y0,u0),(y1,u0),(y1,u1),(y0,u1))]]; add(f(-.45*h,.45*h,.80,.95),M['dest']); add(f(-.80*h,.80*h,.12,.74),M['scr'])   # dark front with windscreen and destination display
+        add([[(l+.012,-h*k,zb+.0),(l+.012,h*k,zb+.0),(l+.012,h*k,zb+.13),(l+.012,-h*k,zb+.13)],[(x1+.012,-h-.006,zb),(l+.012,-h*k-.006,zb),(l+.012,-h*k-.006,zb+.13),(x1+.012,-h-.006,zb+.13)],[(l+.012,h*k+.006,zb),(x1+.012,h+.006,zb),(x1+.012,h+.006,zb+.13),(l+.012,h*k+.006,zb+.13)]],M['line']); add([[(x1,-h+.05,H-.45),(x1,h-.05,H-.45),(x1,h-.6,H),(x1,-h+.6,H)]],M['roof'])
+        for s in(-1,1): add([[(l+.02,s*h*k*.75-.14,1.25),(l+.02,s*h*k*.75+.14,1.25),(l+.02,s*h*k*.75+.14,1.5),(l+.02,s*h*k*.75-.14,1.5)]],M['tail'] if end==2 else M['head'])
     for x in(-l+2.4,l-2.4-nose*.4): add(box(x-1.35,-1.0,.05,x+1.35,1.0,.78),M['dark'])
     for x in((-l*.45,l*.40) if kind!='hs' else (0.,)): add(box(x-1.7,-.85,H,x+1.7,.85,H+.28,.15,.12),M['roof2'])
     for s in(-1,1):
@@ -191,7 +192,7 @@ def rails(X):
     cars=[];mats={}
     def M(lid,kind):
         if (lid,kind) not in mats:
-            c=lin(int((col.get(lid) or '#7a8890')[1:],16)); body=lin(0xe3e6e7); f=2 if kind=='subway_hk' else 0; dr=tuple(.65*a+.35*b for a,b in zip(body,c)) if kind!='hs' else body; body=c if kind=='tram_hk' else body; mats[lid,kind]=dict(body=pm(body,m=f),roof=pm(lin(0xb4b8b9)),roof2=pm(lin(0x9da1a1)),dark=pm(lin(0x2e3032)),line=pm(lin(0xdfe3cf) if kind=='tram_hk' else c),plate=pm((.9,.9,.85),(3.2,2.9,2.3)),tail=pm((.4,.02,.02),(9,.35,.15)),door=pm(dr,m=f),win=pm(lin(0x2b3338),(.40,.34,.26) if kind!='tram_hk' else (.24,.20,.145),m=1),winl=pm(lin(0x23282b),(.06,.05,.036),m=1),wind=pm(lin(0x1d2428),(.10,.09,.08),m=1),head=pm((.9,.9,.85),(14,13,11)))
+            c=lin(int((col.get(lid) or '#7a8890')[1:],16)); body=lin(0xe3e6e7); f=2 if kind=='subway_hk' else 0; dr=tuple(.65*a+.35*b for a,b in zip(body,c)) if kind!='hs' else body; body=c if kind=='tram_hk' else body; mats[lid,kind]=dict(body=pm(body,m=f),roof=pm(lin(0xb4b8b9)),roof2=pm(lin(0x9da1a1)),dark=pm(lin(0x2e3032)),line=pm(lin(0xdfe3cf) if kind=='tram_hk' else c),plate=pm((.9,.9,.85),(3.2,2.9,2.3)),tail=pm((.4,.02,.02),(9,.35,.15)),door=pm(dr,m=f),win=pm(lin(0x2b3338),(1.25,1.18,1.04),m=1,seed=6) if kind!='tram_hk' else pm(lin(0x2b3338),(.24,.20,.145),m=1),winl=pm(lin(0x23282b),(.06,.05,.036),m=1),wind=pm(lin(0x1d2428),(.10,.09,.08),m=1),mask=pm(lin(0x15181a)),scr=pm(lin(0x20282d),(.012,.011,.010)),dest=pm((.05,.04,.02),(1.6,.95,.25)),head=pm((.9,.9,.85),(14,13,11)))
         return mats[lid,kind]
     LGT=[]; own_=lambda q: bool(q['p']['lines']) and q['p']['kind']=='main'; ok_=lambda q: (own_(q) or q['p']['rail']=='rail' and q['p']['kind'] in('main','siding')) and not q['p'].get('twin') and q['p']['len']>=200 and 'z' in q   # tracks without a line id only get trains asked for in train_at
     TA={(lo,la): min([np.hypot(*(q['w'][:,:2]+0-(np.array(ll2xy(lo,la),float)-O)).T).min() for q in S if ok_(q)] or [1e9]) for lo,la in V.get('train_at',[])}
@@ -207,16 +208,37 @@ def rails(X):
         for s0 in S0:
             c0=outline(x3,np.array([s0+n*L/2]))[0]; d=np.hypot(c0[0]-C[0],c0[1]-C[1]); 
             if d>min(R,6000) or not infr(c0[:1],c0[1:2],60.,n*L/2)[0]: continue
-            ok=0
+            ok=0; fl=0                                                     # head of the train: from the side on which the other track lies (left-hand running in Hong Kong, Macau and on the national railway, right-hand on mainland metros)
+            if n>1:
+                a,b=outline(x3,np.array([s0+n*L/2-4,s0+n*L/2+4])); tq=(b-a)[:2]/max(np.hypot(*(b-a)[:2]),1e-6); m0=((a+b)/2)[:2]; c_=[]
+                for q2 in S:
+                    if q2 is q or q2['p']['kind']!='main' or q2['p']['rail']!=q['p']['rail']: continue
+                    v2=q2['w'][:,:2]-m0; g2=np.abs(v2@tq)<12
+                    if g2.any(): w2=tq[0]*v2[g2,1]-tq[1]*v2[g2,0]; w2=w2[(np.abs(w2)>2.5)&(np.abs(w2)<8)]; c_+=[w2[np.abs(w2).argmin()]] if len(w2) else []
+                if c_: k2=min(c_,key=abs); fl=int((k2>0)==bool(hk or q['p']['rail']=='rail'))
+            hd=0 if fl else n-1
             for i in range(n):
                 a,b=outline(x3,np.array([s0+i*L+L*.15,s0+i*L+L*.85])); j=np.clip(np.searchsorted(q['s'],s0+(i+.5)*L)-1,0,len(q['a'])-2)
                 if q['a'][j]==1: continue
-                t=b-a; t/=np.linalg.norm(t); mid=(a+b)/2; e=i in(0,n-1); B,PP=tram(mt) if kind=='tram_hk' and d<500 else car(kind,e,mt,d<900); 
+                t=b-a; t/=np.linalg.norm(t); mid=(a+b)/2; e=1 if i==hd else 2 if i in(0,n-1) else 0; B,PP=tram(mt) if kind=='tram_hk' and d<500 else car(kind,e,mt,d<900); 
                 if i==0 and n>1: B=B*[-1,1,1]
                 nx=np.array([-t[1],t[0],0.]); nx/=np.linalg.norm(nx); zz=np.cross(t,nx); W=mid+B[...,:1]*t+B[...,1:2]*nx+B[...,2:]*zz; T.append(np.concatenate([W[:,[0,1,2]],W[:,[0,2,3]]])); K.append(np.r_[PP,PP]); ok=1
-                if i==n-1 and d<2500: LGT.append((*(b+t*L*.17+[0,0,1.4]),*t))
+                if i==hd and d<2500: LGT.append((*(b+t*L*.17+[0,0,1.4]),*t) if not fl else (*(a-t*L*.17+[0,0,1.4]),*-t))
             ntrain+=ok
-    if LGT: g=np.array(LGT); q=np.zeros(len(g),X['ldtype']); q['p']=g[:,:3]; q['n']=g[:,3:]; q['e']=np.array([1.05,1,.9])*30.; q['k']=1; q['r']=.12; X['lights'].append(q)
+    # yard lighting by rule (q 2): 20 m masts about 100 m apart where five or more open railway tracks run side by side, between the tracks or beside them
+    P_=[np.c_[q['w'][:,:2],q['z'],np.full(len(q['w']),i)][np.isin(q['a'],(0,3))&(np.hypot(q['w'][:,0]-C[0],q['w'][:,1]-C[1])<min(R,4000))] for i,q in enumerate(S) if q['p']['rail']=='rail' and 'z' in q]; P_=np.concatenate(P_) if P_ else np.zeros((0,4)); ny=0
+    if len(P_)>50:
+        from scipy.spatial import cKDTree
+        kt=cKDTree(P_[:,:2]); cell=np.unique(np.floor(P_[:,:2]/100),axis=0); ps=[]
+        for cx_,cy_ in cell:
+            c_=np.array([cx_+.5,cy_+.5])*100; k_=kt.query_ball_point(c_,40.)
+            if len(set(P_[k_,3]))<5: continue
+            g_=c_+np.stack(np.meshgrid(np.arange(-46,47,4.),np.arange(-46,47,4.)),-1).reshape(-1,2); d_,i_=kt.query(g_); o_=(d_>2.6)&(d_<14)
+            if o_.any(): j_=np.nonzero(o_)[0][np.hypot(*(g_[o_]-c_).T).argmin()]; ps.append((*g_[j_],P_[i_[j_],2]))
+        if ps:
+            ps=np.array(ps); ny=len(ps); obox(np.c_[ps[:,:2],ps[:,2]+9.6],np.tile([.22,.22,10.4],(ny,1)),np.ones(ny),np.zeros(ny),m['mast']); obox(np.c_[ps[:,:2],ps[:,2]+20.],np.tile([.8,.8,.12],(ny,1)),np.ones(ny),np.zeros(ny),m['mast'])
+            q_=np.zeros(ny,X['ldtype']); q_['p']=ps+[0,0,19.6]; q_['e']=np.array([1.066,.99,.895])*(260000/60./np.pi); q_['n'][:,2]=-1; q_['r']=.45; X['lights'].append(q_)
+    if LGT: g=np.array(LGT); q=np.zeros(len(g),X['ldtype']); q['p']=g[:,:3]; q['n']=g[:,3:]; q['e']=np.array([1.05,1,.9])*160.; q['k']=1; q['r']=.12; X['lights'].append(q)
     # ---- platforms in the open air (mapped or surveyed outlines); a building in the data hides them by itself
     np_=0; import shapely, mapbox_earcut as earcut
     for s in J['stations']:
@@ -238,4 +260,4 @@ def rails(X):
                 else: vv=None
                 if vv: w=np.concatenate(vv); t=np.asarray(earcut.triangulate_float64(w,np.cumsum([len(k) for k in vv]).astype('u4'))).reshape(-1,3); T.append(np.c_[w,np.full(len(w),z+.012)][t]); K.append(np.full(len(t),m['edge']))
     if T: add(np.concatenate(T),0,np.concatenate(K))
-    return f'{len(S)} tracks, {sum(map(len,T))} triangles, {npier} piers, {nmast} masts, {ntrain} trains, {np_} platforms'
+    return f'{len(S)} tracks, {sum(map(len,T))} triangles, {npier} piers, {nmast} masts, {ntrain} trains, {np_} platforms, {ny} yard lights'

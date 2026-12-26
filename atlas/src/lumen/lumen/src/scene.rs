@@ -22,6 +22,13 @@ impl Gnd {
     fn open(p: &Path) -> Gnd { use std::io::Read; let b = std::fs::read(p).expect("ground"); let u = |i: usize| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap()); let (tw, th, n, m) = (u(0) as usize, u(1) as usize, u(2) as usize, u(3) as usize); let tab = (0..tw * th).map(|i| [u(4 + m + 2 * i), u(5 + m + 2 * i)]).collect(); let mut t = Vec::with_capacity(n); let mut o = (4 + m + 2 * tw * th) * 4; let mut q = vec![]; for k in 0..m { let l = u(4 + k) as usize; q.clear(); flate2::read::ZlibDecoder::new(&b[o..o + l]).read_to_end(&mut q).expect("ground"); o += l; for c in q.chunks_exact(1024) { let mut a = [0u32; 256]; for (i, v) in c.chunks_exact(4).enumerate() { a[i] = u32::from_le_bytes(v.try_into().unwrap()) } t.push(a) } } Gnd { w: tw * 16, h: th * 16, tw, tab, t } }
     #[inline(always)] pub fn px(&self, x: usize, y: usize) -> [u8; 4] { let e = self.tab[(y >> 4) * self.tw + (x >> 4)]; if e[0] >> 31 != 0 { self.t[(e[0] & 0x7fffffff) as usize][(y & 15) << 4 | x & 15] } else { e[1] }.to_le_bytes() }
 }
+/// ground cell with straightened borders: the kind of cell that weighs most under a quadratic spline over 3 x 3 cells
+fn smooth_px(l: &Lvl, a: f32, b: f32) -> [u8; 4] {
+    let (i, j) = (a as usize, b as usize); let c = l.im.px(i, j); if i < 2 || j < 2 || i + 2 >= l.im.w as usize || j + 2 >= l.im.h as usize { return c }
+    let mut p = [c; 9]; let mut same = true; for k in 0..9 { p[k] = l.im.px(i + k % 3 - 1, j + k / 3 - 1); same &= p[k] == c } if same { return c }
+    let w = |f: f32| [0.5 * (1.0 - f) * (1.0 - f), 0.75 - (f - 0.5) * (f - 0.5), 0.5 * f * f]; let (u, v) = (w(a - i as f32), w(b - j as f32)); let near = |a: [u8; 4], b: [u8; 4]| a[3] == b[3] && (0..3).all(|k| a[k].abs_diff(b[k]) < 14); let lu = |a: [u8; 4]| a[0] as i32 + 2 * a[1] as i32 + a[2] as i32; let l0 = p.iter().map(|q| lu(*q)).min().unwrap_or(0);
+    let mut best = (-1.0, c); for k in 0..9 { let (mut t, mut m) = (0.0, [0.0f32; 3]); for q in 0..9 { if near(p[k], p[q]) { let g = u[q % 3] * v[q / 3]; t += g; for e in 0..3 { m[e] += g * p[q][e] as f32 } } } if t <= 0.0 { continue } let r = t * if lu(p[k]) > l0 + 160 { 1.3 } else { 1.0 }; if r > best.0 { best = (r, [(m[0] / t + 0.5) as u8, (m[1] / t + 0.5) as u8, (m[2] / t + 0.5) as u8, p[k][3]]) } } best.1
+}
 pub struct Lvl { pub x0: f32, pub y1: f32, pub res: f32, pub im: Gnd }
 pub struct Mesh { bvh: Bvh, t: Vec<Tri>, i: Vec<u32>, bb: Bb }
 pub struct Cam { pub p: V3, pub r: V3, pub u: V3, pub f: V3, pub t: f32, pub w: usize, pub h: usize, pub cx: f32, pub cy: f32 }
@@ -84,11 +91,13 @@ impl Scene {
     /// position on an oriented box (-1..1 along, -1..1 up) and whether the hit is on a long side
     pub fn boxl(&self, h: &Hit, p: V3) -> (f32, f32, bool) { let b = &self.boxes[h.id as usize]; let q = p - b.c; let y = (-q.x * b.sn + q.y * b.cs) / b.h.y; ((q.x * b.cs + q.y * b.sn) / b.h.x, q.z / b.h.z, y.abs() > 0.98) }
     pub fn insn(&self, h: &Hit) -> (V3, u32, &Inst) { let q = &self.inst[h.id as usize]; let m = &self.meshes[q.mesh as usize]; let t = &m.t[h.tri as usize]; let n = t.e1.cross(t.e2); let n = v3(n.x * q.sz, n.y * q.sz, n.z * q.s); let (s, c) = q.rot.sin_cos(); (v3(n.x * c - n.y * s, n.x * s + n.y * c, n.z).norm(), m.i[h.tri as usize], q) }
+    /// height of the upper edge of the triangle that was hit in an instance
+    pub fn instop(&self, h: &Hit) -> f32 { let q = &self.inst[h.id as usize]; let t = &self.meshes[q.mesh as usize].t[h.tri as usize]; q.p.z + (t.a.z + t.e1.z.max(t.e2.z).max(0.0)) * q.sz }
     pub fn terrain_n(&self, id: u32, u: f32, v: f32) -> V3 { let t = &self.tn[id as usize]; let f = |a: [i8; 4]| v3(a[0] as f32, a[1] as f32, a[2] as f32); (f(t[0]) * (1.0 - u - v) + f(t[1]) * u + f(t[2]) * v).norm() }
     pub fn texel(&self, id: u32, u: f32, v: f32, j: (f32, f32)) -> (V3, u32) { let t = &self.tt[id as usize]; let w = 1.0 - u - v; let (a, b) = (t.uv[0] * w + t.uv[2] * u + t.uv[4] * v, t.uv[1] * w + t.uv[3] * u + t.uv[5] * v); let c = self.tex[t.page as usize].get(a.rem_euclid(1.0), b.rem_euclid(1.0), j); (v3(s2l(c[0]), s2l(c[1]), s2l(c[2])), t.pm & 0xffffff) }
     /// how surely a photographed wall is a curtain wall, 0..1 (worked out by curtain.py)
     pub fn curtain(&self, id: u32) -> f32 { (self.tt[id as usize].pm >> 24) as f32 / 255.0 }
     /// painted ground: colour and class
-    pub fn ground(&self, x: f32, y: f32, j: (f32, f32)) -> (V3, u8) { for l in &self.gr { let (a, b) = ((x - l.x0) / l.res + j.0 - 0.5, (l.y1 - y) / l.res + j.1 - 0.5); if a >= 1.0 && b >= 1.0 && a < l.im.w as f32 - 1.0 && b < l.im.h as f32 - 1.0 { let d = l.im.px(a as usize, b as usize); return (v3(s2l(d[0] as f32 / 255.0), s2l(d[1] as f32 / 255.0), s2l(d[2] as f32 / 255.0)), d[3]) } } (hx(0x7f8f70), 0) }
+    pub fn ground(&self, x: f32, y: f32, j: (f32, f32), foot: f32) -> (V3, u8) { for l in &self.gr { let (a, b) = ((x - l.x0) / l.res + j.0 - 0.5, (l.y1 - y) / l.res + j.1 - 0.5); if a >= 1.0 && b >= 1.0 && a < l.im.w as f32 - 1.0 && b < l.im.h as f32 - 1.0 { let d = if l.res < 1.0 && foot < l.res * 1.4 { smooth_px(l, a, b) } else { l.im.px(a as usize, b as usize) }; return (v3(s2l(d[0] as f32 / 255.0), s2l(d[1] as f32 / 255.0), s2l(d[2] as f32 / 255.0)), d[3]) } } (hx(0x7f8f70), 0) }
     pub fn height(&self, x: f32, y: f32) -> f32 { let Some((x0, y1, r, w, h, d)) = &self.dem else { return -8.0 }; let (a, b) = (((x - x0) / r - 0.5).clamp(0.0, *w as f32 - 1.001), ((y1 - y) / r - 0.5).clamp(0.0, *h as f32 - 1.001)); let (i, j) = (a as usize, b as usize); let (u, v) = (a - i as f32, b - j as f32); let g = |i: usize, j: usize| d[j * w + i]; mixf(mixf(g(i, j), g(i + 1, j), u), mixf(g(i, j + 1), g(i + 1, j + 1), u), v) }
 }

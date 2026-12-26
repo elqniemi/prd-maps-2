@@ -69,7 +69,7 @@ def water():
     d = nd.distance_transform_edt(m)*160; t = np.clip((d-500)/4000, 0, 1).astype("f4")
     for b in range(3):
         v = np.median(np.asarray(a[b, :h*f, :w*f]).reshape(h, f, w, f).transpose(0, 2, 1, 3).reshape(h, w, -1), -1).astype("f4")
-        base = np.exp(np.load(RAW+"/s2_target.npy", mmap_mode="r")[b]); v2 = nd.zoom(base, 2, order=1)[:h, :w]
+        base = np.exp(np.load(RAW+"/s2_target.npy", mmap_mode="r")[b]); v2 = nd.zoom(base, 2, order=1)[:h, :w]; v2 = np.pad(v2, ((0, h-v2.shape[0]), (0, w-v2.shape[1])), mode="edge")
         # keep detail of the clear quarter, low frequencies of the balanced mosaic
         M = core & (v > 0); W_ = M.astype("f4"); g = lambda x, s: nd.gaussian_filter(np.where(M, x, 0), s)/np.maximum(nd.gaussian_filter(W_, s), 1e-4)
         v *= np.clip(g(v2, 30)/np.maximum(g(v, 30), 1), .7, 1.4); out[b] = g(v, 1.2)*(1-t)+g(v, 7)*t; bad = nd.gaussian_filter(W_, 1.2) < .02; out[b][bad] = np.nan
@@ -118,7 +118,8 @@ def fix():
     wat, _m = water(); old = [np.where(np.isfinite(x), x, np.nanmedian(x)) for x in wat]; bad = ~np.isfinite(wat[0]); new = [fillnear(np.nan_to_num(x), bad) for x in wat]
     # step per seam and band along y, blocks of 4 km, forest and fields only
     yb = np.arange(-20000, 119000, 4000.); st = []
-    for i in range(2):
+    seams = X1 > 135000-1 and Y1-Y0 > 200000            # the seams lie far from the edge strips
+    for i in range(2 if seams else 0):
         r = []
         for y in yb:
             xs = ease_x(y+np.arange(195, -205, -10.)); a = inv(src.read(window=Window(int((xs[i][20]-X0)/10)-60, int((Y1-y)/10)-200, 120, 400))/255.); k = kind.read(1, window=Window(int((xs[i][20]-X0)/10)-60, int((Y1-y)/10)-200, 120, 400)) == 0
@@ -132,7 +133,7 @@ def fix():
         n = min(S, h-r); u8 = src.read(window=Window(0, r, w, n)); y = Y1-(np.arange(r, r+n)+.5)*10; res = np.empty_like(u8); km = kind.read(1, window=Window(0, max(r-1, 0), w, min(n+2, h-max(r-1, 0)))) > 0; soft = nd.uniform_filter(km.astype("f4"), 3)[(1 if r else 0):][:n]; X = X0+(np.arange(w)+.5)*10
         for c in range(0, w, 4750):
             sl = np.s_[c:c+4750]; a = inv(u8[:, :, sl]/255.); t0 = tone2(a); s = soft[:, sl]; b = a.copy()
-            for i, xs in enumerate(ease_x(y)):
+            for i, xs in enumerate(ease_x(y) if seams else ()):
                 d = X[None, sl]-xs[:, None]
                 if np.abs(d).min() > 60000: continue
                 g = np.clip(d/40, -1, 1)*.5*np.exp(-np.abs(d)/16000)*(1-s)

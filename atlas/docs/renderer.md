@@ -27,7 +27,8 @@ With `--out` one picture is written, plus `<name>_night.png` and `<name>_<layer>
 | File | Content |
 |---|---|
 | `{prefix}_{col}_{row}.jpg` | day |
-| `{prefix}n_{col}_{row}.jpg` | night |
+| `{prefix}n_{col}_{row}.jpg` | night; `out.jpeg_night` 95 with full colour resolution, because its dark parts are lifted later (day `out.jpeg` 90) |
+| `{prefix}_{col}_{row}_w.png` | 8 bit, full size: share of open water in the pixel (piers, bridges, boats and trees count as not water); missing = no water |
 | `{prefix}_{col}_{row}_z.png` | 16 bit, model height = value × 0.1 − 1000 m, 0 = empty, at 1/`aux_div` |
 | `{prefix}_{col}_{row}_id.png` | RGBA read as big-endian u32: kind << 28 \| index; same size as `_z` |
 | `{layer}_{col}_{row}.png` | network layer, straight alpha; missing = empty |
@@ -47,8 +48,17 @@ Each finished tile stores three hashes: `code` (renderer sources, style, scene s
 `python3 src/renderer/snapshot.py` copies all inputs to `data/tmp_renderer/snap` (later runs copy only changed files; station meshes and the Hong Kong and Macau models are hard links). The proof scenes read from there. Do this before every render that takes longer than a few minutes: if another module writes a file during a run, neighbouring tiles see different data, or the run crashes on a half-written file. `bld_ids.npy` is refreshed in the same step.
 
 ### Long runs
-`src/renderer/run.sh` is the one start command. With `fresh` it takes the snapshot, prepares it (`atlasr bake`: rasters and models in the form in which they are read, about 5 GB in `snap/cache/bake`, the old one is removed first) and renders the scenes in order. Without `fresh` it goes on: the frozen inputs are not touched, finished tiles are skipped by their fingerprint. All state is on disk. `snap/COPIED` and `snap/READY` mark the finished steps, logs are `data/tmp_renderer/run_*.log`, the inputs of a run are listed in `run_inputs.txt` (also `snapshot.py --list`). A scene renders a rectangle of the page grid, or with `out.tiles` (a tiles.json) and `out.set` the listed tiles of named products. `grid.sh` starts a crashed render again, at most three times.
+`src/renderer/run.sh` is the one start command. With `fresh` it takes the snapshot, prepares it (`atlasr bake`: rasters and models in the form in which they are read, about 9 GB in `snap/cache/bake`; only changed files are prepared again, files no longer used are removed) and renders the scenes in order. Without `fresh` it goes on: the frozen inputs are not touched, finished tiles are skipped by their fingerprint. All state is on disk. `snap/COPIED` and `snap/READY` mark the finished steps, logs are `data/tmp_renderer/run_*.log`, the inputs of a run are listed in `run_inputs.txt` (also `snapshot.py --list`) and their checksums in `run_inputs.md5` (check: `cd data/tmp_renderer/snap; md5sum -c --quiet ../run_inputs.md5`). The renderer is started with a higher priority (`nice -n -10`), otherwise it gets a share per login session only. A scene renders a rectangle of the page grid, or with `out.tiles` (a tiles.json) and `out.set` the listed tiles of named products. `grid.sh` starts a crashed render again, at most three times.
 
+### Page corners beyond the data area
+The pages are turned by 12 degrees, so two corners of the overview and the wall reach past x −150000 and y −120000 (overview 1.5 % of the picture, wall 0.9 %; the other sheets not at all). The modules supply longer files for x from −158520 and y from −135540 in `data/staging_edge`. They never replace `data/derived`, because other modules use fixed origins.
+```
+python3 src/renderer/edge.py tiles                     # page tiles inside / touching the edge -> data/tmp_renderer/tiles_core.json, tiles_edge.json
+python3 src/renderer/edge.py                           # checks that old records and cells are unchanged, then links data/tmp_renderer/snap_edge
+src/renderer/run.sh bake_edge overview_edge            # prepares only the longer files
+THREADS=4 src/renderer/run.sh overview_base overview_edge
+```
+26 of the 280 overview tiles and 9 of the 2,612 wall tiles use the longer files.
 ### Compositing
 Base tiles are rendered once with `layers.stations=false`. Cut tiles come from a second scene with `layers.stations=true` and `out.sparse=true`, which writes only tiles touched by an opened station. Take the picture **and** its network layers from the cut folder where the tile exists there: ribbons and tunnels leave out the inside of an opening.
 
@@ -59,7 +69,7 @@ Base tiles are rendered once with `layers.stations=false`. Cut tiles come from a
 | R | base or cut, `ghost`, `ghost_uc`, labels |
 | R0 | base, `ghost`, `ghost_uc`, labels |
 
-Text, line badges and termini are not drawn here. `anchors.json` gives for each arrow the pixel position on the page grid, height, direction, line, status, next station and terminus. To test whether a label anchor is hidden, compare its height with `_z`.
+Text, line badges, termini and station markers are not drawn here (`out.markers` true draws markers for tests). A ribbon ends at the wall of an opening and does not come back on an island of ground inside it or on the strip between its two tunnels. `python3 src/renderer/stack.py DIR OUT [reduction]` makes reduced pictures of L, R and R0, day and night, from `DIR/base` and `DIR/cut`. `anchors.json` gives for each arrow the pixel position on the page grid, height, direction, line, status, next station and terminus. To test whether a label anchor is hidden, compare its height with `_z`.
 
 ## Scene file
 JSON; every field is optional, unknown fields are an error.
@@ -80,7 +90,7 @@ JSON; every field is optional, unknown fields are an error.
 | `out` | `dir`, `prefix`, `grid`, `sparse`, `jpeg` quality (0 = PNG), `aux`, `aux_div`, `symbols`, `ribbon_mm` 2.4 |
 
 ## Heights
-`dem_hk5.tif` first, `dem_10.tif` outside it with a blended edge (`data.dem`, missing files are skipped). Models stand on `z0` where the index has it (`zref: "msl"` for bridges), otherwise on the ground below them. Station meshes are fitted from the ground file named in their `ground_ref` to the ground that is drawn; a changed file time gives a warning. Depth contours are drawn only where `dem_q_30.tif` says 4 (seabed detail there is about 460 m) and at intervals of 5 m or more.
+`dem_hk5.tif` first, `dem_10.tif` outside it with a blended edge (`data.dem`, missing files are skipped). Models stand on `z0` where the index has it (`zref: "msl"` for bridges), otherwise on the ground below them. Station meshes are fitted from the ground file named in their `ground_ref` to the ground that is drawn; a changed file time gives a warning. Depth contours are drawn only where `dem_q_30.tif` says 4 (seabed detail there is about 460 m) and at intervals of 5 m or more. A line fades out with the share of surveyed cells within 80 and 150 m, so no short pieces are left between other sources.
 
 ## Speed and quality checks
 - `python3 src/renderer/bench.py only BIN NAME [city|wall|cut]` renders the reference tiles, `bench.py gate TRUTH OLD NEW` compares two versions with converged pictures (6x6 or 8x8 samples, `adapt` 0, `ao_block` 0, `geo_ss` 2).
@@ -88,6 +98,9 @@ JSON; every field is optional, unknown fields are an error.
 - If a version also changes what is drawn, each version is measured against its own converged pictures: `bench.py gate TRUTH OLD NEW TRUTH_NEW`.
 - The converged pictures were checked against the old renderer with sky visibility for every sample (city and hills, 0.4 and 1.6 m/px, day and night): mean colour equal within 0.1 grey level.
 - `python3 src/renderer/scale.py BIN 1 4` measures threads, `python3 src/renderer/budget.py BIN` samples tiles over every page grid and prints CPU hours per product.
+
+- `python3 src/renderer/tests/test_renderer.py [window ...]` renders 20 windows with tiles of 700 and 190 px and compares day, night, height, ids and (for windows with stations and earthworks) the network layers. At most 1 in 10,000 pixels may differ by more than 2 grey levels. `cargo test` checks that a pool on a podium mirrors nothing below its own level.
+- Anything that reaches over a tile border must be gathered with a margin at least as wide as its reach: street lamps 60 m, signs 70 m, headlights 28 m (32 m gathered), glare 24 px, seabed line fade 160 m. A tile with water at night renders 298 m of page above it and 16 m below it and cuts them off.
 
 ## What is measured and what is drawn in
 Positions, outlines, heights, tracks, station levels and named landmarks come from the other modules and keep their `q` there. The following is added by this renderer to make mapped things look built. None of it is survey data:
@@ -102,14 +115,26 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | viaduct piers, masts, parapets | fixed spacing along mapped viaducts (piers 32 m, masts 50 m) |
 | containers, ship positions, wakes, crane direction | inside mapped yards, along mapped ferry routes, at mapped berths and cranes |
 | pitch and court lines | regulation size, placed by mapped sport, surface and shape |
+| solar farms | mapped areas; rows of panels 6.5 m apart facing south, in blocks of 96 x 65 m with service lanes, are a drawn texture |
+| tubes of `ghost` on the overview | above 2.4 m/px they get wider (about 0.3 mm in print at 1:110,000) and firmer than their true width, otherwise they cannot be followed |
 | street trees | mapped trees and tree rows, otherwise tree cover raster |
-| lit windows, street lamps, signs at night | share by class and seed around 20:30; lamps and signs from module lumen |
-| lettering of signs | names from `signs.parquet` in plain Noto Sans CJK (`python3 src/renderer/signtext.py`, again after every run of signs.py); from 6 px of letter height on, smaller signs and names over 14 characters are plain boards. LED screens show abstract colour |
+| lit windows, street lamps, signs at night | share by class and seed around 20:30; lamps and signs from module lumen. Of the lamps under roofs and platform canopies (kind 8 and 9) one in six is drawn |
+| colour of lit windows | per flat: about 62 % warm, 24 % neutral, 9 % cool, 5 % blue from a screen; per office tenant 24 % warm, 46 % neutral, 30 % cool; brightness varies too. The shares are assumptions. Models with a photo texture take the use from the building at the same place in the building table; where that has no use, a rule by height and seed decides |
+| light from signs and shop fronts | from the position, size and mean colour of each sign on the pavement, for signs above 1.5 m2 also on the wall around it; strength set by eye so that it shows from above |
+| unlit bright ground at night | bare light soil is darkened by up to 40 % so that it stays behind lit streets |
+| lit roofs at night | pools of light around one to three points on part of the roofs above 15 m, by seed and brightness of the district |
+| own lighting of landmarks | colour and level from the models (`e`); floor joints, fins, a gradient from the foot and the texture of the photo give them structure. `src/renderer/night.json` adds edge lines, lit openings and a weak wash for models without light of their own (Convention Centre, West Kowloon station); colours and levels there are estimates |
+| water at night | no bed and no depth lines. Lights mirror at the water level along the line of sight and are drawn out over about 10, 32 and 88 m by waves, stronger than in nature at this angle. Seen from the south, water north of a shore shows no reflection of that shore. Mirrored are lights up to 195 m high (fading from 95 m). Every pond mirrors at its own level, in steps of 2 m, and only things above that level |
+| lettering of signs | names from `signs.parquet` in plain Noto Sans CJK (`python3 src/renderer/signtext.py`, again after every run of signs.py); from 3 px of letter height on (they can be read from about 6 px), smaller signs and names over 14 characters are plain boards. LED screens show abstract colour |
 | tunnel mouths | headwall, opening and wing walls where a mapped road or track changes from open to tunnel. Tracks use the level in the data. A road uses the level of the way outside if it has one; otherwise in a hillside (ground rises 5 m or more within 60 m) the lowest ground of the last 50 m, and in flat ground a ramp of 8 % down to 6 m. No mouth where less than 55 m of ramp lies before the first junction, where the tunnel is tagged at street level (`layer` 0 or more) or inside a building |
 | slopes of embankments and cuttings | line flag 64: ground rises to the road, sides 1:1.2; flag 128 on motorways, trunk and primary roads: ground falls to the road, sides 1:1.5, upright in front of buildings and other roads. No cutting is deeper than 20 m: where the table goes further down, the road is drawn 20 m below the terrain model. Other road decks may lie up to 3 m below it (hillside roads) |
 | width of a road deck at a join | runs over within 30 m to the edges of a bridge model if they differ by less than 4 m, and to the width of a narrower road that follows |
 | trees beside roads | no trunk within the carriageway and 2 m beside it; crowns overhang motorways and trunk roads by 2 m at most; single mapped trees are removed only from motorway and trunk carriageways |
 | default heights of small mapped points | one value per class |
+| open ground | class and colour from the 10 m land cover and the satellite mosaic. Their borders are bent by up to about 12 m and frayed so that no cells show; greens are calmed and grass and soil get a texture with cells of at least 4 px. A border between grass and soil is therefore no closer than about 15 m to its true place |
+| Hong Kong street layer (`hks_*`) | kerbs, pavements, lane marks, crossings, piers, railings and footbridges from the official sheets replace the generic roads below 2 m/px; elsewhere roads have the width of their class |
+| colour of roads | asphalt grey below 0.7 m/px, changing to the class colour of the wall map above 2.4 m/px |
+| buildings in front of an opened station | drawn as glass (outline, faint façade and roof) and cast no shadow; those under about 15 m are left out. The ground below them is plain paving |
 
 Ribbons in `lines`, `uc` and `planned` follow the mean of both tracks. Only where several lines share a corridor narrower than their ribbons are they set side by side, so there they are off the true track by up to some ribbon widths. `ghost` tubes always lie on the true track at true depth.
 

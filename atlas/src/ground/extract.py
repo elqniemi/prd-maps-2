@@ -1,7 +1,7 @@
 """OSM extract -> data/raw/ground/{areas,lines,points}.parquet (tags json + WKB in PRDTM). usage: extract.py file.osm.pbf"""
-import sys,json,osmium,shapely,numpy as np,pyarrow as pa,pyarrow.parquet as pq,time
+import os,sys,json,osmium,shapely,numpy as np,pyarrow as pa,pyarrow.parquet as pq,time
 sys.path.insert(0,'/home/user/prd-atlas/src/common'); from proj import ll2xy,EXTENT,A
-OUT=A+'/data/raw/ground/'; SRC=sys.argv[1]; t0=time.time()
+OUT=os.environ.get('GROUND_RAW',A+'/data/raw/ground/'); EXTENT=eval(os.environ.get('GROUND_EXTENT','EXTENT')); SRC=sys.argv[1]; t0=time.time()
 AK=('landuse','natural','leisure','amenity','aeroway','man_made','waterway','water','tourism','historic','railway','highway','area:highway','public_transport','place','wetland','power','boundary','military','attraction','golf','bridge','tunnel','harbour','industrial','sport','plant:source','reservoir_type','seamark:type','parking')
 LK=('highway','railway','waterway','route','man_made','aeroway','natural','power','aerialway','leisure','barrier','attraction','roller_coaster')
 PK=('power','man_made','natural','aeroway','seamark:type','highway','leisure','tourism','historic','amenity','railway','emergency','bridge','bridge:support')

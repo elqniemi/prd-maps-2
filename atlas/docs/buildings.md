@@ -82,3 +82,12 @@ Dense small mainland buildings (urban villages): true median 16.6 m, GBA 12.6 m,
 
 ## Blocked hosts
 Not reachable when tried: api.csdi.gov.hk, api.hkmapservice.gov.hk, geodata.gov.hk (portal.csdi.gov.hk, static.data.gov.hk, data.gov.hk were opened later), zenodo.org, figshare.com, mediatum.ub.tum.de (GBA, East Asian Buildings originals; mirrors used), www.cadastre.gov.mo (Macau buildings), overpass-api.de, jeodpp.jrc.ec.europa.eu (GHSL), download.geoservice.dlr.de (WSF 3D), query.wikidata.org, en.wikipedia.org, huggingface.co. Google Open Buildings temporal has no coverage here.
+
+## Edge strips (data/staging_edge, only for overview and wall)
+`src/buildings/edge.py fetch ov gba | prep | join | block | append | check` (run in this order, each through `src/common/slot.sh`) adds the buildings of x -158,520..-150,000 (whole height) and y -135,540..-120,000 with the sources and rules of the main run.
+The downloads are deleted; `data/raw/buildings_edge/blk` and `feat` are kept, so `block`, `append` and `check` run without `fetch`, `prep`, `join`. The class and slim rules use the ground agent's strips.
+- Files: `bld_items, bld_rings, bld_verts, bld_attr, bld_tiles (.npy)`, `bld_ids.parquet`, `bld_lm.json`, `bld_tiles.json`. Records 0..7,398,867 are the main run, byte for byte; 119,119 new ones follow (106,501 west, 12,618 south). No landmark lies in the strips.
+- `bld_tiles.npy` is [128,148,2] (row from south, column from west), 2 km cells, origin (-160000,-136000), as in `bld_tiles.json`; `[8:128,5:148]` equals the old index.
+- Seam: 3 doubles removed; 2 pairs still overlap by 75 and 108 m2 (neighbouring houses drawn overlapping in the source). Buildings per 1,000 built-up 10 m cells: 113 in the strip, 137 in the equally wide strip east of it.
+- GBA thins out in the west on both sides of the old edge; there heights come from the model alone (q3).
+- After a new main run, run `append` and `check` again.

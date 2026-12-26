@@ -161,15 +161,18 @@ def fields():
     for r in range(0, H, 1000): a, b = max(0, r-3), min(H, r+1003); rec[r:r+1000] = (nd.median_filter(np.asarray(cop[a:b]), 5) <= .05)[r-a:r-a+1000]
     rec &= land; rec = nd.binary_opening(rec, iterations=2); rec = nd.binary_dilation(rec, iterations=3) & land & (cop < 1)
     lab, n = nd.label(rec); rec &= (np.bincount(lab.ravel()) > 30)[lab]; del lab; print("reclaimed km2", rec.sum()*9e-4); q[rec] = 3
-    with rasterio.open(RAW+"/hk5_clean.tif") as s:
-        ht = s.transform; h, w = s.shape; g = np.empty((h//6, w//6), "f4")
-        for i in range(0, h, 600):
-            B = s.read(1, window=rasterio.windows.Window(0, i, w, min(600, h-i))); B = B.reshape(B.shape[0]//6, 6, w//6, 6); n = np.isfinite(B).sum((1, 3)); g[i//6:i//6+B.shape[0]] = np.where(n > 17, np.nansum(B, axis=(1, 3))/np.maximum(n, 1), np.nan)
-    r0, c0 = round((Y1-ht.f)/30), round((ht.c-X0)/30); s = np.s_[r0:r0+h//6, c0:c0+w//6]
-    hk = np.isfinite(g) & ~rec[s]; mainland = land[s] & ~np.isfinite(g); f = np.clip(nd.distance_transform_edt(~mainland)/10, 0, 1); f[~hk] = 0
-    e = (z[s]-g)[hk & land[s]]; print("ours-DTM in HK: median %.2f, p10 %.2f, p90 %.2f" % tuple(np.percentile(e, [50, 10, 90])))
-    z[s] = z[s]*(1-f)+np.where(hk, g, 0)*f; q[s][f > .5] = 0
-    ok = land & ~rec & ~nd.binary_dilation(water, iterations=1); ok[s] |= (f > .5) & land[s]
+    hk5 = os.path.exists(RAW+"/hk5_clean.tif")              # edge strips have no Hong Kong part
+    if hk5:
+        with rasterio.open(RAW+"/hk5_clean.tif") as s:
+            ht = s.transform; h, w = s.shape; g = np.empty((h//6, w//6), "f4")
+            for i in range(0, h, 600):
+                B = s.read(1, window=rasterio.windows.Window(0, i, w, min(600, h-i))); B = B.reshape(B.shape[0]//6, 6, w//6, 6); n = np.isfinite(B).sum((1, 3)); g[i//6:i//6+B.shape[0]] = np.where(n > 17, np.nansum(B, axis=(1, 3))/np.maximum(n, 1), np.nan)
+        r0, c0 = round((Y1-ht.f)/30), round((ht.c-X0)/30); s = np.s_[r0:r0+h//6, c0:c0+w//6]
+        hk = np.isfinite(g) & ~rec[s]; mainland = land[s] & ~np.isfinite(g); f = np.clip(nd.distance_transform_edt(~mainland)/10, 0, 1); f[~hk] = 0
+        e = (z[s]-g)[hk & land[s]]; print("ours-DTM in HK: median %.2f, p10 %.2f, p90 %.2f" % tuple(np.percentile(e, [50, 10, 90])))
+        z[s] = z[s]*(1-f)+np.where(hk, g, 0)*f; q[s][f > .5] = 0
+    ok = land & ~rec & ~nd.binary_dilation(water, iterations=1)
+    if hk5: ok[s] |= (f > .5) & land[s]
     thin = land & ~rec & ~nd.binary_dilation(ok, iterations=2); ok |= thin; out = np.lib.format.open_memmap(RAW+"/land_c30.npy", "w+", "f4", (H, W))
     def one(a, b, r, e):
         x = fill(np.where(ok[a:b], z[a:b], 0), ok[a:b], (1.2, 2.5, 5, 12, 35)); k = rec[a:b]; x = np.where(k, np.clip(G(x, 4), 3.5, 6), x); out[r:e] = np.maximum(x, .25)[r-a:e-a]
@@ -220,7 +223,7 @@ def grids():
     def still(t, n, m):
         b = shapely.box(t.c, t.f-n*t.a, t.c+m*t.a, t.f); i = np.sort(tree.query(b)); return rasterize(((g[j], float(x[j])) for j in i), out_shape=(n, m), transform=t, dtype="f4") if len(i) else np.zeros((n, m), "f4")
     def town(a, n):                                      # share of built-up land within ~60 m, no official ground
-        i, j = a//3, (a+n+2)//3; f = ss(nd.uniform_filter(np.asarray(B[max(i-2, 0):j+2]).astype("f4")/200, 5)[i-max(i-2, 0):][:j-i], .10, .30)*(np.asarray(q[i:j]) != 0); return f.repeat(3, 0).repeat(3, 1)[a%3:a%3+n, :28500].astype("f4")
+        i, j = a//3, (a+n+2)//3; f = ss(nd.uniform_filter(np.asarray(B[max(i-2, 0):j+2]).astype("f4")/200, 5)[i-max(i-2, 0):][:j-i], .10, .30)*(np.asarray(q[i:j]) != 0); return f.repeat(3, 0).repeat(3, 1)[a%3:a%3+n, :W*3].astype("f4")
     # 10 m full extent
     w, h, _ = grid(10); K = rasterio.open(RAW+"/waterkind_10.tif"); tmp = DER+"/dem_10.tif.tmp.tif"; P = 24; q = np.load(RAW+"/q30.npy", mmap_mode="r"); B = np.load(RAW+"/fbuilt30.npy", mmap_mode="r"); out30 = np.empty((H, W), "f4")
     with rasterio.open(tmp, "w", **profile(10, "float32")) as d:

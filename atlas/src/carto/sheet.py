@@ -17,14 +17,15 @@ from tiles import Layers
 A = '/home/user/prd-atlas/'; H_ = os.path.dirname(os.path.abspath(__file__))+'/'; C = json.load(open(H_+'products/sheets.json')); T = A+'data/tmp_carto/'
 MARK = 10.; BLEED = 3.
 PAPER = ('#ffffff', '#0c1015'); VOID = ('#8fb0c0', '#0b141c')
-CREDIT = ['© OpenStreetMap contributors (ODbL)', 'Overture Maps Foundation', 'East Asian Buildings, Shi et al. (CC BY 4.0)', 'GlobalBuildingAtlas, TUM (CC BY-NC 4.0)',
-          'Lands Department, Highways Department, Transport Department, Buildings Department and Leisure and Cultural Services Department, HKSAR Government (DATA.GOV.HK, CSDI Portal)',
+CREDIT = ['Hong Kong map data from CSDI Portal (portal.csdi.gov.hk), © The Government of the HKSAR, Lands Department',
+          'Highways Department, Transport Department, Leisure and Cultural Services Department, Civil Engineering and Development Department and Buildings Department, HKSAR (DATA.GOV.HK)',
+          '© OpenStreetMap contributors (ODbL)', 'Overture Maps Foundation', 'East Asian Buildings, Shi et al. (CC BY 4.0)', 'GlobalBuildingAtlas, TUM (CC BY-NC 4.0)',
           'Copernicus DEM GLO-30, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA',
-          'contains modified Copernicus Sentinel data 2023–2025', 'ESA WorldCover 2021 (CC BY 4.0)', 'GEBCO Compilation Group (2025)']
+          'contains modified Copernicus Sentinel data 2023–2025', 'ESA WorldCover 2021 (CC BY 4.0)', 'Meta and WRI canopy height (CC BY 4.0)', 'Global Mangrove Watch (CC BY 4.0)', 'GWL_FCS30D (CC BY 4.0)', 'GEBCO Compilation Group (2025)']
 CREDIT_N = 'VIIRS day/night band, Earth Observation Group (CC BY 4.0)'
 class Sheet:
     def __init__(s, name):
-        c = s.c = dict(margins=[40, 40, 40, 150], band=1.15, ribbon_mm=2.4, **{}) | C[name]; s.name = name; s.S = c['S']; s.nc, s.nr = c['panels']; s.pw, s.ph = c['paper']; s.W, s.H = s.nc*s.pw, s.nr*s.ph
+        c = s.c = dict(margins=[40, 40, 40, 100], band=.77, ribbon_mm=2.4, **{}) | C[name]; s.name = name; s.S = c['S']; s.nc, s.nr = c['panels']; s.pw, s.ph = c['paper']; s.W, s.H = s.nc*s.pw, s.nr*s.ph
         l, t, r, b = c['margins']; s.w, s.h = s.W-l-r, s.H-t-b; s.ox, s.oy = l, t; g = c['mpp']; u, v = c['centre']
         s.u0 = round((u*1000-s.w*s.S/2)/g)*g; s.v0 = round((v*1000+s.h*s.S/2)/g)*g                       # top left of the picture, on whole pixels
         s.lab = T+'sheets/'+name; s.k = s.S/g                                                            # px per mm
@@ -39,36 +40,97 @@ class Sheet:
         b = s.c['band']; O = []; x0, y0, x1 = s.ox, s.oy+s.h, s.ox+s.w; ink, soft = 'ink', 'soft'
         O.append(['r', x0, s.oy, s.w, s.h, 0, None, ink, .35*max(1, b**.5), None])
         hz, he = 44*b, 22*b; reg = 1 if s.name.startswith(('hk', 'macau', 'proof')) else 0; yb = y0+14*b+hz*.86; O.append(['t', x0, yb, hz, 'B', reg, s.c['zh'], ink, 0, None]); O.append(['t', x0+hz*.03, yb+he*1.28, he, 'R', 0, s.c['en'], ink, 0, None])
+        hs = 12*b; sub = []; x = x0+hz*.03            # small line below the title of a city sheet
+        for z_, e_ in ([s.c['parent']] if s.c.get('parent') else [])+[('珠江三角洲', 'Pearl River Delta')] if s.S < 15 else []:
+            wz = width(z_, hs, reg, 'M'); y_ = yb+he*1.28+hs*1.75; sub += [['t', x, y_, hs, 'M', reg, z_, soft, 0, None], ['t', x+wz+hs*.5, y_, hs, 'R', 0, e_, soft, 0, None]]; x += wz+hs*.5+width(e_, hs, 0, 'R')+hs*1.4
+        O += sub; wt = max(width(s.c['zh'], hz, reg, 'B'), width(s.c['en'], he, 0, 'R'), x-hs*1.4-x0 if sub else 0)
+        R_ = 24*b; step = {5: (250, 4), 20: (1000, 5), 110: (5000, 4)}[s.S]; U_ = step[0]/s.S*step[1]
         # credits: one line, wrapped where the sheet is narrower
         cr = ' · '.join(CREDIT+([CREDIT_N] if night else [])); fs = 3.4*b if s.w > 600 else 1.25; L2 = ['']
         for q in cr.split(' '):
             t = (L2[-1]+' '+q).strip()
             if width(t, fs, 0, 'R') > s.w: L2[-1] = L2[-1].rstrip(' ·'); L2.append('' if q == '·' else q)
             else: L2[-1] = t
-        yc = s.H-s.c['margins'][0]*.5-fs*1.35*(len(L2)-1) if s.w > 600 else s.H-4-fs*1.35*(len(L2)-1)
+        yc = s.H-s.c['margins'][0]*(.5 if s.S > 15 else .35)-fs*1.35*(len(L2)-1) if s.w > 600 else s.H-4-fs*1.35*(len(L2)-1)
         for i, t in enumerate(L2): O.append(['t', x0, yc+i*fs*1.35, fs, 'R', 0, t, soft, 0, None])
+        s.legend(O, x0+wt+max(24*b, 24), x1-R_*3-U_, y0+14*b, yc-fs*1.35-5*b, b, mode, pl)
         # north arrow: direction of grid north on the page
         a = math.atan2(math.sin(math.radians(12)), math.cos(math.radians(12))*math.sin(math.radians(55))); R = 24*b; cx, cy = x1-R*.75, y0+14*b+R; rot = lambda x, y: (cx+x*math.cos(-a)-y*math.sin(-a), cy+x*math.sin(-a)+y*math.cos(-a))
         O.append(['p', ink, None, 0, [rot(0, -R*.62), rot(R*.3, R*.75), rot(0, R*.45)]]); O.append(['p', None, ink, .5*b, [rot(0, -R*.62), rot(-R*.3, R*.75), rot(0, R*.45)]])
         n = rot(0, -R*.82); fz = 13*b; O.append(['g', fz, 'B', 0, 'N', ink, 0, None, [[n[0]-width('N', fz, 0, 'B')/2*math.cos(-a), n[1]-width('N', fz, 0, 'B')/2*math.sin(-a), -a]]])
         # scale bar
-        step = {5: (250, 4), 20: (1000, 5), 110: (5000, 4)}[s.S] if s.name != 'proof' else (50, 4); u = step[0]/s.S; bw = u*step[1]; bx = cx-R*1.5-bw; by = y0+14*b+R*1.1; bh = 3.2*b; fb = 10*b
+        u = step[0]/s.S; bw = u*step[1]; bx = cx-R*1.5-bw; by = y0+14*b+R*1.1; bh = 3.2*b; fb = 10*b
         for i in range(step[1]): O.append(['r', bx+i*u, by, u, bh, 0, ink if i % 2 == 0 else None, ink, .3*b, None])
         for i in range(step[1]+1):
             v = i*step[0]; t = f'{v}' if step[0] < 1000 and step[0]*step[1] < 1000 else f'{v/1000:g}'
             if i == step[1]: w = width(t, fb, 0, 'M'); O.append(['t', bx+i*u-w/2, by-fb*.45, fb, 'M', 0, t+(' m' if step[0]*step[1] < 1000 else ' km'), ink, 0, None])
             else: O.append(['t', bx+i*u-width(t, fb, 0, 'M')/2, by-fb*.45, fb, 'M', 0, t, ink, 0, None])
         O.append(['t', bx, by+bh+fb*1.25, fb, 'M', 0, '1:'+f'{s.S*1000:,}', ink, 0, None]); return O
+    # ---- lines of the sheet: badge and name, grouped by operator region, samples of the three states
+    def lines_in(s, pl):
+        from proj import Camera
+        if not hasattr(s, 'rl'):
+            d = json.load(open(A+'data/derived/rail.json')); V = np.load(A+'data/derived/rail_verts.npy', mmap_mode='r'); c = Camera(12, 55, s.S, 1, s.u0, s.v0); st = {}; ln = {}
+            for t in d['tracks']:
+                v = np.asarray(V[t['v0']:t['v0']+t['nv']], 'f8'); u, w = c.uv(v[:, 0], v[:, 1], v[:, 2]); e = 2*s.S; m = (u > s.u0+e) & (u < s.u0+s.w*s.S-e) & (w < s.v0-e) & (w > s.v0-s.h*s.S+e)
+                if m.any(): st.setdefault(t['line'], set()).add(t.get('status') or 'O'); ln[t['line']] = ln.get(t['line'], 0)+float(np.hypot(np.diff(u), np.diff(w))[m[1:] & m[:-1]].sum())/s.S
+            for x in d['stations']:                        # a line is listed when it can be seen: a stop inside, or tracks of 6 cm (both directions)
+                for l in x['lines']:
+                    for p in l['stops']: u, w = c.uv(*p['xy'], p['z']); ln[l['line']] = ln.get(l['line'], 0)+(1e3 if s.u0+3*s.S < u < s.u0+(s.w-3)*s.S and s.v0-3*s.S > w > s.v0-(s.h-3)*s.S else 0)
+            s.rl = [(l, min(st[l['id']], key='OUP'.index)) for l in d['lines'] if l['id'] in st and ln.get(l['id'], 0) > 60]
+        return [(l, q) for l, q in s.rl if pl or q != 'P']
+    def legend(s, O, x0, x1, y0, y1, b, mode, pl):
+        L = s.lines_in(pl); hk = lambda l: l['system'] in ('HK', 'MO'); G = {}; hsr = [q for l, q in L if l['cls'] == 'hsr']; seen = set()
+        for l, q in L:
+            if l['cls'] == 'hsr': continue
+            k = (l['badge'], l['zh'].split(' ')[0], l['colour'])
+            if k not in seen: seen.add(k); G.setdefault(l['system'], []).append((l['badge'], l['colour'], l['zh'].split(' ')[0], l['en'], q, hk(l)))
+        HD = dict(HK=('香港', 'Hong Kong'), MO=('澳門', 'Macau'), SZ=('深圳', 'Shenzhen'), GZ=('广州', 'Guangzhou'), FS=('佛山', 'Foshan'), DG=('东莞', 'Dongguan'), IC=('城际铁路', 'Intercity')); E = [e for k in ('HK', 'MO', 'SZ', 'GZ', 'FS', 'DG', 'HZ', 'ZH', 'ZS', 'QY', 'IC') for e in ([HD[k]] if len(G.get(k, [])) > 1 and len(G) > 1 and k in HD else [])+G.get(k, [])+([None] if k not in ('HZ', 'ZH', 'ZS') else [])]; E = E[:-1]+([None, ('', '#3C4650', '高速鐵路' if s.name.startswith(('hk', 'macau', 'proof')) else '高速铁路', 'High-speed rail', 'O' if 'O' in hsr else 'U', s.name.startswith(('hk', 'macau', 'proof')))] if hsr else [])
+        states = {e[4] for e in E if e and len(e) == 6}; reg = 1 if s.name.startswith(('hk', 'macau', 'proof')) else 0
+        key = [('O', ('營運中', '运营'), 'Open')]*('U' in states or 'P' in states)+[('U', ('興建中', '在建'), 'Under construction')]*('U' in states)+[('P', ('規劃中', '规划'), 'Planned')]*('P' in states)
+        from text import on
+        def lay(h, put=None):
+            """columns filled from the top; returns the width used"""
+            n = int((y1-y0+h*.55)/(h*1.55)); x = x0; k = 0; cw = 0
+            if n < 1: return 1e9
+            items = E+[None]+key
+            while k < len(items):
+                col = []
+                while k < len(items) and len(col) < n:
+                    if items[k] is None and (not col or len(col) > n-2 and n > 2): k += 1; continue
+                    if items[k] and len(items[k]) == 2 and len(col) > n-3 and col or col and key and items[k] is key[0] and len(col)+len(key) > n: break                  # a heading keeps two lines below it      # no gap at the head or foot of a column
+                    col.append(items[k]); k += 1
+                bw = max([h*1.35]+[width(e[0], h*.78, 0, 'B')+h*.5 for e in col if e and len(e) == 6 and e[0]]+[h*2.6 for e in col if e and len(e) == 3]); cw = 0
+                for i, e in enumerate(col):
+                    if not e: continue
+                    if len(e) == 2:
+                        r = int(e[0] in ('香港', '澳門')); wz = width(e[0], h, r, 'B'); cw = max(cw, wz+h*.4+width(e[1], h*.82, 0, 'M'))
+                        if put is not None: put += [['t', x, y0+i*h*1.55+h*.87, h, 'B', r, e[0], 'ink', 0, None], ['t', x+wz+h*.4, y0+i*h*1.55+h*.87, h*.82, 'M', 0, e[1], 'ink', 0, None]]
+                        continue
+                    y = y0+i*h*1.55; key_ = len(e) == 3; zh, en, r = (e[1][0 if reg else 1], e[2], reg) if key_ else (e[2], e[3], int(e[5])); wz = width(zh, h, r, 'M'); cw = max(cw, bw+h*.45+wz+h*.4+width(en, h*.82, 0, 'R'))
+                    if put is None: continue
+                    if key_:                           # sample of a ribbon
+                        c = '#5F7A8A'; q = {'O': [(0, 1)], 'U': [(0, .30), (.36, .66), (.72, 1)], 'P': [(.02, .14), (.24, .36), (.46, .58), (.68, .80), (.90, 1)]}[e[0]]; put.append(['r', x, y+h*.22, bw, h*.56, h*.28, 'white', c if e[0] == 'O' else None, h*.05, None]); put += [['r', x+a*bw, y+h*.29, (d-a)*bw, h*.42, h*.21 if e[0] == 'O' else h*.04, c, None, 0, None] for a, d in q]
+                    elif e[0]:
+                        w = width(e[0], h*.78, 0, 'B'); st = e[4]; put.append(['r', x+h*.04, y+h*.02, bw-h*.08, h*.96, h*.16, e[1] if st == 'O' else 'plate', None if st == 'O' else e[1], h*.09, [h*.22, h*.14] if st == 'P' else None]); put.append(['t', x+(bw-w)/2, y+h*.5+h*.285, h*.78, 'B', 0, e[0], on(e[1] if len(e[1]) > 4 else '#'+''.join(v*2 for v in e[1][1:])) if st == 'O' else 'ink', 0, None])
+                    else: put.append(['r', x, y+h*.28, bw, h*.44, h*.22, e[1], 'white' if e[1] == '#3C4650' else None, h*.05, None])
+                    put.append(['t', x+bw+h*.45, y+h*.87, h, 'M', r, zh, 'ink', 0, None]); put.append(['t', x+bw+h*.45+wz+h*.4, y+h*.87, h*.82, 'R', 0, en, 'soft', 0, None])
+                x += cw+h*1.4
+            return x-h*1.4-x0
+        lo, hi = .8, 7.*max(b, 1.15)
+        for _ in range(24): m = (lo+hi)/2; lo, hi = (m, hi) if lay(m) <= x1-x0 else (lo, m)
+        s.lh = lo; lay(lo, O)
     # ---- one page: clip rectangle in sheet mm
-    def page(s, cv, r, mode, night, pl, labels, kq=1., q=92):
+    def page(s, cv, r, mode, night, pl, labels, kq=1., q=int(os.environ.get('CARTO_Q', 91))):
         x0, y0, x1, y1 = r; cv.drawRect(skia.Rect.MakeLTRB(*r), skia.Paint(Color=c4(PAPER[night], 0)))
         a, b, c, d = max(x0, s.ox)-s.ox, max(y0, s.oy)-s.oy, min(x1, s.ox+s.w)-s.ox, min(y1, s.oy+s.h)-s.oy                     # part of the picture, picture mm
         if c > a and d > b:
-            k = s.k*kq; px0, py0, px1, py1 = int(a*k), int(b*k), min(math.ceil(c*k), round(s.w*k)), min(math.ceil(d*k), round(s.h*k)); L = s.layers(); n = 4096
+            k = s.k*kq; px0, py0, px1, py1 = int(a*k), int(b*k), min(math.ceil(c*k), round(s.w*k)), min(math.ceil(d*k), round(s.h*k)); L = s.layers(); n = 2048
             cv.save(); cv.clipRect(skia.Rect.MakeLTRB(a+s.ox, b+s.oy, c+s.ox, d+s.oy))
-            for y in range(py0, py1, n):                      # strips overlap by 2 px so that no viewer shows a hairline
-                yb = min(y+n+2, py1); im = L.window(s.u0+px0*s.S/k, s.v0-y*s.S/k, px1-px0, yb-y, s.S/k, mode, night, pl, VOID[night]); f = io.BytesIO(); Image.fromarray(im).save(f, 'JPEG', quality=q, subsampling=0 if kq == 1 else 2); del im
-                cv.drawImageRect(skia.Image.MakeFromEncoded(skia.Data.MakeWithCopy(f.getvalue())), skia.Rect.MakeXYWH(s.ox+px0/k, s.oy+y/k, (px1-px0)/k, (yb-y)/k), skia.SamplingOptions(skia.FilterMode.kLinear))
+            for y in range(py0, py1, n):                      # blocks overlap by 2 px so that no viewer shows a hairline; full colour resolution only where ribbons are
+                for x in range(px0, px1, n):
+                    xb, yb = min(x+n+2, px1), min(y+n+2, py1); q_ = (s.u0+x*s.S/k, s.v0-y*s.S/k, xb-x, yb-y, s.S/k, mode); im = L.window(*q_, night, pl, VOID[night]); f = io.BytesIO(); Image.fromarray(im).save(f, 'JPEG', quality=q, subsampling=0 if L.ribbons(*q_, pl) else 2, optimize=True); del im
+                    cv.drawImageRect(skia.Image.MakeFromEncoded(skia.Data.MakeWithCopy(f.getvalue())), skia.Rect.MakeXYWH(s.ox+x/k, s.oy+y/k, (xb-x)/k, (yb-y)/k), skia.SamplingOptions(skia.FilterMode.kLinear))
             cv.translate(s.ox, s.oy); draw(cv, [o['p'] for o in labels if o['b'][0] < c+2 and o['b'][2] > a-2 and o['b'][1] < d+2 and o['b'][3] > b-2], night); cv.restore()
         draw(cv, [s.frame(night, mode, pl)], night)
 def _pdf(f, w, h, title):

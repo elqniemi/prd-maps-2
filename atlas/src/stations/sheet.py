@@ -1,6 +1,6 @@
 """contact sheets of the in-map cut-aways from the atlas camera (12/55), true scale per tile width. usage: sheet.py out.jpg cols tile_px slug,slug,… | hk | osm"""
 import sys, os, json, glob, numpy as np, shapely
-A = '/home/user/prd-atlas'; sys.path[:0] = [A+'/src/stations', A+'/src/common']
+A = '/home/user/prd-atlas'; sys.path[:0] = [__file__.rsplit('/', 1)[0], A+'/src/common']
 import view as vw
 from mesh import *; from ground import dem
 from shapely.geometry import shape

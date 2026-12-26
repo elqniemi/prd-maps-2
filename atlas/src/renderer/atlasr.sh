@@ -1,3 +1,3 @@
 #!/bin/bash
-# run the renderer (build once with: cargo build --release)
-exec nice -n 10 /home/user/prd-atlas/data/tmp_renderer/target/release/atlasr "$@"
+# run the renderer: the frozen build of the long runs, or your own one (cd src/renderer; cargo build --release) with BIN=…/target/release/atlasr
+exec nice -n 10 ${BIN:-/home/user/prd-atlas/data/tmp_renderer/atlasr_final} "$@"

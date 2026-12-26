@@ -2,7 +2,7 @@
 use crate::vm::*;
 use crate::bvh::Bvh;
 use std::arch::x86_64::*;
-pub struct Scene { pub w: usize, pub h: usize, pub spp: u32, pub gspp: u32, pub bounces: u32, pub night: bool, pub nt: Vec<V>, pub px: f32, pub u0: f32, pub v0: f32, pub r: V, pub u: V, pub f: V, pub sun: V, pub tx: V, pub ty: V, pub sunc: V, pub st: V, pub sh: V, pub sunrad: f32, pub line: f32, pub amb: f32,
+pub struct Scene { pub w: usize, pub h: usize, pub spp: u32, pub gspp: u32, pub bounces: u32, pub night: bool, pub nt: Vec<V>, pub tiny: Vec<bool>, pub px: f32, pub u0: f32, pub v0: f32, pub r: V, pub u: V, pub f: V, pub sun: V, pub tx: V, pub ty: V, pub sunc: V, pub st: V, pub sh: V, pub sunrad: f32, pub line: f32, pub amb: f32,
     pub va: Vec<f32>, pub fc: Vec<u32>, pub rgb: Vec<V>, pub em: Vec<f32>, pub obj: Vec<u32>, pub mat: Vec<u8>, pub fl: Vec<u8>, pub tg: Option<Terr>, pub lamps: Lamps, pub ang: f32, pub lut: Vec<f32>, pub tex: Vec<(usize, usize, Vec<u8>)>, pub txi: Vec<u32>, pub txf: Vec<(u32, [f32; 8])>, pub nrm: Vec<V>, pub opaque: Vec<bool>, pub bvh: Bvh, pub sbvh: Bvh, pub seq: Seq }
 /// street lamps: position, colour (candela-like); hashed into 16 m cells of the plan
 #[derive(Default)] pub struct Lamps { pub p: Vec<(V, V)>, pub m: std::collections::HashMap<(i32, i32), Vec<u32>> }

@@ -22,7 +22,7 @@ def width(p):
     try: return struct.unpack('>I', open(p, 'rb').read(24)[16:20])[0]
     except Exception: return 0
 def hits(s):
-    try: h = json.load(open(D+f'check/{s}.json')); return {k: h[k] for k in ('overlap', 'page', 'exits', 'mapped_only', 'holes', 'floors', 'walls') if h.get(k)} or 'clean'
+    try: h = json.load(open(D+f'check/{s}.json')); return {k: h[k] for k in ('overlap', 'page', 'exits', 'platforms', 'mapped_only', 'holes', 'floors', 'walls') if h.get(k)} or 'clean'
     except Exception as e: return repr(e)
 if __name__ == '__main__':
     a = sys.argv[1:]; st = a[a.index('--stage')+1] if '--stage' in a else 'plate'; x = '_night' if st == 'night' else ''; cn = 'cn' in a[a.index('--set')+1:][:1] if '--set' in a else False; L, big = (CN, set()) if cn else order(); n = int(a[a.index('--n')+1]) if '--n' in a else len(L)
@@ -30,14 +30,19 @@ if __name__ == '__main__':
     t0 = os.path.getmtime(STAMP); ok = lambda s, x: width(OUT+s+x+'.png') >= (7900 if s in big else 5950) and os.path.getmtime(OUT+s+x+'.png') > t0; both = lambda s: st == 'plate'; done = lambda s: ok(s, x) and (not both(s) or ok(s, '_night'))
     if '--list' in a: print(len(L), 'done', [s for s in L if done(s)], 'open', [s+('*' if s in big else '') for s in L if not done(s)]); sys.exit()
     opn = lambda: [s for s in L[:n] if not done(s) and tries.get(s, 0) < 2]; tries = {}
+    def hold():                                                        # data/stations/plates_hold present: start no further plate
+        while os.path.exists(D+'plates_hold'): time.sleep(10)
     if '--inner' in a:                                                 # one group inside a machine slot
         for s in a[a.index('--inner')+1].split(','):
+            if os.path.exists(D+'plates_hold'): break                  # frees the machine slot
             t = time.time(); r = subprocess.run(['python3', A+'src/stations/make.py', '--set', 'rule' if s in RULE else 'osm' if cn or s == 'hong-kong-west-kowloon' else 'hk', '--only', s, '--stage', ('json,plate,night' if both(s) else 'json,plate') if st == 'plate' else st, '--width', str(7150 if s in big else 5450)], cwd=A, capture_output=True, text=True)
             print(s, 'ok '+r.stdout.strip()[-260:] if done(s) else 'OPEN '+(r.stdout+r.stderr)[-600:], f'{time.time()-t:.0f}s', width(OUT+s+x+'.png'), hits(s+x), hits(s+'_night') if both(s) else '', flush=True)
         sys.exit()
     while opn():
+        hold()
         if not cn: L = order()[0]                                      # the late list may have grown
-        g = opn()[:4 if st == 'plate' else 12]
+        g = opn()[:1]                                               # one station per machine slot, so that others can come in between
         for s in g: tries[s] = tries.get(s, 0)+1
         subprocess.run(['bash', A+'src/common/slot.sh', 'python3', A+'src/stations/batch.py', '--set', 'cn' if cn else 'hk', '--stage', st, '--inner', ','.join(g)], cwd=A, env={**os.environ, 'SLOT_MEM': '3000'})
+        if os.path.exists(D+'plates_hold'): tries.clear()
     print('BATCH_DONE', flush=True)

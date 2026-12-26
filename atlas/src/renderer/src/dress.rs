@@ -110,7 +110,7 @@ impl<'a> Tile<'a> {
                     let h = hash2(key as i32, a * 4096 + m, 9); m += 1; let d = s; s += sp * (0.35 + 1.5 * f01(hash1(h)) as f64) + 6.0; if d < 5.0 { continue }
                     let (k, f) = locate(&acc, d); let (u, e) = (p[k - 1], p[k]); let (dx, dy) = ((e[0] - u[0]) as f64, (e[1] - u[1]) as f64); let q = (dx * dx + dy * dy).sqrt(); if q < 0.2 { continue } let (ex, ey) = (dx / q, dy / q); let (x, y) = (u[0] as f64 + dx * f - ey * of, u[1] as f64 + dy * f + ex * of); if !inb(&cast, x, y) || self.clipped(x, y) { continue }
                     let zg = self.ter.z(x, y) as f64; let z = if br { let zz = u[2] + (e[2] - u[2]) * f as f32; if zz.is_finite() { (zz as f64 * ve).max(zg + 0.3) } else { zg + 5.5 * ve } } else { if self.ter.wat(x, y) > 0.3 { continue } zg.max(0.0) };
-                    if !seen(v, x, y, z, 15.0) || self.in_cut(x, y, z) { continue } out.push((x, y, z + 0.05, ex * sg, ey * sg, h, left, c))
+                    if !seen(v, x, y, z, if self.w.night { 32.0 } else { 15.0 } /* headlights reach 28 m */) || self.in_cut(x, y, z) { continue } out.push((x, y, z + 0.05, ex * sg, ey * sg, h, left, c))
                 }
             }
         }

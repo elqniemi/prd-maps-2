@@ -1,7 +1,7 @@
 """Stations with a mapped outline and mapped tracks but no mapped platforms (q 2): outline box, tracks in their mapped order at the heights of the rail module, platforms by rule, mapped exits as street entrances.
 Nothing else is drawn: no halls, passages, shops or rooms, and no depth figures. Input: data/derived/rail.json, rail_verts.npy."""
 import json, re, sys, functools, numpy as np, shapely
-A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/common', A+'/src/stations']
+A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/common', __file__.rsplit('/', 1)[0]]
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point
 from shapely.ops import unary_union, linemerge
 from proj import xy2ll
@@ -65,6 +65,9 @@ def build(st):
             if al:
                 lo, hi = max(v.min() for v in al)+3+Lp/2, min(v.max() for v in al)-3-Lp/2; sh = np.clip(ctr@d, lo, hi)-ctr@d if lo < hi else 0.; ctr = ctr+d*sh; a = a+d*sh; b = b+d*sh if b is not None else None
             mapped = [mv(Polygon(p['poly']).buffer(0)) for p in l.get('platforms', []) if p.get('q') == 1 and abs(p['z']-m['r']-1) < 2.6]
+            along = lambda q: (lambda c: np.ptp(c@d) > 1.5*np.ptp(c@nn))(shapely.get_coordinates(q))      # platforms of another railway crossing above or below run across this track
+            if [q for q in mapped if not along(q)]: print('  crossing platforms left out:', st['en'], l['line'], [round(q.area) for q in mapped if not along(q)], flush=True)
+            mapped = [q for q in mapped if along(q)]
             if mapped:                                                   # mapped outlines stop up to 1.5 m short of the platform edge: grown to the train
                 near = [t['g'] for t in tr if t['line'] == l['line']]
                 for q in mapped: d_ = sorted(g.distance(q) for g in near)[0]; P.append(q.buffer(min(max(d_-1.55, 0), 1.9)+.05, join_style=2) if d_ < 3.6 else q)
@@ -110,10 +113,10 @@ def build(st):
     return S
 SZ = '福田 前海湾 后海 老街 大剧院 华强北 岗厦北 布吉 车公庙 会展中心 大运 深圳北 福民 松岗'.split()        # the ten large interchanges, then the others with three or more lines in service
 FS = '魁奇路 东平 湾华 桂城 北滘公园 祖庙 佛山西 顺德学院'.split(); DG = ['市民中心']                    # interchanges and main stations with mapped platform areas
-@functools.lru_cache(None)
 def named(S, k):
     if S: S['slug'] = k
     return S
+@functools.lru_cache(None)
 def items():
     o = []
     for want, pre in ((SZ, ('SZ',)), (FS, ('FS', 'GF')), (DG, ('DG',))):

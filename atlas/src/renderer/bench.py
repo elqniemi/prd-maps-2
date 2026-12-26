@@ -10,6 +10,7 @@ def tile(lon, lat, m):
 P = {"city": (0.4, 5, "base", dict(kowloon=(114.1700, 22.3185), futian=(114.0560, 22.5350), znt=(113.3215, 23.1180), hills=(114.1850, 22.3520), estate=(114.2262, 22.3122))),
      "cut": (0.4, 5, "cut", dict(admiralty=(114.1650, 22.2790))),
      "wall": (1.6, 20, "base", dict(kowloon=(114.1700, 22.3185), farm=(113.1500, 22.8000), sea=(113.8000, 22.3000), hills=(114.1850, 22.3520), futian=(114.0560, 22.5350)))}
+SNAP = os.environ.get("BENCH_SNAP", "snap")  # frozen inputs below data/tmp_renderer
 BRIEF = 'BENCH_BRIEF' in os.environ
 SET = os.environ.get('BENCH_SET', '').split()
 EX = json.loads(os.environ.get('BENCH_LOOK', '{}'))
@@ -21,7 +22,7 @@ def run(b, out, which, threads):
         d = f"{T}/{out}/{n}"; os.environ.get("BENCH_KEEP") or shutil.rmtree(d, ignore_errors=True); os.makedirs(d, exist_ok=True); t = {q: tile(*ll, m) for q, ll in L.items()}
         json.dump({"grids": {q: dict(folder=n, m_per_px=m, S=S, runs=[[r, c, c]]) for q, (c, r) in t.items()}}, open(f"{d}/tiles.json", "w"))
         s = dict(camera=dict(S=S, u0=U0, v0=V0), m_per_px=m, ss=2, tile=G, out=dict(dir=d, prefix="t", grid=G, jpeg=97, aux=True, aux_div=4, id=False, symbols=["lines", "uc", "planned", "ghost", "ghost_uc", "ghost_planned"], tiles=f"{d}/tiles.json", set=[q for q in t if not SET or q in SET]),
-                 layers=dict(stations=k == "cut"), look=dict(light=["day", "night"], **EX), data=dict(dir=A + "/data/tmp_renderer/snap/derived", models=A + "/data/tmp_renderer/snap/models", stations=A + "/data/tmp_renderer/snap/mesh", cache=A + "/data/tmp_renderer/snap/cache", mesh_cache_mb=600))
+                 layers=dict(stations=k == "cut"), look=dict(light=["day", "night"], **EX), data=dict(dir=A + "/data/tmp_renderer/" + SNAP + "/derived", models=A + "/data/tmp_renderer/" + SNAP + "/models", stations=A + "/data/tmp_renderer/" + SNAP + "/mesh", cache=A + "/data/tmp_renderer/" + SNAP + "/cache", mesh_cache_mb=600))
         s.update(TOP); json.dump(s, open(f"{d}/scene.json", "w")); w = time.time(); r = subprocess.run([b, "render", f"{d}/scene.json", "--threads", str(threads)], capture_output=True, text=True, env=dict(os.environ, ATLASR_MEM="1", MALLOC_ARENA_MAX="2")); w = time.time() - w
         open(f"{d}/log", "w").write(r.stderr); 
         if r.returncode: print(r.stderr[-1500:]); sys.exit(1)

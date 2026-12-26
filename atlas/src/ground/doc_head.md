@@ -87,6 +87,14 @@ Parallel files: row i belongs to item i of the main file; the main dtypes are un
 
 Not taken over: yards, planting groups and door links of the estate pack, pile positions of the quays (generated there), sports courts, pools and barriers of the park pack (same OSM objects as here). Estate walls (q 1) are moved by up to 1 m by the source project. Only pavement kept by the Highways Department is covered: 2,759 of 5,994 km of Hong Kong roads; private estates, tunnels and decks have none.
 
+## Edge strips west and south (`edge.py`)
+Rotated overview sheets reach beyond the first data area. `edge.py` adds the strips x -158,520 to -150,000 (whole height) and y -135,540 to -120,000 from the same OSM file with the same rules.
+- `src/common/slot.sh python3 src/ground/edge.py extract build merge` (SLOT_MEM=4300, about 3 min). `extract` writes data/raw/ground/edge_W and edge_S (whole objects, plus a band of the old area), `build` runs build, gradefix and detail on each strip with the heights of data/staging_edge, `merge` writes the complete files to data/staging_edge.
+- Old records stay byte-identical and keep their index; new ones follow. Areas are cut at the old edge, so both parts meet there. Lines are whole ways: a way that comes within 500 m of the old area was already complete in the old files, only the others are new.
+- The tile files (`ar_tiles`, `ln_tiles`) have a larger grid: origin (-160,000, -136,000), shape (128, 148, 2), still 2 km tiles.
+- bridges.json and entrances.parquet are copied unchanged; no big bridge of the list stands in the strips. `ln_hks` is 0 for new lines.
+- `all.sh` writes files without the strips: run `edge.py build merge` after it.
+
 ## Weaknesses
 - Mainland and Macau footbridge and most bridge decks are estimates (q 2); so are the clearances with q 2 in `clearance.json`.
 - Hong Kong street polygons are cut at 160 m survey tiles; use the seam flag for outlines.

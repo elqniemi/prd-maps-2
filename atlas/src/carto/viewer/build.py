@@ -8,9 +8,10 @@ VIEWER_OUT = other output folder, VIEWER_Q = webp quality of the pictures (80)""
 import json, os, sys, re, math, glob, collections, subprocess, shutil, numpy as np
 H = os.path.dirname(os.path.abspath(__file__))+'/'; sys.path.insert(0, H+'..')
 from PIL import Image
+import grade
 Image.MAX_IMAGE_PIXELS = None
 A = '/home/user/prd-atlas/'; OUT = os.environ.get('VIEWER_OUT', A+'out/viewer').rstrip('/')+'/'; TMP = A+'data/tmp_carto/viewer/' if 'VIEWER_OUT' not in os.environ else OUT[:-1]+'_tmp/'
-SRC = json.load(open(H+'../products/layers.json')); D = A+'data/derived/'
+SRC = json.load(open(os.environ.get('CARTO_LAYERS') or H+'../products/layers.json')); D = A+'data/derived/'
 N = 512; G0 = .4; NZ = 9; U0, V0 = -157286.4, 104857.6; EXT = (22.2, 35.4, 272.2, 194.2)   # px of a tile, m/px of level 0, origin of the page grid (m), extent of the map in km from it
 NETS = ('lines', 'uc', 'planned', 'ghost', 'ghost_uc', 'ghost_planned')
 KPX = {0: 5, 1: 5, 2: 5, 3: 5, 4: 5.6, 5: 6.6, 6: 7.2, 7: 7.2, 8: 7.2}                     # css px per label mm at the level's own scale
@@ -49,8 +50,10 @@ def tiles(names):
                 if not os.path.exists(e): continue
                 for i, j in ids: done[L, z].add((ox+C*k+i, oy+R*k+j))
                 mk = TMP+f'mark/{L}/{z}_{C}_{R}_{n}'
-                if os.path.exists(mk) and os.path.getmtime(mk) >= os.path.getmtime(e): continue
+                G = grade.of(n) if l in 'dn' else None; new = max([os.path.getmtime(e)]+([os.path.getmtime(grade.OUT+'overview/meta.json'), os.path.getmtime(H+'../products/grade.json')] if G else []))
+                if os.path.exists(mk) and os.path.getmtime(mk) >= new: continue
                 im = Image.open(e); im = im.convert('RGBA' if e.endswith('png') else 'RGB')
+                if G: im = Image.fromarray(G(np.asarray(im), C, R, l == 'n', np.asarray(Image.open(f).convert('RGB')) if l == 'n' else None))      # same picture as on the sheets: full on the overview levels, a third on the wall levels, none on the city levels
                 for i, j in ids:
                     p = path(L, z, ox+C*k+i, oy+R*k+j)
                     if not save(im.crop((i*N, j*N, i*N+N, j*N+N)), p, Q if im.mode == 'RGB' else 86) and os.path.exists(p): os.remove(p)
@@ -138,8 +141,12 @@ def stations():
     from text import full
     import pyarrow.parquet as pq
     cam = Camera(12, 55, 1., 1., U0, V0); T = json.load(open(D+'rail.json')); L = {l['id']: l for l in T['lines']}; os.makedirs(OUT+'plates', exist_ok=True); os.makedirs(OUT+'data', exist_ok=True); P = {}
+    t0 = os.path.getmtime(A+'data/stations/plates_since')                                  # plates of the finished series alone: newer than its start stamp and in full width
     for f in sorted(glob.glob(A+'out/stations/*.png')):
         n = os.path.basename(f)[:-4]; g = OUT+f'plates/{n}.webp'; im = Image.open(f)
+        if os.path.getmtime(f) <= t0 or im.width < 5950:
+            if os.path.exists(g): os.remove(g)
+            continue
         if not os.path.exists(g) or os.path.getmtime(g) < os.path.getmtime(f): im.convert('RGB').save(g, quality=88, method=4)
         P[n] = im.size
     S = []
@@ -153,7 +160,8 @@ def stations():
             if not any(w[0] == e[0] and w[3] == e[3] for w in ls): ls.append(e)
         S.append([s['id'], s['zh'], s['en'], round(u), round(-v), s['status'], ls, slug])
     R = []; KD = dict(city=0, district=0, airport=0, town=60, bld=60, peak=50, attraction=44, museum=44, island=40, park=50)
-    for r in pq.read_table(D+'carto_pts.parquet').to_pylist():
+    from place import Placer
+    for r in Placer.tidy(Placer, pq.read_table(D+'carto_pts.parquet').to_pylist()):
         if r['kind'] in KD and r['rank'] >= KD[r['kind']] and (r['kind'] != 'bld' or r['src'] == 'model'):
             u, v = cam.page(r['x'], r['y'], 0); x, y = float(u), -float(v)
             if EXT[0] < x/1000 < EXT[2] and EXT[1] < y/1000 < EXT[3]: R.append([r['zh'] or '', r['en'] or '', round(x), round(y), r['kind'], 1 if r['reg'] else 0])

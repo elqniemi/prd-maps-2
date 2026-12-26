@@ -29,6 +29,7 @@ def lay(X,Z,ids,ll2xy,say):
     for o in O.get('lower_deck',[]):
         S=[]
         for i in at(o['above']): c=np.column_stack([shapely.get_coordinates(X[i]),Z[i]]); S.append(np.concatenate([c[:-1]+(c[1:]-c[:-1])*t for t in np.arange(0,1,.1)]))
+        if not S: continue      # structure outside this part of the region
         S=np.concatenate(S); t=cKDTree(S[:,:2])
         for i in at(o['ways']):
             c=shapely.get_coordinates(X[i]); d,j=t.query(c); s=np.r_[0,np.cumsum(np.hypot(*np.diff(c,axis=0).T))]; w=np.clip(np.minimum(s,s[-1]-s)/150,0,1)*(d<30); Z[i]=Z[i]*(1-w)+np.maximum(S[j,2]-o['drop'],2.)*w

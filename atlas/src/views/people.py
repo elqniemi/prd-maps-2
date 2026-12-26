@@ -1,4 +1,4 @@
-"""pedestrians for close views: ten figures (walking, standing, with bag, backpack, phone, skirt), about 700 triangles each. x = walking direction, z 0 = ground.
+"""pedestrians for close views: 24 figures (walking, standing, with bag, backpack, phone, skirt), about 700 triangles each. x = walking direction, z 0 = ground.
 people(pm) -> [(triangles [n,3,3], pm index)], same form as lumen/meshes.py. Clothing colours per instance: material seed 3 (upper) and 4 (lower)."""
 import numpy as np
 def _hx(h): c=np.array([h>>16&255,h>>8&255,h&255])/255.; return tuple(np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4))
@@ -10,8 +10,8 @@ def tube(P,rx,ry,n=10,caps=True,up=(1,0,0)):
     return np.concatenate(o)
 def ball(c,r,n=10,k=6,cut=None):
     f=np.linspace(-np.pi/2,np.pi/2,k+1); f[0]+=.05; f[-1]-=.05; P=np.c_[np.zeros(k+1),np.zeros(k+1),np.sin(f)*r[2]]+c; return tube(P,np.cos(f)*r[0],np.cos(f)*r[1],n)
-def figure(pm,stride=.2,lean=.02,skirt=False,hair='short',bag=None,phone=False,wide=1.,sleeve=.45,shorts=False,skin=0xc49a7c):
-    top,low,sk,hr,sh=pm((.4,.4,.4),seed=3),pm((.1,.1,.12),seed=4),pm(_hx(skin)),pm(_hx(0x1d1815)),pm(_hx(0x2b2a2a)); wh=pm(_hx(0xdedcd6)); bg=pm(_hx(0x33373c)); L=[]; add=lambda t,m: L.append((t,np.full(len(t),m))); w=wide
+def figure(pm,stride=.2,lean=.02,skirt=False,hair='short',bag=None,phone=False,wide=1.,sleeve=.45,shorts=False,skin=0xc49a7c,size=1.,haircol=0x1d1815,shoe=None,bagcol=0x33373c,tilt=0.):
+    top,low,sk,hr,sh=pm((.4,.4,.4),seed=3),pm((.1,.1,.12),seed=4),pm(_hx(skin)),pm(_hx(haircol)),pm(_hx(0x2b2a2a)); wh=pm(_hx(0xdedcd6)); bg=pm(_hx(bagcol)); L=[]; add=lambda t,m: L.append((t,np.full(len(t),m))); w=wide
     for s in(-1,1):
         a=s*stride; hip,kn,an=np.array([0,s*.085*w,.88]),np.array([a*.55+.05,s*.080*w,.48]),np.array([a*1.15-(.05 if a<0 else 0),s*.075*w,.09+(.07 if a<-.05 else 0)]); c=(kn+an)/2+[-.02,0,.03]; lm=sk if skirt or shorts else low
         if shorts: mid=hip+(kn-hip)*.8; add(tube([hip,(hip+mid)/2,mid],[.092*w,.088*w,.085],[.085*w,.082*w,.078]),low); add(tube([mid,kn,c,an+[0,0,-.05]],[.056,.052,.055,.034],[.054,.050,.050,.032],8),sk)
@@ -36,8 +36,14 @@ def figure(pm,stride=.2,lean=.02,skirt=False,hair='short',bag=None,phone=False,w
         if bag=='tote' and s<0: h=H+(H-E)*.3; add(tube([h+[0,0,-.02],h+[0,-.01,-.20]],[.004,.004],[.05,.06],6),bg); add(tube([h+[0,-.01,-.20],h+[0,-.01,-.30],h+[0,-.01,-.50]],[.15,.17,.16],[.045,.055,.05],8),wh)
     if bag=='pack': add(tube([b(1.40)+[-.13,0,0],b(1.32)+[-.17,0,0],b(1.12)+[-.18,0,0],b(.98)+[-.15,0,0]],[.05,.075,.085,.05],[.09,.13,.14,.11],10),bg)
     if bag=='sling': add(tube([b(1.02)+[.03,.20,0],b(.93)+[.03,.21,0],b(.82)+[.03,.20,0]],[.11,.12,.10],[.035,.045,.035],8),bg)
-    t=np.concatenate([a for a,_ in L]); return t,np.concatenate([m for _,m in L])
-SET=[dict(stride=.20),dict(stride=.24,bag='pack',hair='short'),dict(stride=.11,skirt=True,hair='long',bag='sling',wide=.9,skin=0xd0a88a),dict(stride=.03,phone=True),dict(stride=.18,hair='long',bag='tote',wide=.88,sleeve=.5,skin=0xd2ab8e),dict(stride=.02,hair='cap',shorts=True,wide=1.06),dict(stride=.22,phone=True,hair='bun',wide=.9,skin=0xcfa686),dict(stride=.21,sleeve=.5,bag='tote',wide=1.08),dict(stride=.19,shorts=True,bag='sling',skin=0xb98a69),dict(stride=.04,skirt=True,hair='bun',bag='tote',wide=.92)]
+    t=np.concatenate([a for a,_ in L])*[size,size,size]
+    if size<.85: k=t[...,2]>1.40*size; t[k]=(t[k]-[0,0,1.40*size])*1.18+[0,0,1.40*size]   # children: larger head
+    if tilt: k=np.clip((t[...,2]-1.45*size)/(.1*size),0,1); t[...,0]+=k*tilt*(t[...,2]-1.45*size); t[...,2]-=k*abs(tilt)*.02   # head bent forward
+    return t,np.concatenate([m for _,m in L])
+SET=[dict(stride=.20),dict(stride=.24,bag='pack',hair='short'),dict(stride=.11,skirt=True,hair='long',bag='sling',wide=.9,skin=0xd0a88a,size=.94),dict(stride=.03,phone=True,tilt=.25),dict(stride=.18,hair='long',bag='tote',wide=.88,sleeve=.5,skin=0xd2ab8e,size=.93),dict(stride=.02,hair='cap',shorts=True,wide=1.06),dict(stride=.22,phone=True,hair='bun',wide=.9,skin=0xcfa686,size=.95),dict(stride=.21,sleeve=.5,bag='tote',wide=1.08),dict(stride=.19,shorts=True,bag='sling',skin=0xb98a69),dict(stride=.04,skirt=True,hair='bun',bag='tote',wide=.92,size=.94),
+    dict(stride=.13,wide=1.12,haircol=0x9a958e,size=.95,lean=.05,bag='tote',bagcol=0x8a2f2a),dict(stride=.12,hair='bun',haircol=0xb5b0a8,wide=1.02,size=.89,lean=.06,sleeve=.5),dict(stride=.17,size=.70,shorts=True,bag='pack',bagcol=0x2f5f9a,skin=0xcfa686),dict(stride=.15,size=.62,hair='long',wide=.95,skin=0xd2ab8e),dict(stride=.27,sleeve=.5,wide=1.02,hair='short',bag='sling',bagcol=0x5a4632),dict(stride=.23,hair='long',haircol=0x4a3222,wide=.86,shorts=True,skin=0xd6b196,size=.95),dict(stride=.21,hair='cap',bag='pack',bagcol=0x77806a,shorts=True,wide=1.04,size=1.03),dict(stride=.10,skirt=True,hair='bun',wide=.88,sleeve=.5,bag='tote',bagcol=0xb8a888,size=.96),
+    dict(stride=.25,wide=.94,hair='short',haircol=0x3a2a20,phone=True,tilt=.3,size=1.02),dict(stride=.20,wide=1.16,sleeve=.45,bag=None,size=.98,skin=0xb98a69),dict(stride=.03,sleeve=.5,wide=1.1,hair='short',haircol=0x8d8880,size=.97),dict(stride=.05,hair='long',phone=True,tilt=.25,wide=.87,bag='sling',size=.94),dict(stride=.02,shorts=True,bag='pack',bagcol=0x9a3f35,hair='short',size=1.01),dict(stride=.04,skirt=True,hair='long',haircol=0x4a3222,wide=.86,size=.95)]
+STAND=[3,5,9,20,21,22,23]; WALK=[i for i in range(len(SET)) if i not in STAND]; RARE=[12,13]   # RARE: children, one in twelve at most
 def people(pm): return [figure(pm,**k) for k in SET]
 NAMES=['walker%d'%i for i in range(len(SET))]
 if __name__=='__main__':                                             # picture of all figures: people.py out.png

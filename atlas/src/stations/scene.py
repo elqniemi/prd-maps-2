@@ -98,6 +98,13 @@ def spare(S, C2s, F, vf, deep=2.):
         thin = q.difference(q.buffer(-deep, join_style=2).buffer(deep+.1, join_style=2)); cut += [p.difference(need).buffer(.7, join_style=2) for p in polys(thin) if p.area > 1. and p.intersection(need).area < .4*p.area]
     if not cut: return F
     c = unary_union(cut).difference(need); return [(f, MultiPolygon([p for p in polys(g.difference(c).buffer(-.6, join_style=2).buffer(.6, join_style=2)) if p.area > 4])) for f, g in F]
+def no_fins(F, vf, block, w=3.2):
+    """narrow strips of street between two pits would stand as fins: they are dug away with the shallowest pit"""
+    for _ in range(2):
+        o = unary_union([Gr.sweep(g, vf, 3000.) for _, g, *_ in F]).intersection(block); f = [p for p in polys(o.buffer(w, join_style=2).buffer(-w, join_style=2).intersection(block).difference(o)) if p.area > 3 and p.buffer(-.3).area > 0]
+        if not f: break
+        F = [(q[0], unary_union([q[1]]+[p.buffer(.05, join_style=2) for p in f]), *q[2:]) if i == len(F)-1 else q for i, q in enumerate(F)]
+    return F
 def benches(S, C2s, F, vf, cot, block):
     """[(pit floor index, area)]: ground that stays up to the trackbed of a shallower platform storey, wherever it hides no deeper storey from the camera"""
     out = []
@@ -112,18 +119,19 @@ def ceiling_lights(M, S, step=7., h=3.):
     """light of the ceiling lamps over halls, passages and platforms (night editions only; the ceilings themselves are cut away)"""
     M.lamps = getattr(M, 'lamps', [])
     for l in S['levels']:
-        g = unary_union([l['poly'].buffer(0)]+[u['g'].buffer(0) for u in l['units'] if u['k'] == 'platform']).difference(unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] in ('track', 'void', 'open')]+[Polygon()]))
+        g = unary_union([l['poly'].buffer(0)]+[u['g'].buffer(0) for u in l['units'] if u['k'] == 'platform']).difference(unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] in ('track', 'void') or u['k'] == 'open' and u.get('cat') == 'vegetation']+[Polygon()]))      # atria and foyers are lit like halls, planters are not
         for p in polys(g):
             if p.area < 8: continue
-            big = p.area > 150; u, k, t = (h, 1., step) if big else (2.1, .4/3.2, step/1.8)                   # small exits: many weak lamps below the canopy
+            big = p.area > 150; u, k, t = (h, 1., step) if big else (2.1, .4/3.2/2.2, step/2.7)                   # small exits: many weak lamps below the canopy
             x0, y0, x1, y1 = p.bounds; X, Y = np.meshgrid(np.arange(x0+min(t, x1-x0)/2, x1, t), np.arange(y0+min(t, y1-y0)/2, y1, t)); q = np.c_[X.ravel(), Y.ravel()]; q = q[shapely.contains_xy(p, q[:, 0], q[:, 1])]; q = q if len(q) else np.array([p.representative_point().coords[0]])
             w = unary_union([p.boundary]+[u_['g'].boundary for u_ in l['units'] if u_['k'] not in ('platform', 'track') and not u_['g'].is_empty])
             for _ in range(2):                                         # away from walls, which would burn out
                 n = shapely.get_coordinates(shapely.shortest_line(shapely.points(q), w)).reshape(-1, 2, 2); d = n[:, 0]-n[:, 1]; r = np.linalg.norm(d, axis=1); q = np.where(((r < .9) & (r > 1e-6))[:, None], n[:, 1]+d/np.maximum(r, 1e-6)[:, None]*.9, q)
             q = q[shapely.contains_xy(p, q[:, 0], q[:, 1])]
-            M.lamps += [[a, b, l['z'], u, 11.*k, 10.1*k, 8.7*k] for a, b in q]
+            M.lamps += [[a, b, z, u, 11.*k, 10.1*k, 8.7*k] for (a, b), z in zip(q, Bd.height(l, q))]
 def plate(S, hdg, phi, E, path, cap=60., thick=2.5):
     V = View(hdg, phi, E); vf = V.fh[:2]; trim(S); C2s = Bd.tracks(S); g = allp(S); Gr.site(S, C2s); H = Gr.Ground(S, g.buffer(180).bounds); S['H'] = H; set_under(S, H); straighten(S, C2s); F = spare(S, C2s, Gr.footprints(S, H, vf, C2s), vf); block = tidy(S, block_for(S, vf, C2s, F=F), vf, C2s, F, path); M = Bd.build_mesh(S, vf, E, phi); M.terr = H; own = sum(map(len, M.f)); ex = [l['z'] for l in S['levels'] if l['ord'] == 0 and l['exits']]; zref = float(np.median(ex)) if ex and S.get('op') == 'mtr' else float(np.median(H(np.array(block.exterior.segmentize(20).coords)[:, :2])))
+    if F and any(l.get('step') for l in S['levels']): F = no_fins(F, vf, block)
     calm(M, S, H); ceiling_lights(M, S); lip, reg = Gr.excavate(M, F, H, vf, None, block, zref, benches(S, C2s, F, vf, E/np.tan(np.radians(phi)), block)); G = MultiPolygon(polys(shapely.difference(block, lip, grid_size=.005))); G = MultiPolygon([p for q in polys(G) for p in polys(q.intersection(q.buffer(-.2, join_style=2).buffer(.25, join_style=2))) if p.area > 1.]); base = (F[0][0]-thick) if F else float(H(np.array(block.exterior.segmentize(8).coords)[:, :2]).min())-5.; Gr.lip_edge(M, lip, H, block); Gr.block_faces(M, block, reg, H, G, base, vf, zref); I = Ct.city(M, S, vf, H, G, block, E, phi, path, cap=cap)
     for q, d, z in S.pop('kiosks', []): D.kiosk(M, q, d, z) if G.buffer(-1).contains(Point(q)) else None
     return M, V, dict(block=block, lip=lip, ground=G, zref=zref, base=base, own=own, F=F, bld=I, occl=unary_union([Gr.sweep(g.buffer(0), -vf, hs/np.tan(np.radians(phi))) for _, g, _, _, hv, hs, _, _ in I if hs > 2]+[Polygon()]))

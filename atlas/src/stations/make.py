@@ -6,7 +6,7 @@ plate  out/stations/raw/<slug>.webp (render with alpha) + data/stations/plate/<s
 night  the same scene lit by its own light sources: out/stations/<slug>_night.png and .pdf
 layout only repeats the typography from the stored render"""
 import argparse, json, os, sys, time, pickle, numpy as np
-A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/stations', A+'/src/common']
+A = "/home/user/prd-atlas"; sys.path[:0] = [__file__.rsplit('/', 1)[0], A+'/src/common']
 from mesh import *; import build as Bd, view as vw, scene, plate
 from build import lcol
 OUT, REN = os.environ.get('STN_DATA', A+'/data/stations/'), A+'/out/stations/'

@@ -2,7 +2,7 @@
 hidden(): share of every surveyed platform and hall floor seen by the plate camera, with and without walls, earth faces and city. walls(): how much of the wall area of the official building models on the block is really drawn.
 usage: audit.py [slug,slug]   without a list all Hong Kong stations; results in data/stations/audit.json"""
 import sys, os, json, time, numpy as np, shapely
-A = '/home/user/prd-atlas/'; sys.path[:0] = [A+'src/stations', A+'src/common']
+A = '/home/user/prd-atlas/'; sys.path[:0] = [__file__.rsplit('/', 1)[0], A+'src/common']
 from mesh import *; import ground as Gr
 from scipy.spatial import cKDTree
 LOSS, WALL, SAME = .30, .70, .90            # largest loss of a platform; least wall area of a house; least official wall area of a house drawn from its model
@@ -51,9 +51,16 @@ def walls(S, d, V, I, near=3.5):
             if s[5] < 4 or e.sum() < 40: continue
             acc[b_[0]] = dict(row=int(b_[0]), xy=[round(v) for v in b_[1].centroid.coords[0]], h=round(float(s[2]['h'])), model=m['slug'], m2=round(e.sum()/.35), drawn=round(float(hit[e].mean()), 2), front=round(float(hit[e & cam].mean()), 2) if (e & cam).sum() > 20 else 1., as_model=b_[0] in S.get('by_model', ()), same=round(float(own[e].mean()), 2))
     return list(acc.values())
+def stumps(S, I):
+    """houses on the block whose tower is left out of the picture: [row, place, share of the footprint on the block, height of the missing tower]"""
+    B = Gr.buildings(S, I['block']); own = unary_union([l['poly'].buffer(0) for l in S['levels'] if not l['under']]+[Polygon()]); shown = {q[0]: q for q in I['bld']}; R = []
+    for i, q in shown.items():
+        h = float(q[2]['h']); m = [float(it['h']) for j, g, it in B if j not in shown and float(it['h']) > max(26., h+4) and float(it['h0']) > h-4 and g.intersection(q[7]).area > .3*g.area and g.area > .3*q[7].area and g.intersection(own).area < .3*g.area]
+        if m: R.append([int(i), [round(v) for v in q[7].centroid.coords[0]], round(q[1].area/q[7].area, 2), round(max(m))])
+    return R
 def run(S, M, V, I):
-    d = M.get(); return dict(floors=hidden(S, d, V), houses=walls(S, d, V, I))
-def faults(a): return [[f['level'], f['lost']] for f in a['floors'] if f['platform'] and f['lost'] > LOSS], [[h['row'], h['xy'], h['m2'], h['drawn'], h['front'], h['same'], 'model' if h['as_model'] else 'prism'] for h in a['houses'] if min(h['drawn'], h['front']) < WALL or h['as_model'] and h['same'] < SAME]
+    d = M.get(); return dict(floors=hidden(S, d, V), houses=walls(S, d, V, I), stumps=stumps(S, I))
+def faults(a): return [[f['level'], f['lost']] for f in a['floors'] if f['platform'] and f['lost'] > LOSS], [[h['row'], h['xy'], h['m2'], h['drawn'], h['front'], h['same'], 'model' if h['as_model'] else 'prism'] for h in a['houses'] if min(h['drawn'], h['front']) < WALL or h['as_model'] and h['same'] < SAME]+[[*q[:2], 0, 0, 0, q[2], f'tower {q[3]} m left out'] for q in a['stumps'] if q[2] < .9]
 if __name__ == '__main__':
     import hk_official as h, view as vw, scene; from make import VIEWS; sel = sys.argv[1].split(',') if len(sys.argv) > 1 else None; o = A+'data/stations/audit.json'; R = json.load(open(o)) if os.path.exists(o) else {}
     for v, f in h.venues().items():

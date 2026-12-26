@@ -9,7 +9,7 @@ def canopy(idx):
     B = "/vsicurl/https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/tge-labs/meta-chm-v2/chm/"; out = np.zeros((h, w), "f4")
     for x in pq.read_table(idx, columns=["quadkey", "bbox"]).to_pylist():
         b = x["bbox"]
-        if not (b["xmax"] > 112.2 and b["xmin"] < 115.1 and b["ymax"] > 21.78 and b["ymin"] < 24.02): continue
+        if not (b["xmax"] > 112.1 and b["xmin"] < 115.1 and b["ymax"] > 21.6 and b["ymin"] < 24.02): continue
         e = transform_bounds("EPSG:4326", crs, b["xmin"], b["ymin"], b["xmax"], b["ymax"], densify_pts=21)
         c0, c1, r0, r1 = max(0, int((e[0]-X0)/30)-1), min(w, int((e[2]-X0)/30)+2), max(0, int((Y1-e[3])/30)-1), min(h, int((Y1-e[1])/30)+2)
         if c1 <= c0 or r1 <= r0: continue

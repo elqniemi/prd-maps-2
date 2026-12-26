@@ -4,7 +4,7 @@ import json, os, re, sys, numpy as np, functools
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point, MultiLineString
 from shapely.ops import unary_union, linemerge
 from shapely import make_valid
-A = "/home/user/prd-atlas"; R = A+"/data/raw/stations/"; sys.path[:0] = [A+'/src/common', A+'/src/stations']
+A = "/home/user/prd-atlas"; R = A+"/data/raw/stations/"; sys.path[:0] = [A+'/src/common', __file__.rsplit('/', 1)[0]]
 from proj import ll2xy, xy2ll
 from lines import HK, hk_line, AT
 HKPD = 1.23
@@ -89,7 +89,7 @@ def network():
             nm = re.split(r' Station\b', q['AliasNameEN'])[0].strip(); o.setdefault(nm.lower(), []).append((q['FeatureType'], q['Direction'], q['Location'], c))
         json.dump(o, open(p, 'w'))
     return json.load(open(p))
-NET = None
+NET = None; STEPLOG = []
 def level_fix(sl, L, con):
     """floors whose height in the indoor map contradicts the official city model: data/stations/level_fix.json {slug: {level name: {"z": m above mean sea level, "src": text}}}. The floor moves with everything drawn on it; stairs, escalators and lifts that end on it are stretched between their fixed other end and the new height"""
     p = A+'/data/stations/level_fix.json'; F = json.load(open(p)).get(sl, {}) if os.path.exists(p) else {}
@@ -182,6 +182,7 @@ def build(v):
     for t, di, lo, c in NET.get(en.lower(), []):
         q = np.c_[loc(np.array(c)[:, :2]), np.array(c)[:, 2]-HKPD]; con.append(dict(k={'Escalator':'escalator','Staircase':'stairs','Lift':'lift','Stairlift':'stairlift','Ramp':'ramp','Travelator':'travelator'}[t], p=q, paid=lo == 'Paid', dir=di))
     L = level_fix(slug(en), L, con)
+    import steps; L = steps.split(en, L, con, loc, HKPD, STEPLOG)
     return dict(slug=slug(en), zh=zh, en=en, venue=v, lon=float(lon), lat=float(lat), ox=ox, oy=oy, lines=at, levels=L, con=con, q=0,
                 source='LandsD 3D Indoor MTR Station Map / 3D Indoor Network (CSDI)', op='mtr')
 def export_levels(path):

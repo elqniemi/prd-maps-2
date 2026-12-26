@@ -10,6 +10,8 @@ from rasterio.transform import from_origin
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
 from proj import PRDTM, EXTENT, A, ll2xy, xy2ll
 RAW, DER, PREV = A+"/data/raw/terrain", A+"/data/derived", A+"/out/preview"
+if os.environ.get("ATLAS_BOX"):                          # edge strips (s11_edge.py): other extent, own folder for everything read and written
+    EXTENT = tuple(map(float, os.environ["ATLAS_BOX"].split(","))); RAW = DER = PREV = os.environ["ATLAS_DIR"]
 X0, Y0, X1, Y1 = EXTENT
 def grid(res):
     return int(round((X1-X0)/res)), int(round((Y1-Y0)/res)), from_origin(X0, Y1, res, res)
