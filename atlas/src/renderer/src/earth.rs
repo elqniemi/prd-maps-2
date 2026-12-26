@@ -1,0 +1,87 @@
+//! Road cuttings, approach ramps and tunnel mouths: the ground follows the road or the track, and a concrete
+//! headwall closes the hole. Positions and levels come from the line and rail tables. Where a road in a tunnel
+//! has no level, the level at the mouth follows a rule (see docs/renderer.md, "Tunnel mouths").
+use crate::{raster::*, tile::*, util::*};
+type P3 = (f64, f64, f64);
+/// one mouth: axis into the tunnel, extent to the left and right of it, road level, clear height; levels in model metres
+pub struct Mouth { pub x: f64, pub y: f64, pub dx: f64, pub dy: f64, pub l: f64, pub r: f64, z: f64, h: f64, top: f64, hill: bool, open: Vec<(f64, f64)> }
+/// ground lines end square at a mouth: point and axis per line
+pub type Clips = HashMap<usize, Vec<(f64, f64, f64, f64)>>;
+struct Mask { keep: Vec<u8> }
+const BLD: u8 = 1; const ROAD: u8 = 2;
+fn road(c: u8) -> bool { matches!(c, 1..=6 | 14..=17) }
+/// how far a road deck may lie below the ground of the terrain model: cuttings 20 m, other decks 3 m (hillside roads)
+pub fn sinks(cls: u8, flags: u8) -> f64 { if flags & 1 == 0 || flags & 34 != 0 { 0.0 } else if flags & 128 != 0 && matches!(cls, 1..=3 | 14..=16) { 20.0 } else if road(cls) { 3.0 } else { 0.0 } }
+impl Ter {
+    fn node(&self, k: usize) -> (f64, f64) { ((self.i0 + (k % self.w) as i64) as f64 * self.q, (self.j0 + (k / self.w) as i64) as f64 * self.q) }
+    fn span(&self, b: [f64; 4]) -> Option<[usize; 4]> { let f = |v: f64, o: i64, n: usize| ((v / self.q).floor() as i64 - o).clamp(0, n as i64) as usize; let r = [f(b[0], self.i0, self.w), f(b[1], self.j0, self.h), f(b[2] + self.q, self.i0, self.w), f(b[3] + self.q, self.j0, self.h)]; if r[0] < r[2] && r[1] < r[3] { Some(r) } else { None } }
+    /// lowers the ground to the strip a..b (`hw` half width). `side`: run per rise of the slopes beside it, 0 = upright walls.
+    /// A slope ends in an upright wall in front of a building or another road
+    fn trench(&mut self, m: &Mask, a: P3, b: P3, hw: f64, side: f64, ve: f64) {
+        let q = self.q; let r = if side > 0.0 { hw + 20.0 * side + q } else { hw + q }; let Some(s) = self.span([a.0.min(b.0) - r, a.1.min(b.1) - r, a.0.max(b.0) + r, a.1.max(b.1) + r]) else { return };
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1); let l2 = (dx * dx + dy * dy).max(1e-9); let flat = hw + 0.7 * q;
+        for j in s[1]..s[3] { for i in s[0]..s[2] { let n = j * self.w + i; if self.wat[n] > 0.5 { continue } let (x, y) = self.node(n); let e = (((x - a.0) * dx + (y - a.1) * dy) / l2).clamp(0.0, 1.0); let (ex, ey) = (x - a.0 - e * dx, y - a.1 - e * dy); let d = ex.hypot(ey); let zr = a.2 + (b.2 - a.2) * e;
+            if d <= flat { if m.keep[n] & BLD == 0 { self.z[n] = self.z[n].min(zr as f32) } continue } if side <= 0.0 || d > r { continue }
+            let z = (zr + (d - flat) / side * ve) as f32; if z >= self.z[n] { continue } let k = ((d - hw) / q).ceil() as usize; let (sx, sy) = (ex / d, ey / d);
+            if (0..=k).any(|k| { let t = (d - k as f64 * q).max(hw + 0.3 * q); let (px, py) = (a.0 + e * dx + sx * t, a.1 + e * dy + sy * t); let (i, j) = ((px / q).round() as i64 - self.i0, (py / q).round() as i64 - self.j0); i >= 0 && j >= 0 && (i as usize) < self.w && (j as usize) < self.h && m.keep[j as usize * self.w + i as usize] != 0 }) { continue } self.z[n] = z } }
+    }
+}
+impl<'a> Tile<'a> {
+    fn mask(&self) -> Mask {
+        let t = &self.ter; let w = self.w; let gb = [t.i0 as f64 * t.q, t.j0 as f64 * t.q, (t.i0 + t.w as i64) as f64 * t.q, (t.j0 + t.h as i64) as f64 * t.q]; let v = View { p: Proj::new(0.0, 90.0), ds: t.q, ou: -0.5 * t.q, ov: -0.5 * t.q, ix0: t.i0, iy0: t.j0, nx: t.w, ny: t.h }; let mut k = vec![0u8; t.w * t.h]; let tw = t.w; let mut fl = Filler::new();
+        if let Some(b) = &w.bld { b.query(gb, |i| { let it = b.items.bld(i); fl.begin(); for r in 0..it.nring as usize { let q: Vec<(f64, f64)> = b.ring(it.ring0 as usize + r).iter().map(|q| v.xy2s(q[0] as f64, q[1] as f64, 0.0)).collect(); fl.ring(&q, v.nx); for k_ in 0..q.len() { let (x, y) = q[k_]; let (i, j) = (x.floor(), y.floor()); if i >= 0.0 && j >= 0.0 && i < tw as f64 && j < t.h as f64 { k[j as usize * tw + i as usize] |= BLD } } } fl.end(v.ny, |x, a, b| for y in a..b { k[y * tw + x] |= BLD }) }) }
+        if let Some(l) = &w.lines { l.query(gb, |i| { let c = l.items.u1(i, "cls"); if !matches!(c, 1..=7 | 14..=17) || { let f = l.items.u1(i, "flags"); f & 34 != 0 || f & 129 == 1 } { return } let wd = l.items.f(i, "width"); if wd < 3.0 { return } let p = l.pts(i); for s in 1..p.len() { stroke(&v, p[s - 1], p[s], wd * 0.5, |i, d| if d < 0.0 { k[(i % v.ny) * tw + i / v.ny] |= ROAD }) } }) }
+        Mask { keep: k }
+    }
+    /// ground beside roads in cuttings, ramps down to tunnels, and the mouths themselves
+    pub fn earthworks(&mut self, gb: [f64; 4], ve: f64) {
+        let w = self.w; let mut mask: Option<Mask> = None; if self.ter.raw.is_empty() { self.ter.raw = self.ter.z.clone() } let pre = self.ter.z.clone(); let mut mouths: Vec<Mouth> = vec![];
+        if let Some(l) = &w.lines {
+            // roads below the ground beside them (line flag 128)
+            let mut ids = vec![]; l.query(grow(gb, 45.0), |i| if sinks(l.items.u1(i, "cls"), l.items.u1(i, "flags")) > 0.0 { ids.push(i) }); ids.sort_unstable();
+            for i in ids { let dep = sinks(l.items.u1(i, "cls"), l.items.u1(i, "flags")); let p = l.pts(i); let hw = l.items.f(i, "width") as f64 * 0.5 + 0.8; let lv: Vec<f64> = p.iter().map(|q| self.ground(q[0] as f64, q[1] as f64) as f64 - (dep + 0.35) * ve).collect(); for k in 1..p.len() { let (a, b) = (p[k - 1], p[k]); if !a[2].is_finite() || !b[2].is_finite() { continue } /* not deeper than 20 m: where the table goes further down, the road keeps 20 m below the ground */ let f = |q: [f32; 3], g: f64| (q[0] as f64, q[1] as f64, ((q[2] as f64 - 0.35) * ve).max(g)); let (a, b) = (f(a, lv[k - 1]), f(b, lv[k])); { let (dx, dy) = (b.0 - a.0, b.1 - a.1); let n = dx.hypot(dy).max(1e-6); let m = ((n / 8.0).ceil() as usize).max(1); if !(0..=m).any(|k| { let e = k as f64 / m as f64; [-hw, 0.0, hw].iter().any(|o| self.ter.z(a.0 + dx * e - dy / n * o, a.1 + dy * e + dx / n * o) as f64 > a.2 + (b.2 - a.2) * e) }) { continue } } let m = mask.get_or_insert_with(|| self.mask()); self.ter.trench(m, a, b, hw, 1.5, ve) } }
+            // roads that go into a tunnel
+            let key = |q: &[f32; 3]| (q[0].to_bits(), q[1].to_bits()); let mut tun: Vec<(usize, bool)> = vec![]; l.query(gb, |i| if l.items.u1(i, "flags") & 2 != 0 && road(l.items.u1(i, "cls")) && l.items.f(i, "width") >= 3.4 { let p = l.pts(i); if p.len() > 1 { for e in [false, true] { let q = if e { p[p.len() - 1] } else { p[0] }; if self.inside(q[0] as f64, q[1] as f64) { tun.push((i, e)) } } } }); tun.sort_unstable();
+            if !tun.is_empty() {
+                let mut ends: HashMap<(u32, u32), Vec<(usize, bool)>> = HashMap::default(); l.query(grow(gb, 160.0), |i| if l.items.u1(i, "flags") & 2 == 0 && matches!(l.items.u1(i, "cls"), 1..=7 | 14..=17) { let p = l.pts(i); if p.len() > 1 { ends.entry(key(&p[0])).or_default().push((i, false)); ends.entry(key(&p[p.len() - 1])).or_default().push((i, true)) } }); for e in ends.values_mut() { e.sort_unstable() }
+                for (i, e) in tun { let mut p: Vec<[f32; 3]> = l.pts(i).to_vec(); if e { p.reverse() } let Some(o) = ends.get(&key(&p[0])) else { continue }; let hw = l.items.f(i, "width") as f64 * 0.5;
+                    // the way outside, from the mouth on, up to the first junction
+                    let mut run: Vec<(f64, f64, f64)> = vec![(p[0][0] as f64, p[0][1] as f64, p[0][2] as f64)]; let mut len = 0.0; let mut at = o[0]; let mut lv = f64::NAN; let mut first = true;
+                    'walk: loop { let mut q: Vec<[f32; 3]> = l.pts(at.0).to_vec(); if at.1 { q.reverse() } if first { lv = q[0][2] as f64; first = false; if o.len() > 1 { break } } for k in 1..q.len() { let (a, b) = (*run.last().unwrap(), q[k]); len += (b[0] as f64 - a.0).hypot(b[1] as f64 - a.1); run.push((b[0] as f64, b[1] as f64, len)); if len > 110.0 || (k + 1 < q.len() && ends.contains_key(&key(&q[k]))) { break 'walk } } let k = key(&q[q.len() - 1]); let n: Vec<(usize, bool)> = ends.get(&k).map_or(vec![], |e| e.iter().filter(|a| a.0 != at.0).copied().collect()); if n.len() != 1 || run.len() > 200 { break } at = n[0] } run[0].2 = 0.0;
+                    let ahead = |s: f64| { let mut d = 0.0; for k in 1..p.len() { let (a, b) = (p[k - 1], p[k]); let l = ((b[0] - a[0]) as f64).hypot((b[1] - a[1]) as f64); if d + l >= s { let f = ((s - d) / l.max(1e-6)) as f32; return Some(((a[0] + (b[0] - a[0]) * f) as f64, (a[1] + (b[1] - a[1]) * f) as f64)) } d += l } None };
+                    let far = ahead(10.0).unwrap_or((p[p.len() - 1][0] as f64, p[p.len() - 1][1] as f64)); let (x, y) = (run[0].0, run[0].1); let (dx, dy) = (far.0 - x, far.1 - y); let d = dx.hypot(dy); if d < 1.0 { continue } let (dx, dy) = (dx / d, dy / d);
+                    let g = self.ground(x, y) as f64; let rise = (3..=12).filter_map(|k| ahead(k as f64 * 5.0)).fold(f64::MIN, |a, q| a.max(self.ground(q.0, q.1) as f64)) - g; let hill = rise >= 5.0 * ve; let reach = run.last().unwrap().2; let at = |s: f64| { let k = run.partition_point(|q| q.2 <= s).clamp(1, run.len().max(2) - 1); if run.len() < 2 { return (x, y) } let (a, b) = (run[k - 1], run[k]); let f = ((s - a.2) / (b.2 - a.2).max(1e-6)).clamp(0.0, 1.0); (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f) };
+                    let mut prof: Vec<P3> = vec![]; let n = (reach.min(if hill { 50.0 } else { 90.0 }) / 5.0) as usize; let z = if lv.is_finite() { (lv - 0.35) * ve } else if hill { let lo = (2..=n).fold(g, |a, k| { let q = at(k as f64 * 5.0); a.min(self.ground(q.0, q.1) as f64 + k as f64 * 0.2 * ve) }).max(g - 8.0 * ve); lo } else { if l.items.i1(i, "layer") >= 0 { continue } let k = (reach.min(90.0) * 0.08).min(6.0); if k < 4.4 { continue } g - k * ve };
+                    if !lv.is_finite() && n > 0 { let s1 = n as f64 * 5.0; let e = at(s1); let ge = self.ground(e.0, e.1) as f64; for k in 0..=n { let s = k as f64 * 5.0; let q = at(s); let f = s / s1; prof.push((q.0, q.1, if hill { z + (ge - z) * f } else { self.ground(q.0, q.1) as f64 - (g - z) * (1.0 - f) - 0.05 * ve })) } }
+                    let m = mask.get_or_insert_with(|| self.mask()); if !hill && !lv.is_finite() { let t = &self.ter; let c = (x + dx * 5.0, y + dy * 5.0); let k = ((c.1 / t.q).round() as i64 - t.j0).clamp(0, t.h as i64 - 1) as usize * t.w + ((c.0 / t.q).round() as i64 - t.i0).clamp(0, t.w as i64 - 1) as usize; if m.keep[k] & BLD != 0 { continue } }
+                    for k in 1..prof.len() { self.ter.trench(m, prof[k - 1], prof[k], hw + 0.4, if hill { 1.2 } else { 0.0 }, ve) }
+                    mouths.push(Mouth { x, y, dx, dy, l: hw + 0.4, r: hw + 0.4, z, h: 6.2 * ve, top: 0.0, hill, open: vec![(-hw, hw)] }); for a in o { self.clips.entry(a.0).or_default().push((x, y, dx, dy)) }
+                } }
+        }
+        // tracks that go into a tunnel; their levels are in the data
+        if let Some(r) = &w.rail { let (vs, at) = (r.v.slice::<[f32; 6]>(), r.a.slice::<[u8; 4]>()); for p in r.phys.iter() { if !(p.bb[0] as f64 <= gb[2] && p.bb[2] as f64 >= gb[0] && p.bb[1] as f64 <= gb[3] && p.bb[3] as f64 >= gb[1]) { continue } let q = &vs[p.v0..p.v0 + p.nv]; let s = &at[p.v0..p.v0 + p.nv]; let n = q.len();
+            for k in 1..n.max(2) - 1 { let (a, b) = (s[k - 1][0] == 1, s[k][0] == 1); if a == b || !self.inside(q[k][0] as f64, q[k][1] as f64) { continue } let up: i64 = if b { -1 } else { 1 }; let get = |i: i64| -> Option<[f32; 6]> { let j = k as i64 + i; if j < 0 || j >= n as i64 { None } else { Some(q[j as usize]) } };
+                let (x, y) = (q[k][0] as f64, q[k][1] as f64); let mut far = (x, y); let mut i = 0; while (far.0 - x).hypot(far.1 - y) < 8.0 { i -= up; let Some(c) = get(i) else { break }; far = (c[0] as f64, c[1] as f64) } let d = (far.0 - x).hypot(far.1 - y); if d < 1.0 { continue } let (dx, dy) = ((far.0 - x) / d, (far.1 - y) / d);
+                let g = self.ground(x, y) as f64; let z = (q[k][2] as f64 - 0.6) * ve; let deep = (1..=4).fold(g, |a, i| a.max(self.ground(x + dx * 10.0 * i as f64, y + dy * 10.0 * i as f64) as f64)); if z > deep + 1.0 * ve || z < g - 20.0 * ve { continue } let hill = deep > g + 5.0 * ve;
+                // the open side: down to the track until it reaches the ground, at most 400 m
+                let mut s0 = 0.0; let mut i = 0; loop { let (Some(a), Some(b)) = (get(i), get(i + up)) else { break }; let sg = s[(k as i64 + if up > 0 { i } else { i - 1 }) as usize][0]; if sg == 1 || sg == 2 || sg == 4 || s0 > 400.0 { break } let l = ((b[0] - a[0]) as f64).hypot((b[1] - a[1]) as f64); let f = |a: [f32; 6], s: f64| { let g = self.ground(a[0] as f64, a[1] as f64) as f64; let z = (a[2] as f64 - 0.6) * ve; (a[0] as f64, a[1] as f64, z + (g - z).max(0.0) * ((s - 320.0) / 80.0).clamp(0.0, 1.0), g) }; let (c, e) = (f(a, s0), f(b, s0 + l)); if c.3 - c.2 < 0.2 * ve && e.3 - e.2 < 0.2 * ve { break } s0 += l; i += up;
+                    let (wl, wr) = ((a[4] as f64).min(4.5), (a[5] as f64).min(4.5)); let m = mask.get_or_insert_with(|| self.mask()); self.ter.trench(m, (c.0, c.1, c.2), (e.0, e.1, e.2), wl.max(wr) + 0.3, 1.2, ve) }
+                let (wl, wr) = if up < 0 { (q[k][4] as f64, q[k][5] as f64) } else { (q[k][5] as f64, q[k][4] as f64) }; let (wl, wr) = (wl.clamp(1.8, 4.5), wr.clamp(1.8, 4.5)); let m = &mut mask; m.get_or_insert_with(|| self.mask()); mouths.push(Mouth { x, y, dx, dy, l: wl, r: wr, z, h: 7.0 * ve, top: 0.0, hill, open: vec![(-wr + 0.2, wl - 0.2)] }) } } }
+        if mouths.is_empty() { return } let m = mask.unwrap(); let q = self.ter.q;
+        // carriageways and tracks side by side share one headwall
+        mouths.sort_by(|a, b| (a.x, a.y).partial_cmp(&(b.x, b.y)).unwrap()); let mut out: Vec<Mouth> = vec![];
+        'next: for c in mouths { for o in out.iter_mut() { if o.dx * c.dx + o.dy * c.dy < 0.94 || (o.z - c.z).abs() > 1.5 * ve { continue } let (ex, ey) = (c.x - o.x, c.y - o.y); let (s, t) = (ex * o.dx + ey * o.dy, -ex * o.dy + ey * o.dx); if s.abs() > 7.0 || t - c.r > o.l + 5.0 || t + c.l < -o.r - 5.0 { continue }
+            if s < 0.0 { o.x += o.dx * s; o.y += o.dy * s } for e in &c.open { let e = (e.0 + t, e.1 + t); if !o.open.iter().any(|q| e.0 < q.1 - 0.5 && e.1 > q.0 + 0.5) { o.open.push(e) } } o.l = o.l.max(t + c.l); o.r = o.r.max(c.r - t); o.z = o.z.min(c.z); o.h = o.h.max(c.h); o.hill |= c.hill; continue 'next } out.push(c) }
+        for o in &mut out { let t = &mut self.ter; let g0 = o.z + o.h; let mut hi = f64::MIN; for k in 0..5 { let s = 1.5 * q + 1.0; let u = -o.r + (o.l + o.r) * k as f64 / 4.0; hi = hi.max(t.base(o.x + o.dx * s - o.dy * u, o.y + o.dy * s + o.dx * u) as f64) } o.top = if o.hill { g0.max(hi.min(g0 + 4.0 * ve)) } else if hi > g0 - 1.6 * ve { hi } else { g0 };
+            let r = o.l.max(o.r) + 24.0; let Some(s) = t.span([o.x - r - 20.0, o.y - r - 20.0, o.x + r + 20.0, o.y + r + 20.0]) else { continue }; let mut zz = vec![]; for j in s[1]..s[3] { for i in s[0]..s[2] { let n = j * t.w + i; let (x, y) = t.node(n); let (ex, ey) = (x - o.x, y - o.y); let (a, b) = (ex * o.dx + ey * o.dy, -ex * o.dy + ey * o.dx); let side = (b - o.l - 0.7 * q).max(-o.r - 0.7 * q - b).max(0.0); if a < -0.5 * q || a > 44.0 || side > 20.0 || t.wat[n] > 0.5 { continue }
+                if a < 1.2 * q { if side <= 0.0 && m.keep[n] & BLD == 0 { zz.push((n, t.z[n].min(o.z as f32))) } continue } let up = o.top - 0.15 - ((a - 9.0).max(0.0) + side) / 1.5 * ve; let base = if side <= 0.0 { pre[n].max(t.z[n]) } else { t.z[n] }; zz.push((n, if m.keep[n] == 0 || (m.keep[n] & BLD == 0 && side <= 0.0 && a < 14.0) { base.max(up as f32) } else { base })) } } for (n, z) in zz { t.z[n] = z }
+            // headwall, openings, wing walls and the slab that closes the gap to the ground behind
+            let at = |a: f64, b: f64, z: f64| (o.x + o.dx * a - o.dy * b, o.y + o.dy * a + o.dx * b, z); let e = 1.7 * q + 0.5; let (l, r) = (o.l + e, -o.r - e); let z1 = o.top + 0.3 * ve; let mut put = |st: u8, p: [P3; 4]| self.segs.push(Seg { p, x: p[0].0, y: p[0].1, dx: 1.0, dy: 0.0, s0: (o.z / ve) as f32, w: 1.0, wl: 1.0, wr: 1.0, rail: 0, st, cls: 1, cable: false });
+            put(10, [at(0.0, r, o.z - ve), at(0.0, l, o.z - ve), at(0.0, l, z1), at(0.0, r, z1)]); put(13, [at(0.0, r, z1), at(0.0, l, z1), at(0.9, l, z1), at(0.9, r, z1)]); put(10, [at(0.9, r, z1 - 2.0 * ve), at(0.9, l, z1 - 2.0 * ve), at(0.9, l, z1), at(0.9, r, z1)]); put(12, [at(0.9, r, o.top - 0.1), at(0.9, l, o.top - 0.1), at(2.4 * q, l, o.top - 0.1), at(2.4 * q, r, o.top - 0.1)]);
+            for w in &o.open { let c = o.z + (o.h - 1.1 * ve); let f = 0.35; put(13, [at(-0.04, w.0 - f, o.z), at(-0.04, w.1 + f, o.z), at(-0.04, w.1 + f, c + f * ve), at(-0.04, w.0 - f, c + f * ve)]); put(11, [at(-0.08, w.0, o.z), at(-0.08, w.1, o.z), at(-0.08, w.1, c), at(-0.08, w.0, c)]) }
+            for b in [o.l + 0.7 * q, -o.r - 0.7 * q] { let k = 9.0; put(10, [at(0.0, b, o.z - ve), at(-k, b, o.z - ve), at(-k, b, o.z + 1.4 * ve), at(0.0, b, z1)]) } }
+        self.mouths = out;
+    }
+    /// is this ground pixel of a line behind the mouth where the line ends?
+    pub fn behind(c: &[(f64, f64, f64, f64)], x: f64, y: f64) -> bool { c.iter().any(|c| { let (ex, ey) = (x - c.0, y - c.1); let s = ex * c.2 + ey * c.3; s > 0.0 && s < 14.0 && ex.hypot(ey) < 24.0 }) }
+}

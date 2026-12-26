@@ -1,7 +1,7 @@
 {
  "title": "Xiasha village and the towers of Chegongmiao",
- "lon": 114.0325,
- "lat": 22.5215,
+ "lon": 114.03103658536585,
+ "lat": 22.521861010830325,
  "z": 230,
  "look": [
   114.0262,
@@ -13,5 +13,6 @@
  "sun": [
   222,
   44
- ]
+ ],
+ "vis_day": 95000
 }

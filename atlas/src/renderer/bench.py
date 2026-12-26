@@ -49,21 +49,23 @@ def diff(a, b):
     print("QUALITY OK" if ok else "QUALITY: differences over the limit")
 def lum(a): return a @ np.array([0.2126, 0.7152, 0.0722])
 def stats(d, sg, m): return (np.sqrt((sg[m] ** 2).mean()), np.percentile(d[m], 99.9)) if m.any() else (0, 0)
-def gate(t, a, b):
+def gate(t, a, b, t2=None):
     """error of the new version b and of the approved version a against converged pictures t, for the whole tile, for edges and window
     patterns, and for smooth areas. Rule set by the project lead: RMSE not larger in any class; p99.9 not larger, or one grey level larger
     if the RMSE of that class is not larger and p99.9 pooled over all tiles of the scale is not larger either; shift of the mean over any
-    256 px region at most 0.1 above the approved version's; no 2 x 2 pattern"""
+    256 px region at most 0.1 above the approved version's; no 2 x 2 pattern. t2: converged pictures of the new version, where
+    what is drawn has changed as well; each version is then measured against its own converged pictures"""
     ok = True; C = ("all", "edges", "smooth"); pool = {}; one = []
     for n, (m, S, k, L) in P.items():
         for q, ll in L.items():
             c, r = tile(*ll, m)
             for f in ("t", "tn"):
-                z = [f"{T}/{s}/{n}/{f}_{c}_{r}.jpg" for s in (t, a, b)]
-                if not os.path.exists(z[0]) or not os.path.exists(z[2]): continue
-                x = [np.asarray(Image.open(i).convert("RGB")).astype(float) for i in z]; l = lum(x[0]); gy, gx = np.gradient(l); e = np.hypot(gx, gy) > 6; o = []; A = (np.ones_like(e), e, ~e)
-                for w, v in enumerate(x[1:]):
-                    s = v - x[0]; d = abs(s).max(-1); sm = s.mean(-1); reg = max(abs(s[i:i + 256, j:j + 256].mean((0, 1))).max() for i in range(0, G, 256) for j in range(0, G, 256)); par = np.ptp([abs(sm[i::2, j::2]).mean() for i in (0, 1) for j in (0, 1)])
+                z = [f"{T}/{s}/{n}/{f}_{c}_{r}.jpg" for s in (t, a, b, t2 or t)]
+                if not os.path.exists(z[0]) or not os.path.exists(z[2]) or not os.path.exists(z[3]): continue
+                x = [np.asarray(Image.open(i).convert("RGB")).astype(float) for i in z]; o = []; AA = []
+                for i in (0, 3): gy, gx = np.gradient(lum(x[i])); e = np.hypot(gx, gy) > 6; AA.append((np.ones_like(e), e, ~e))
+                for w, v in enumerate(x[1:3]):
+                    s = v - x[0 if w == 0 else 3]; A = AA[w]; d = abs(s).max(-1); sm = s.mean(-1); reg = max(abs(s[i:i + 256, j:j + 256].mean((0, 1))).max() for i in range(0, G, 256) for j in range(0, G, 256)); par = np.ptp([abs(sm[i::2, j::2]).mean() for i in (0, 1) for j in (0, 1)])
                     o.append(([stats(d, s, g) for g in A], reg, par)); [pool.setdefault((m, f, h, w), []).append(d[g]) for h, g in zip(C, A)]
                 bad = []
                 for h, u, v in zip(C, o[0][0], o[1][0]):
@@ -82,6 +84,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "ref": run(sys.argv[2], "ref", sys.argv[3:], 1)
     elif sys.argv[1] == "only": run(sys.argv[2], sys.argv[3], sys.argv[4:], 1)
     elif sys.argv[1] == "run": run(sys.argv[2], sys.argv[3], sys.argv[5:], int(sys.argv[4]) if len(sys.argv) > 4 else 1); diff("ref", sys.argv[3])
-    elif sys.argv[1] == "gate": gate(*sys.argv[2:5])
+    elif sys.argv[1] == "gate": gate(*sys.argv[2:6])
     else: diff(sys.argv[2], sys.argv[3])
     print("BENCH_DONE")

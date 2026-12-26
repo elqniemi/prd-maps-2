@@ -39,11 +39,22 @@ converter; sampled colours are one normalised colour per face and contain no sha
 2. `photofetch.py`: complete facade photographs, building by building, for the harbour rows (<= 450 m from the shore and > 18 m high, or > 110 m high within 1.6 km) within the transfer limit (8 GB in total);
    `tiles.py --final` rebuilds the tiles with them. Pages 1.6-3 texels per metre.
 The index lists per tile `facade: {photo: [...], sampled: [...]}` (official building ids), `rail_viaduct` (more than half of the elevated railway in the sheet exists in the official mesh) and `rail_viaduct_share`.
-Result: 73 of 82 sheets contain buildings (9 are water), 20,235 buildings, 18.8 M triangles, 157 MB. Complete photo facades: 2,944 buildings, mostly small ones; of the 337 buildings of 50 m or more within 250 m of the
-shore 102 have photographs, the other 235 sampled colours. The transfer limit of 8 GB (7.9 GB used) ended the photo stage. `pack/` (gzip) and `photo/` are kept in the raw folder (2.1 GB) so that further photographs can be added without
-loading the geometry again; delete both when no more are wanted.
-Order after a rebuild: `tiles.py` / `lsd_build.py`, `own.py` (footprints under our models without owner), `dedupe.py`, `check.py`, `dark.py`.
-Tools: `check.py` (every model loads, pages present, missing tiles), `dedupe.py` (each replaced footprint belongs to one model).
+3. Last photo round, ordered by picture area: `visible.py` rasterises all buildings and the terrain in the skyline cameras (TST promenade, Peak, West Kowloon) and gives every building its visible area; `photofetch.py BYTES MIN_FREE_GB`
+   fetches the photographs of the largest ones first, `finish.py` rebuilds a sheet as soon as its photographs are there and deletes its raw files, `patch13.py SHEET ID...` puts photographs on single buildings of a finished tile.
+Result: 73 of 82 sheets contain buildings (9 are water), 20,235 buildings, 18.5 M triangles. Complete photo facades: 3,300 buildings. The last round fetched 331 buildings sheet by sheet; a second step (`patch13.py`) then the 25 with the largest remaining
+visible area (Kowloon Station, Police Headquarters, The Austin 1/2/3/5, CCB Tower, Agricultural Bank of China Building, Prosperous Garden 1/5 and others). `patch13.py` repaints exactly matching faces only, vertices and faces stay the same.
+Share of the visible tile area with photographs before / after: TST promenade 14 / 78 %, Peak 10 / 89 %, West Kowloon 1 / 62 %, together 8 / 79 % (cameras of 26 Dec 00:01 UTC; landmarks not counted).
+Building ids without outline: 108 ids of the 73 tiles have no outline of the same id (outline and mesh use different ids), so `visible.py` does not see them; `noline.py` / `noline2.py` find them, list with heights: `data/derived/_link/ids_without_outline.csv`.
+Patched because of this: International Gateway Centre (`B349971856402063A1`, `B350091844502063A0`), a glass building in 11-SW-9C, a planted podium in 11-SW-5C. Left out: Kai Tak towers in 11-NE-16D/17C (70-350 MB of photographs each, small in the pictures) and No.1 Hung To Road (faces do not match exactly).
+Transfer: 7.9 GB, last round 3.6 GB. The server refused nothing in the last round. `pack/` and `photo/` are deleted; more photographs for single buildings: `patch13.py`; for whole sheets the geometry is needed again (`tilefetch.py`, `REFETCH=1`).
+Shaded lower wall parts of the photographs had a blue cast; `official.py` corrects the hue there.
+Duplicates: models of neighbouring sheets and landmarks repeat parts of each other. `tiles.py` leaves out ids that belong to a landmark; `dupfaces.py` removes equal faces inside a model and between models (354,500 m2; landmark before tile, tile with more photographs
+before the other).
+Footprint layer: **run `link_items.py --write`, not `src/buildings/set_lm.py` alone.** It runs set_lm.py on a copy, then `link_check.py --fix` (official building id first; else >= 50 % covered by building faces: model; < 20 %: generic again), takes ids of generic
+footprints out of `replaces`, compares with the stations list and swaps `bld_items.npy` and `bld_lm.json` together. 35,272 footprints near our models: 21,004 drawn by meshes, 14,268 generic. Generic and more than 20 % covered: 62 (146 before), none above 50 %; mostly
+podiums that the official mesh does not contain. Switched off without mesh: 21 (169 before), 900 m2 in total, mostly sheds up to 9 m high.
+Order after a rebuild: `tiles.py` / `lsd_build.py`, `dupfaces.py` (twice), `own.py`, `dedupe.py`, `link_items.py --write`, `check.py`, `check_all.py`, `dark.py`.
+Tools: `check.py` (every model loads, pages present, missing tiles), `check_all.py` (buildings inside their sheet, nothing twice, all files load), `dedupe.py` (each replaced footprint belongs to one model).
 
 ### Bridges
 Tsing Ma, Kap Shui Mun, Ting Kau, Stonecutters: decks, approach viaducts and pylons are official meshes. The official data has no cables: `cables.py` adds them (Highways Department fact sheets: Ting Kau 384 stays,
@@ -63,6 +74,7 @@ Kap Shui Mun 176; Stonecutters 224 stays, Tsing Ma cable sag, anchor heights and
 ## Known inaccuracies
 - Near-black areas left on purpose (undercrofts, dark glass, a video screen): Sha Tin racecourse 733 m2, Hysan Place 402, Shun Tak Centre 301, Kai Tak cruise terminal 168, HKCEC 113, others below 100 m2 (`dark.py`).
 - The official models show the state of the survey (individual sheets 2019-2025). Buildings under construction since then can be missing.
+- Aerial photographs show tree crowns on some low roofs (Flagstaff House).
 - Photographs contain real signs and names on the buildings as they were photographed.
 - **No official model exists** for the PLA Forces Hong Kong Building and the Ocean Park Tower: procedural after footprint and published description; cabin position and facade module are schematic.
 - Kwai Tsing quay cranes: 51 positions, directions and boom states measured in the official mesh, crane shape is generic. Cranes that are only fragments in the mesh are left out (official total: 99, Marine Department).

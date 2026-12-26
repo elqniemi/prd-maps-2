@@ -1,6 +1,6 @@
 """gradefix.py [dir [x0,y0,x1,y1]]: last height step of the road layer (after hkmerge.py lines, before detail.py).
 Gradient limit for motorway, trunk and primary bridges: heights change as little as possible (sum of absolute changes, linear program), end points shared by several ways stay shared.
-A too short ramp gets an embankment on the adjoining ground way: that way is split, the raised part has z and flags 1|64 (1 alone when more than 8 m high), a sunken part 1|128; deeper than 20 m below the terrain: tunnel (2, z kept). Compliant heights are not touched."""
+A too short ramp gets an embankment on the adjoining ground way: that way is split, the raised part has z and flags 1|64 (1 alone when more than 8 m high), a sunken part 1|128 (never a tunnel: no such tunnel is mapped). Compliant heights are not touched."""
 import sys,os,json,numpy as np,shapely,rasterio,pyarrow as pa,pyarrow.parquet as pq
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra,connected_components; from scipy.spatial import cKDTree; from scipy.optimize import linprog
 A='/home/user/prd-atlas'; sys.path[:0]=[A+'/src/ground',A+'/src/common']; import build; from build import D,R,Dem,say; from deckfix import official; from proj import ll2xy
@@ -18,7 +18,8 @@ def solve(z0,wu,wd,fl,ce,a,b,lim):
     E=coo_matrix((np.r_[one(m),-one(m),-one(m),one(m)],(np.r_[r,r,r,r],np.r_[a,a+n,b,b+n])),(m,N)); d=z0[a]-z0[b]; q=np.arange(nf); F=coo_matrix((np.r_[-one(nf),one(nf),-one(nf)],(np.r_[q,q,q],np.r_[hf,hf+n,2*n+q])),(nf,N)); q=np.arange(nc); C=coo_matrix((np.r_[one(nc),-one(nc),-one(nc)],(np.r_[q,q,q],np.r_[hc,hc+n,2*n+nf+q])),(nc,N))
     from scipy.sparse import vstack
     s=linprog(np.r_[wu,wd,np.full(nf+nc,300.)],A_ub=vstack([E,-E,F,C]).tocsr(),b_ub=np.r_[lim-d,lim+d,(z0-fl)[hf],(ce-z0)[hc]],bounds=(0,None),method='highs'); assert s.status==0,s.message; return z0+s.x[:n]-s.x[n:2*n]
-def main(S,box=None):
+def main(S,box=None,far=None):
+    ft=cKDTree(far) if far is not None else None; FR,NEAR=600.,600.          # places that stay too steep get a longer reach in a second pass
     I=np.load(S+'ln_items.npy'); V=np.load(S+'ln_verts.npy'); T=pq.read_table(S+'ln_names.parquet'); ex=np.load((S if S!=D else R)+'hk_ln_extra.npy'); c=I['cls']; f=I['flags']; assert not (f&(EMB|CUT)).any(),'already done: run build.py lines and hkmerge.py lines first'
     v0=I['v0'].astype('i8'); nv=I['nv'].astype('i8'); G=lambda i:V[v0[i]:v0[i]+nv[i]].astype(float); fin=np.add.reduceat(np.isfinite(V[:,2]).astype(int),v0)==nv
     road=np.isin(c,ROAD)&((f&2)==0)&(ex['sub']!=33)&(nv>1); road&=True if box is None else ((I['x0']+I['x1'])/2>box[0])&((I['x0']+I['x1'])/2<box[2])&((I['y0']+I['y1'])/2>box[1])&((I['y0']+I['y1'])/2<box[3]); bi=np.nonzero(road&((f&1)>0)&fin)[0]; dem=ground(); say('bridge road lines',len(bi))
@@ -26,8 +27,10 @@ def main(S,box=None):
     k_=key(co); u,inv=np.unique(k_,return_inverse=True); lo=np.full(len(u),np.inf); hi=-lo; np.minimum.at(lo,inv,co[:,2]); np.maximum.at(hi,inv,co[:,2]); stp=(hi-lo)>.3
     seeds=np.concatenate([co[1:][bad][:,:2],co[:-1][bad][:,:2],co[stp[inv]&np.isin(c[own],(1,2,3))][:,:2]]); say('edges over the limit',int(bad.sum()),'on lines',len(np.unique(own[1:][bad])),'shared points with a height step',int(stp.sum()))
     # all road lines near a fault, ground ways cut into 10 m pieces
-    t=cKDTree(seeds); rd=np.nonzero(road&(((f&1)==0)|fin))[0]; cx=np.c_[(I['x0'][rd]+I['x1'][rd])/2.,(I['y0'][rd]+I['y1'][rd])/2.]; hd=np.hypot(I['x1'][rd]-I['x0'][rd],I['y1'][rd]-I['y0'][rd])/2.; ds,_=t.query(cx); rd=rd[ds<hd+REACH+20]; keep=[]
-    for i in rd:                                                     # bounding circles are generous: test the line itself
+    t=cKDTree(seeds); rd=np.nonzero(road&(((f&1)==0)|fin))[0]; cx=np.c_[(I['x0'][rd]+I['x1'][rd])/2.,(I['y0'][rd]+I['y1'][rd])/2.]; hd=np.hypot(I['x1'][rd]-I['x0'][rd],I['y1'][rd]-I['y0'][rd])/2.; ds,_=t.query(cx); kf=ft.query(cx)[0]<hd+NEAR+FR if ft else np.zeros(len(rd),bool); m=(ds<hd+REACH+20)|kf; rd,kf=rd[m],kf[m]; keep=[]
+    for i,w in zip(rd,kf):
+        if w and ft.query(G(i)[:,:2])[0].min()<NEAR+100: keep.append(True); continue
+        # bounding circles are generous: test the line itself
         q=G(i)[:,:2]; keep.append(shapely.length(shapely.LineString(q))<60 or t.query(q if f[i]&1 else shapely.get_coordinates(shapely.segmentize(shapely.LineString(q),60.)))[0].min()<(REACH if f[i]&1 else GR+60)+30)
     rd=rd[np.array(keep)]
     P=[];O=[]
@@ -43,16 +46,16 @@ def main(S,box=None):
         r=np.nonzero(np.isin(WI,o['ways'])&isb)[0]
         if not len(r): continue
         e=np.nonzero(np.isin(WI[1:],o['ways'])&(O[1:]==O[:-1]))[0]; q=np.unique(inv[r]); lo_=np.full(n,-1); lo_[q]=np.arange(len(q)); x,y=lo_[inv[e]],lo_[inv[e+1]]; w=np.hypot(*(P[e,:2]-P[e+1,:2]).T); H=coo_matrix((w,(x,y)),(len(q),)*2).tocsr(); H=H.maximum(H.T); en=np.nonzero(np.diff(H.indptr)==1)[0]; assert len(en)==2,(o['bridge'],len(en)); d=dijkstra(H,False,en); z0[q]=(z0[q[en[0]]]*d[1]+z0[q[en[1]]]*d[0])/d[:,en[1]].max(); say('refit',o['bridge'],len(q),'points',z0[q[en]].round(1))
-    lim=g[cl]*el; cur=abs(z0[a]-z0[b]); hard=eb&np.isin(cl,(1,2,3)); lim=np.where(hard,lim,np.maximum(lim,cur+.01)); viol=hard&(cur-lim>.1); src=np.unique(np.r_[a[viol],b[viol],np.nonzero(hasb&(hi-lo>.3))[0]]); W=coo_matrix((el,(a,b)),(n,n)).tocsr(); W=W.maximum(W.T); q=W.tocoo(); W2=coo_matrix((np.r_[q.data,np.full(len(src),1e-3)],(np.r_[q.row,np.full(len(src),n)],np.r_[q.col,src])),(n+1,n+1)).tocsr(); dist=dijkstra(W2,True,n,limit=REACH)[:n]; reg=np.isfinite(dist)&hasb; r=np.nonzero(reg)[0]; W3=coo_matrix((np.r_[q.data,np.full(len(r),1e-3)],(np.r_[q.row,np.full(len(r),n)],np.r_[q.col,r])),(n+1,n+1)).tocsr(); dg=dijkstra(W3,True,n,limit=GR)[:n]; reg|=np.isfinite(dg)&~hasb; dist=np.where(hasb,dist,dg+REACH-GR)
-    k=~eb&np.isin(cl,(1,2,3))&(np.maximum(dist[a],dist[b])<REACH-50); lim[k]=np.clip(cur[k],(g[cl]*el)[k],.115*el[k])   # ground part of the same road: terrain slope up to 11.5 % stays (30 m terrain is rough), except the last 50 m where it returns to the terrain
+    lim=g[cl]*el; cur=abs(z0[a]-z0[b]); hard=eb&np.isin(cl,(1,2,3)); lim=np.where(hard,lim,np.maximum(lim,cur+.01)); viol=hard&(cur-lim>.1); src=np.unique(np.r_[a[viol],b[viol],np.nonzero(hasb&(hi-lo>.3))[0]]); W=coo_matrix((el,(a,b)),(n,n)).tocsr(); W=W.maximum(W.T); q=W.tocoo(); W2=coo_matrix((np.r_[q.data,np.full(len(src),1e-3)],(np.r_[q.row,np.full(len(src),n)],np.r_[q.col,src])),(n+1,n+1)).tocsr(); dist=dijkstra(W2,True,n,limit=FR if ft else REACH)[:n]; nr=ft.query(xy)[0]<NEAR if ft else np.zeros(n,bool); RB=np.where(nr,FR,REACH); RG=np.where(nr,FR,GR); reg=(dist<=RB)&hasb; r=np.nonzero(reg)[0]; W3=coo_matrix((np.r_[q.data,np.full(len(r),1e-3)],(np.r_[q.row,np.full(len(r),n)],np.r_[q.col,r])),(n+1,n+1)).tocsr(); dg=dijkstra(W3,True,n,limit=FR if ft else GR)[:n]; reg|=(dg<=RG)&~hasb; left=np.where(hasb,RB-dist,RG-dg)          # way left to the edge of the solved area
+    k=~eb&np.isin(cl,(1,2,3))&(np.minimum(left[a],left[b])>50); lim[k]=np.clip(cur[k],(g[cl]*el)[k],.115*el[k])   # ground part of the same road: terrain slope up to 11.5 % stays (30 m terrain is rough), except the last 50 m where it returns to the terrain
     say('points',n,'in reach of a fault',int(reg.sum()),'of them ground',int((reg&~hasb).sum()))
     # weights: length each point stands for; surveyed / published decks and water spans stay, floors and ceilings at crossings
     ln=np.bincount(a,el/2,n)+np.bincount(b,el/2,n); wu=ln.copy(); wd=ln.copy(); wd[~hasb]*=1.5; hk=(xy[:,0]>12000)&(xy[:,0]<82000)&(xy[:,1]<-36500)&(xy[:,1]>-84000)&hasb; wu[hk]*=2; wd[hk]*=2; wt=np.zeros(n,bool); r=np.nonzero(reg&hasb)[0]; r=r[np.argsort(-xy[r,1])]; wt[r]=np.array([v[0] for v in rasterio.open(D+'landcover_10.tif').sample(xy[r])])==1; fl=np.full(n,-np.inf); ce=np.full(n,np.inf); fl[wt&hasb]=z0[wt&hasb]
     fix=np.zeros(n,bool); m1=np.zeros(n,bool); m1[inv[isb&(c[O]==1)]]=True; r=np.nonzero(m1)[0]; fix[r]=np.isfinite(official(xy[r],1,ll2xy)); pt=shapely.points(xy); OV=json.load(open(A+'/src/ground/bridge_overrides.json')); SP=[(s['axis'],s['deck'],s.get('r',45)) for B in json.load(open(A+'/src/ground/bridges_src.json')) for s in B['spans']]+[(o['axis'],o['deck_z'],o['r']) for o in OV['shared_deck']]
     for ax,dk,r_ in SP:
         l=shapely.LineString(np.column_stack(ll2xy(*np.array(ax,float).T))); k=np.nonzero(shapely.dwithin(l,pt,r_+20)&hasb)[0]; fix[k]|=abs(z0[k]-np.interp(shapely.line_locate_point(l,pt[k],normalized=True),np.linspace(0,1,np.size(dk)),np.atleast_1d(dk)))<.4
-    wu[fix]=wd[fix]=500*np.maximum(ln[fix],1); edge=reg&(dist>REACH-15); wu[edge]=wd[edge]=500*np.maximum(ln[edge],1)
-    ae,be=np.nonzero(reg[a]&reg[b]&eb)[0],None; sg=shapely.linestrings(np.stack([xy[a[ae]],xy[b[ae]]],1)); al=np.nonzero(np.isin(c,ROAD+(18,22,23,24,25))&((f&2)==0)&(nv>1))[0]; ds,_=t.query(np.c_[(I['x0'][al]+I['x1'][al])/2.,(I['y0'][al]+I['y1'][al])/2.]); al=al[ds<np.hypot(I['x1'][al]-I['x0'][al],I['y1'][al]-I['y0'][al])/2.+REACH+50]
+    wu[fix]=wd[fix]=500*np.maximum(ln[fix],1); edge=np.zeros(n,bool); q=reg[a]&~reg[b]; edge[a[q]]=True; q=reg[b]&~reg[a]; edge[b[q]]=True; edge|=reg&(left<15); wu[edge]=wd[edge]=500*np.maximum(ln[edge],1)
+    ae,be=np.nonzero(reg[a]&reg[b]&eb)[0],None; sg=shapely.linestrings(np.stack([xy[a[ae]],xy[b[ae]]],1)); al=np.nonzero(np.isin(c,ROAD+(18,22,23,24,25))&((f&2)==0)&(nv>1))[0]; ds,_=t.query(np.c_[(I['x0'][al]+I['x1'][al])/2.,(I['y0'][al]+I['y1'][al])/2.]); al=al[ds<np.hypot(I['x1'][al]-I['x0'][al],I['y1'][al]-I['y0'][al])/2.+(NEAR+FR if ft else REACH)+50]
     XA=[G(i) for i in al]; ls=np.array([shapely.LineString(q[:,:2]) for q in XA],object); i1,i2=shapely.STRtree(sg).query(ls,predicate='crosses'); cp=shapely.centroid(shapely.intersection(sg[i2],ls[i1])); pc=shapely.get_coordinates(cp); fz=dem(pc[:,0],pc[:,1]); e=ae[i2]; tt=np.clip(np.hypot(*(pc-xy[a[e]]).T)/el[e],0,1); zu=z0[a[e]]*(1-tt)+z0[b[e]]*tt; zl=fz.copy()
     for j in range(len(i1)):
         i=al[i1[j]]
@@ -66,8 +69,10 @@ def main(S,box=None):
         if not len(ed): continue
         loc[q]=np.arange(len(q)); z[q]=solve(z0[q],wu[q],wd[q],fl[q],ce[q],loc[a[ed]],loc[b[ed]],lim[ed]); mx=max(mx,len(q))
     ch=z-z0; m=reg&(abs(ch)>.05); say('areas solved',int(hv.sum()),'largest',mx,'points; bridge points changed',int((m&hasb).sum()),'raised q50/95/max',np.percentile(ch[m&hasb&(ch>0)],[50,95,100]).round(2),'lowered',np.percentile(-ch[m&hasb&(ch<0)],[50,95,100]).round(2),'| ground points raised',int((m&~hasb&(ch>0)).sum()),'lowered',int((m&~hasb&(ch<0)).sum()),'| fixed points moved >0.3 m',int((fix&(abs(ch)>.3)).sum()),'below floor >0.5 m',int(((fl-z>.5)&reg).sum()))
+    k=np.isin(cl,(1,2,3))&reg[a]&reg[b]&(abs(z[a]-z[b])>.13*el+.15)&(eb|(np.maximum(abs(z[a]-gz[a]),abs(z[b]-gz[b]))>1.5)); say('edges left above 12 %',int(k.sum()),'length',round(el[k].sum()))
+    if ft is None and k.any(): return (xy[a[k]]+xy[b[k]])/2
     # write back; ground ways with raised or sunken parts are split
-    new=[]; drop=[]; z_=z[inv]; hg=z_-zg; km=dict(emb=0.,via=0.,cut=0.,tun=0.); mv=m[inv]; HI=[]
+    new=[]; drop=[]; z_=z[inv]; hg=z_-zg; km=dict(emb=0.,via=0.,cut=0.,deep=0.); mv=m[inv]; HI=[]
     def pieces(st_,s,least):
         """states per point -> [(start,stop,state)], neighbours share a point; pieces shorter than `least` m join the longer neighbour"""
         c_=[[x,y,int(st_[x])] for x,y in zip(*(lambda b:(np.r_[0,b],np.r_[b,len(st_)]))(np.nonzero(np.diff(st_))[0]+1))]
@@ -90,19 +95,18 @@ def main(S,box=None):
             if len(q)<2: continue
             if w==0 and not fl_&1: q[:,2]=np.nan
             elif w==1: hi_=np.median(h[x:y]); HI.append((hi_,l)); fl_|=1 if hi_>8 else 1|EMB; km['via' if hi_>8 else 'emb']+=l/1e3
-            elif w==2: fl_|=1|CUT; km['cut']+=l/1e3
-            elif w==3: fl_=(fl_&~17)|2; km['tun']+=l/1e3
+            elif w==2: fl_|=1|CUT; km['cut']+=l/1e3; km['deep']+=l/1e3*(np.median(h[x:y])<-20)
             new.append((i,q,fl_))
         drop.append(i); return True
     for j,i in enumerate(rd):
         s0,s1=st[j],st[j+1]; p=P[s0:s1]; s=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,:2],axis=0).T))]
         if f[i]&1:
             V[v0[i]:v0[i]+nv[i],2]=z_[s0:s1]; h=np.where(mv[s0:s1],hg[s0:s1],0.)
-            if h.min()<-1.5: cut_up(i,p,z_[s0:s1],h,np.where(h<-20,3,np.where(h<-1.5,2,0)),s,25)
+            if h.min()<-1.5: cut_up(i,p,z_[s0:s1],h,np.where(h<-1.5,2,0),s,25)
             continue
         h=np.where(hasb[inv[s0:s1]]|mv[s0:s1],hg[s0:s1],0.); r=abs(h)>.35
         if not r.any(): continue
-        zz=np.where(r|(abs(h)>.05),z_[s0:s1],zg[s0:s1]+.05); cut_up(i,p,zz,h,np.where(h>.35,1,np.where(h<-20,3,np.where(h<-.35,2,0))),s,12)
+        zz=np.where(r|(abs(h)>.05),z_[s0:s1],zg[s0:s1]+.05); cut_up(i,p,zz,h,np.where(h>.35,1,np.where(h<-.35,2,0)),s,12)
     HI=np.array(HI) if HI else np.zeros((1,2)); say('raised ground ways: height q50/90/99/max',np.percentile(HI[:,0],[50,90,99,100]).round(1))
     kp=np.ones(len(I),bool); kp[drop]=False; old=np.nonzero(kp)[0]; sr=np.r_[old,np.array([x[0] for x in new],int)]; J=I[sr].copy(); geo={len(old)+k:x for k,x in enumerate(new)}
     for k,(i,q,fl_) in geo.items(): J['flags'][k]=fl_; J['nv'][k]=len(q); J['x0'][k],J['y0'][k]=q[:,:2].min(0); J['x1'][k],J['y1'][k]=q[:,:2].max(0)
@@ -111,4 +115,6 @@ def main(S,box=None):
     J=J[o]; J['v0']=s[:-1]; build.D=S; hs=np.load(S+'ln_hks.npy') if os.path.exists(S+'ln_hks.npy') else None
     build.save('ln_verts.npy',U); build.save('ln_items.npy',J); build.tileindex(J,'ln'); hs is not None and build.save('ln_hks.npy',np.where((J['flags']&3)>0,0,hs[sr[o]]).astype('u1')); np.save((S if S!=D else R)+'hk_ln_extra.npy',ex[sr[o]]); E=T.take(pa.array(sr[o])); E=E.set_column(E.schema.get_field_index('i'),'i',pa.array(np.arange(len(J)),pa.uint32())); pq.write_table(E,S+'ln_names.parquet.tmp',compression='zstd'); os.replace(S+'ln_names.parquet.tmp',S+'ln_names.parquet')
     say('ways split',len(drop),'into',len(new),'km:',{k:round(v,1) for k,v in km.items()},'lines now',len(J))
-if __name__=='__main__': main(sys.argv[1] if len(sys.argv)>1 else D,[float(v) for v in sys.argv[2].split(',')] if len(sys.argv)>2 else None)
+if __name__=='__main__':
+    arg=(sys.argv[1] if len(sys.argv)>1 else D,[float(v) for v in sys.argv[2].split(',')] if len(sys.argv)>2 else None); far=main(*arg)
+    if far is not None: main(*arg,far)

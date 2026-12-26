@@ -48,7 +48,7 @@ def tram(M):
         for (za,ia,ea,_),(zb,ib,eb,m) in zip(rows,rows[1:]):
             a,b=R(ia,ea),R(ib,eb); m=np.broadcast_to(m,n)
             for i in range(n): j=(i+1)%n; add([[(*a[i],za),(*a[j],za),(*b[j],zb),(*b[i],zb)]],int(m[i]))
-    pane=np.where(corner,body,win); stack([(.38,.03,0,0),(.62,.0,0,M['dark']),(1.28,0,0,body),(1.31,.015,.0,M['dark']),(2.18,.015,.0,pane),(2.22,0,0,M['dark']),(2.30,-.012,0,M['line']),(2.38,-.012,0,M['line']),(2.86,0,0,body),(2.89,.015,.04,M['dark']),(3.78,.025,.09,pane),(3.82,.01,.09,M['dark']),(3.92,-.02,.05,M['line']),(4.02,-.02,.05,M['roof']),(4.24,.18,.28,M['roof'])]); r=R(.18,.28); add([[(*r[i],4.24),(*r[(i+1)%n],4.24),(*(r[(i+1)%n]*.5),4.34),(*(r[i]*.5),4.34)] for i in range(n)],M['roof']); add([[(*(r[i]*.5),4.34),(*(r[(i+1)%n]*.5),4.34),(0,0,4.36),(0,0,4.36)] for i in range(n)],M['roof'])
+    pane=np.where(corner,body,win); plow=np.where(corner,body,M['winl']); stack([(.38,.03,0,0),(.62,.0,0,M['dark']),(1.28,0,0,body),(1.31,.015,.0,M['dark']),(1.62,.015,.0,plow),(2.18,.015,.0,pane),(2.22,0,0,M['dark']),(2.30,-.012,0,M['line']),(2.38,-.012,0,M['line']),(2.86,0,0,body),(2.89,.015,.04,M['dark']),(3.20,.018,.055,plow),(3.78,.025,.09,pane),(3.82,.01,.09,M['dark']),(3.92,-.02,.05,M['line']),(4.02,-.02,.05,M['roof']),(4.24,.18,.28,M['roof'])]); r=R(.18,.28); add([[(*r[i],4.24),(*r[(i+1)%n],4.24),(*(r[(i+1)%n]*.5),4.34),(*(r[i]*.5),4.34)] for i in range(n)],M['roof']); add([[(*(r[i]*.5),4.34),(*(r[(i+1)%n]*.5),4.34),(0,0,4.36),(0,0,4.36)] for i in range(n)],M['roof'])
     xs=np.linspace(-h+.22,h-.22,nx+1)
     for x in xs:                                                               # posts
         for s in(-1,1):
@@ -100,11 +100,25 @@ def rails(X):
         return r
     TB=[]                                                         # official city tiles that contain the viaduct: only track, masts and trains from here
     for e in json.load(open(A+'/data/models/index_hk.json')):
-        if e.get('rail_viaduct'): x,y=map(float,ll2xy(e['lon'],e['lat'])); f=e['bbox']; TB.append((x-O[0]+f[0],y-O[1]+f[1],x-O[0]+f[3],y-O[1]+f[4]))
-    def intile(x,y):
-        r=np.zeros(len(x),bool)
-        for t in TB: r|=(x>t[0])&(x<t[2])&(y>t[1])&(y<t[3])
-        return r
+        if e.get('rail_viaduct'): x,y=map(float,ll2xy(e['lon'],e['lat'])); f=e['bbox']; TB.append((x-O[0]+f[0],y-O[1]+f[1],x-O[0]+f[3],y-O[1]+f[4],e,x-O[0],y-O[1]))
+    def decks():
+        """height of the viaduct deck of the official tiles under the tracks: q['dk'] per point (nan = none). The own girder is left out there, elsewhere it stays"""
+        import shapely
+        for q in S: q['dk']=np.full(len(q['w']),np.nan)
+        for x0,y0,x1,y1,e,ox,oy in TB:
+            I=[(i,np.nonzero((q['w'][:,0]>x0)&(q['w'][:,0]<x1)&(q['w'][:,1]>y0)&(q['w'][:,1]<y1)&np.isin(q['a'],(2,4))&(np.hypot(q['w'][:,0]-C[0],q['w'][:,1]-C[1])<min(R,5000)))[0]) for i,q in enumerate(S)]; I=[(i,k) for i,k in I if len(k)]
+            if not I: continue
+            try: z=np.load(A+'/data/models/'+e['slug']+'.npz')
+            except Exception: continue
+            v=z['v'].astype('f8'); ro=np.radians(e.get('rot',0) or 0); zb=0. if str(e.get('zref','')).startswith(('abs','msl')) else e.get('z0'); zb=float(max(zat(np.float64(ox),np.float64(oy))[0],0)) if zb is None else zb; t=np.c_[v[:,0]*np.cos(ro)-v[:,1]*np.sin(ro)+ox,v[:,0]*np.sin(ro)+v[:,1]*np.cos(ro)+oy,v[:,2]+zb][z['f']]; nn=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); t=t[np.abs(nn[:,2])>.9*np.linalg.norm(nn,axis=1)+1e-9]
+            if not len(t): continue
+            pt=np.concatenate([S[i]['w'][k,:3] for i,k in I]); tr=shapely.STRtree(shapely.box(t[...,0].min(1),t[...,1].min(1),t[...,0].max(1),t[...,1].max(1))); pi,ti=tr.query(shapely.points(pt[:,0],pt[:,1])); a_,b_,c_=t[ti,0],t[ti,1],t[ti,2]; px,py=pt[pi,0],pt[pi,1]; dd=(b_[:,0]-a_[:,0])*(c_[:,1]-a_[:,1])-(c_[:,0]-a_[:,0])*(b_[:,1]-a_[:,1]); u=((px-a_[:,0])*(c_[:,1]-a_[:,1])-(c_[:,0]-a_[:,0])*(py-a_[:,1]))/dd; w=((b_[:,0]-a_[:,0])*(py-a_[:,1])-(px-a_[:,0])*(b_[:,1]-a_[:,1]))/dd; h=a_[:,2]+u*(b_[:,2]-a_[:,2])+w*(c_[:,2]-a_[:,2]); ok=(u>=-.01)&(w>=-.01)&(u+w<=1.01)&(h>pt[pi,2]-1.6)&(h<pt[pi,2]+3.4); hh=np.full(len(pt),-1e9); np.maximum.at(hh,pi[ok],h[ok]); hh[hh<-1e8]=np.nan; j=0
+            for i,k in I: S[i]['dk'][k]=np.fmax(S[i]['dk'][k],hh[j:j+len(k)]); j+=len(k)
+        for q in S:
+            f=np.isfinite(q['dk'])
+            if f.sum()<3: q['dk'][:]=np.nan; continue
+            i=np.nonzero(f)[0]; q['on']=np.interp(q['s'],q['s'][i],f[i]*1.)*(np.abs(q['s'][:,None]-q['s'][i][None]).min(1)<20)   # the track levels of rail_phys follow the trackbed of the official models, no shift here
+    decks()
     PC=[];MC=[]                                                   # candidates for piers and masts
     zt=lambda x,y: np.asarray(zat(x,y))
     def ribbon(a,b,k,mat): 
@@ -117,7 +131,7 @@ def rails(X):
         if not k.any(): continue
         dl,dr=np.clip(w[:,4],1.6,4.5),np.clip(w[:,5],1.6,4.5); el,er=w[:,:2]+n*dl[:,None],w[:,:2]-n*dr[:,None]; sl,sr=dl<2.5,dr<2.5; q['sl'],q['sr']=sl,sr; Z=lambda xy,dz: np.c_[xy,z+dz]; yard=p['kind'] in('yard',) ; metro=p['rail'] in('subway','light_rail','monorail') or p['hs']
         el=np.where(sl[:,None],el,el+n*.55); er=np.where(sr[:,None],er,er-n*.55)
-        v=k&((a[:-1]==2)|(a[:-1]==4)); b=k&~v; v&=~intile(w[:-1,0],w[:-1,1])
+        v=k&((a[:-1]==2)|(a[:-1]==4)); b=k&~v; v&=~((q.get('on',np.zeros(len(w)))>.5)[:-1])
         if v.any():                                               # viaduct: slab, parapet, haunched girder
             ribbon(Z(el,-.22),Z(er,-.22),v,m['slab']); inl,inr=np.where(sl[:,None],el,el-n*1.7),np.where(sr[:,None],er,er+n*1.7); ribbon(Z(inr,-2.12),Z(inl,-2.12),v,m['conc'])
             for e,i_,sh,s in((el,inl,sl,1),(er,inr,sr,-1)):
@@ -143,7 +157,7 @@ def rails(X):
             if o.any(): obox(c[o]-[0,0,.22],np.tile([.12,1.27,.06],(int(o.sum()),1)),q['t'][j[o],0],q['t'][j[o],1],m['sleep'])
         u=np.arange(8,q['s'][-1]-2,4.); j=np.clip(np.searchsorted(q['s'],u)-1,0,len(a)-2); 
         if len(u):
-            c=outline(x3,u); dl_,dr_=dl[j],dr[j]; pv=((a[j]==2)|(a[j]==4))&k[j]&~intile(c[:,0],c[:,1]); o1,o2=sl[j]&~sr[j],sr[j]&~sl[j]; off=np.where(o1,dl_,np.where(o2,-dr_,np.where(sl[j]&sr[j],dl_,0.))); h=c[:,:2]+q['n'][j]*off[:,None]; PC.append(np.c_[h,c[:,2],q['t'][j],np.where(o1|o2|(sl[j]&sr[j]),2.6,1.5),np.full(len(u),q['i'])][pv])
+            c=outline(x3,u); dl_,dr_=dl[j],dr[j]; pv=((a[j]==2)|(a[j]==4))&k[j]&~(q.get('on',np.zeros(len(w)))[j]>.5); o1,o2=sl[j]&~sr[j],sr[j]&~sl[j]; off=np.where(o1,dl_,np.where(o2,-dr_,np.where(sl[j]&sr[j],dl_,0.))); h=c[:,:2]+q['n'][j]*off[:,None]; PC.append(np.c_[h,c[:,2],q['t'][j],np.where(o1|o2|(sl[j]&sr[j]),2.6,1.5),np.full(len(u),q['i'])][pv])
             if (p['el'] in('contact_line','yes') or p['el'] is None and p['rail'] in('subway','rail') and not yard) and dc.min()<2200: kk=k[j]&(dc[j]<2200)&~(sl[j]&sr[j]); s_=np.where(~sl[j],1,-1); of=np.where(s_>0,dl_,dr_)-.35; MC.append(np.c_[c[:,:2]+q['n'][j]*(of*s_)[:,None],c[:,2],-q['n'][j]*s_[:,None],of,np.full(len(u),q['i'])][kk])
         if (p['el'] in('contact_line','yes') or street) and dc.min()<900:     # contact wire and catenary with sag
             u=np.arange(0,q['s'][-1],7.5); c=outline(x3,u); j=np.clip(np.searchsorted(q['s'],u)-1,0,len(a)-2); nn=q['n'][j]*.014; kk=(a[j]!=1)[:-1]&(np.hypot(c[:,0]-C[0],c[:,1]-C[1])<900)[:-1]; sag=.75*np.abs(np.cos(np.pi*u/50.)); 
@@ -177,18 +191,19 @@ def rails(X):
     cars=[];mats={}
     def M(lid,kind):
         if (lid,kind) not in mats:
-            c=lin(int((col.get(lid) or '#7a8890')[1:],16)); body=lin(0xe3e6e7); f=2 if kind=='subway_hk' else 0; dr=tuple(.65*a+.35*b for a,b in zip(body,c)) if kind!='hs' else body; body=c if kind=='tram_hk' else body; mats[lid,kind]=dict(body=pm(body,m=f),roof=pm(lin(0xb4b8b9)),roof2=pm(lin(0x9da1a1)),dark=pm(lin(0x2e3032)),line=pm(lin(0xdfe3cf) if kind=='tram_hk' else c),plate=pm((.9,.9,.85),(3.2,2.9,2.3)),tail=pm((.4,.02,.02),(9,.35,.15)),door=pm(dr,m=f),win=pm(lin(0x2b3338),(.85,.72,.55),m=1),wind=pm(lin(0x1d2428),(.10,.09,.08),m=1),head=pm((.9,.9,.85),(14,13,11)))
+            c=lin(int((col.get(lid) or '#7a8890')[1:],16)); body=lin(0xe3e6e7); f=2 if kind=='subway_hk' else 0; dr=tuple(.65*a+.35*b for a,b in zip(body,c)) if kind!='hs' else body; body=c if kind=='tram_hk' else body; mats[lid,kind]=dict(body=pm(body,m=f),roof=pm(lin(0xb4b8b9)),roof2=pm(lin(0x9da1a1)),dark=pm(lin(0x2e3032)),line=pm(lin(0xdfe3cf) if kind=='tram_hk' else c),plate=pm((.9,.9,.85),(3.2,2.9,2.3)),tail=pm((.4,.02,.02),(9,.35,.15)),door=pm(dr,m=f),win=pm(lin(0x2b3338),(.40,.34,.26) if kind!='tram_hk' else (.24,.20,.145),m=1),winl=pm(lin(0x23282b),(.06,.05,.036),m=1),wind=pm(lin(0x1d2428),(.10,.09,.08),m=1),head=pm((.9,.9,.85),(14,13,11)))
         return mats[lid,kind]
-    LGT=[]; ok_=lambda q: q['p']['lines'] and q['p']['kind']=='main' and not q['p'].get('twin') and q['p']['len']>=200 and 'z' in q
+    LGT=[]; own_=lambda q: bool(q['p']['lines']) and q['p']['kind']=='main'; ok_=lambda q: (own_(q) or q['p']['rail']=='rail' and q['p']['kind'] in('main','siding')) and not q['p'].get('twin') and q['p']['len']>=200 and 'z' in q   # tracks without a line id only get trains asked for in train_at
     TA={(lo,la): min([np.hypot(*(q['w'][:,:2]+0-(np.array(ll2xy(lo,la),float)-O)).T).min() for q in S if ok_(q)] or [1e9]) for lo,la in V.get('train_at',[])}
     for q in S:
         p=q['p']
-        if not p['lines'] or p['kind']!='main' or p.get('twin') or p['len']<200 or 'z' not in q: continue
-        rk=p['rail']; kind='hs' if p['hs'] else rk+'_hk' if hk and rk in('subway','tram') else rk if rk in KIND else 'rail'; L=KIND[kind][0]; lid=p['lines'][0]; n=ncars(lid,rk,p['hs']); SPC=GAP.get(rk,900.)*(5200/2300 if p['hs'] and rk!='rail' else 1)*V.get('train_gap',1.); x3=np.c_[q['w'][:,:2],q['z'],q['s']]; mt=M(lid,kind)
+        if not ok_(q): continue
+        rk=p['rail']; kind='hs' if p['hs'] else rk+'_hk' if hk and rk in('subway','tram') else rk if rk in KIND else 'rail'; L=KIND[kind][0]; lid=p['lines'][0] if p['lines'] else None; n=ncars(lid,rk,p['hs']); SPC=GAP.get(rk,900.)*(5200/2300 if p['hs'] and rk!='rail' else 1)*V.get('train_gap',1.); x3=np.c_[q['w'][:,:2],q['z'],q['s']]; n=max(1,min(n,int((q['s'][-1]-6)//L))); mt=M(lid,kind)
         S0=np.arange(rn.uniform(60,SPC*.9),q['s'][-1]-n*L-20,SPC*rn.uniform(.85,1.2))
+        if not own_(q): S0=S0[:0]
         for lo,la in V.get('train_at',[]):                                     # a train stands where the view asks for one, others keep clear of it
             pt=np.array(ll2xy(lo,la),float)-O; dq=np.hypot(*(x3[:,:2]-pt).T); jq=int(dq.argmin())
-            if dq[jq]<9 and TA[(lo,la)]==dq[jq]: S0=np.r_[S0[np.abs(S0+n*L/2-x3[jq,3])>n*L+14],x3[jq,3]-n*L/2]
+            if dq[jq]<9 and TA[(lo,la)]==dq[jq]: S0=np.r_[S0[np.abs(S0+n*L/2-x3[jq,3])>n*L+14],np.clip(x3[jq,3]-n*L/2,3.,max(q['s'][-1]-n*L-3,3.))]
         for s0 in S0:
             c0=outline(x3,np.array([s0+n*L/2]))[0]; d=np.hypot(c0[0]-C[0],c0[1]-C[1]); 
             if d>min(R,6000) or not infr(c0[:1],c0[1:2],60.,n*L/2)[0]: continue

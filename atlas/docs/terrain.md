@@ -16,15 +16,15 @@ All rasters: PRDTM, extent x −150000…135000, y −120000…120000 (dem_hk5: 
 ## Final versions (frozen, UTC)
 | file | written | bytes |
 |---|---|---|
-| `dem_10.tif` | 2026-12-25 22:43 | 629,541,815 |
-| `dem_30.tif` | 2026-12-25 22:43 | 96,998,612 |
+| `dem_10.tif` | 2026-12-25 23:57 | 630,673,633 |
+| `dem_30.tif` | 2026-12-25 23:57 | 97,581,557 |
 | `dem_hk5.tif` | 2026-12-25 22:44 | 405,618,893 |
-| `dem_q_30.tif` | 2026-12-25 22:43 | 1,573,330 |
-| `landcover_10.tif` | 2026-12-25 22:57 | 42,162,242 |
+| `dem_q_30.tif` | 2026-12-25 23:57 | 1,603,806 |
+| `landcover_10.tif` | 2026-12-25 23:57 | 42,306,131 |
 | `canopy_4.tif` | 2026-12-25 18:11 | 911,865,857 |
-| `albedo_10.tif` | 2026-12-25 22:31 | 1,374,792,514 |
-| `land_mask_10.tif` | 2026-12-25 20:52 | 4,164,229 |
-| `water_poly.parquet` | 2026-12-25 20:52 | 15,062,410 |
+| `albedo_10.tif` | 2026-12-25 23:57 | 1,374,792,514 |
+| `land_mask_10.tif` | 2026-12-25 23:57 | 4,178,641 |
+| `water_poly.parquet` | 2026-12-25 23:57 | 15,066,435 |
 
 Faulty versions were live on 2026-12-25: `dem_10`/`dem_30` 22:27–22:43 and the mainland strip of `dem_hk5` 22:28–22:44 (slopes beside water cut too low), `landcover_10` 22:47–22:57 (water above 40 m shown as bare). Results computed from them must be redone; this includes the `src/ground/all.sh` run of 22:48–22:54, which read the faulty land cover.
 
@@ -151,6 +151,26 @@ The raw surface model is about 10 m too high (median) in the densest class.
 Yangang (Guangzhou, 7.6 → 17.5 m) is a real low rise (Yanzigang, Shigang, Fenggang): the surface model shows 15–18 m on open spots such as the station exits and the stadium. The spot itself lies under a tower group and is probably still 2–4 m too high.
 
 
+## Mapped land that is open sea
+
+Checked 2026-12-25 after Macau's New Urban Zone Area D turned out to be water. Areas of land cells that read as water at 40 m in Q4 2025 and in at least two of the quarters Q4 2023, 2024, 2025 (near-infrared below 700 x1e-4, NDWI above 0.1), lie within 40 m of the sea and are larger than 1.5 ha: 109, together 2,610 ha. All were viewed at 10 m in natural colour (2024, 2025) and near-infrared. Eight are open water without a dyke and became sea (157.8 ha, 15,775 cells):
+
+| Area | lon, lat | ha | near-infrared 2025 / 2024 (x1e-4) |
+|---|---|---|---|
+| Macau, New Urban Zone Area D | 113.5551, 22.1694 | 57.8 | 134 / 182 |
+| Outside the pond dykes, two parts | 114.8858, 22.7285 | 68.2 | 140 / 221 |
+| Bay outside a sea dyke | 113.2875, 22.0159 | 12.8 | 228 / 243 |
+| Basin behind a mole, 120 m opening | 113.4703, 22.0948 | 5.6 | 273 / 274 |
+| Water beside greenhouse ponds | 114.8067, 22.8096 | 4.4 | 303 / 381 |
+| Island cove | 113.1575, 21.8732 | 3.4 | 124 / 158 |
+| Shore behind fish rafts | 114.9530, 22.6964 | 2.9 | 185 / 151 |
+| Shore strip | 114.9732, 22.6922 | 2.6 | 57 / 70 |
+
+- Outlines: `src/terrain/sea_corrections.geojson`, applied by `s2_water.py patch`, so a rebuild keeps them.
+- Changed: `land_mask_10`, `landcover_10` (class 1), `dem_10`, `dem_30`, `dem_q_30` (4, or 6 where GEBCO has no usable depth), `albedo_10` (smoothed water colour), `water_poly.parquet` (kind 1), and `waterkind_10.tif`, `q30.npy`. The seabed is GEBCO as everywhere else and eases to the shoreline over 150 m, so depths in sea cells within 150 m of the areas changed as well. A comparison cell by cell found no other change.
+- Left as land: fishponds and other basins behind dykes, mudflats, and visible fill. None of the 109 needed a change in Hong Kong. The basin on Guishan island (113.7979, 22.1709, 3.9 ha) holds water in both years but has a gate that was closed in 2024, so it stays.
+- The water at 114.8067, 22.8096 is shallow, with mudflat patches at its northern edge; where the shoreline runs there depends on the tide.
+
 ## Known weaknesses
 - Outside Hong Kong there is no official ground to test against. The numbers above are cross-validated inside Hong Kong; Guangzhou and Shenzhen can differ. OSM heights in the mainland cities are too few and too inconsistent to serve as a check.
 - Terrain outside Hong Kong cannot show anything smaller than about 30–60 m: no embankments, terraces or street-level steps. Earthworks after 2015 are missing except for mapped reclamation.
@@ -158,7 +178,7 @@ Yangang (Guangzhou, 7.6 → 17.5 m) is a real low rise (Yanzigang, Shigang, Feng
 - Natural steep shores (southern islands, mountain reservoirs) can show a wall at the water line, where the mapped coast and the radar model are offset.
 - Two or three small hilltops in Macau (Monte, Mong Há) have a dimple about one cell (30 m) wide.
 - Wooded islets in Nam Van lake (Macau) are mapped as such in OSM; they are not errors of the water layer.
-- `albedo_10`: thin cloud shadows and bluish shaded slopes are reduced, not gone. New reclamation north of Taipa looks half flooded, as it was in the pictures. Water colour is smoothed (160 m) and is not a measurement.
+- `albedo_10`: thin cloud shadows and bluish shaded slopes are reduced, not gone. Water colour is smoothed (160 m) and is not a measurement.
 - Water levels of the smaller ponds are derived from the bank and can be off by 1–2 m.
 
 ## Blocked or unusable

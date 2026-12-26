@@ -9,7 +9,7 @@ impl Pts {
     pub fn query(&self, b: [f64; 4], mut f: impl FnMut(usize)) { let b = b.map(|v| v as f32); for (k, q) in self.bb.iter().enumerate() { if q[0] <= b[2] && q[2] >= b[0] && q[1] <= b[3] && q[3] >= b[1] { for i in k * 512..((k + 1) * 512).min(self.it.n) { let (x, y) = (self.it.f(i, "x"), self.it.f(i, "y")); if x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] { f(i) } } } } }
 }
 /// one sign panel ready to draw
-#[derive(Clone, Copy)] pub struct Sign { pub p: [[f64; 3]; 4], pub w: f32, pub h: f32, pub mean: V3, pub bg: V3, pub fg: V3, pub lb: f32, pub lf: f32, pub seed: u32, pub fl: u8, pub n: V3 }
+#[derive(Clone, Copy)] pub struct Sign { pub p: [[f64; 3]; 4], pub w: f32, pub h: f32, pub mean: V3, pub bg: V3, pub fg: V3, pub lb: f32, pub lf: f32, pub seed: u32, pub tid: i32, pub fl: u8, pub n: V3 }
 impl<'a> Tile<'a> {
     pub fn gather_signs(&mut self, v: &View, cast: [f64; 4], ve: f64) {
         let w = self.w; let Some(s) = &w.signs else { return }; if self.pm > 2.0 { return } let i4 = &s.it; let mut out = vec![];
@@ -17,19 +17,29 @@ impl<'a> Tile<'a> {
             let (x, y, z) = (i4.f(i, "x") as f64, i4.f(i, "y") as f64, i4.f(i, "z") as f64 * ve); if self.clipped(x, y) || self.in_cut(x, y, z) || self.at_glass(x, y) { return }
             let (nx, ny) = (i4.f(i, "nx") as f64, i4.f(i, "ny") as f64); let (wd, ht) = (i4.f(i, "w") as f64, i4.f(i, "h") as f64); let fl = i4.u1(i, "flags"); let off = { let (a, b) = (x - nx * 0.6, y - ny * 0.6); let mut r = 0.3; if let Some(q) = &w.bld { q.query([a, b, a, b], |k| if w.skip.contains(&(k as u32)) { r = 1.8 }) } r }; let near = if off > 1.0 { 2.5 } else { 0.0 }; let pj = &v.p; let (ox, oy, z) = (x + nx * off - pj.n * near, y + ny * off - pj.c * near, z + near * pj.sp / pj.cp.max(0.2)); /* along the line of sight: same place in the picture, in front of the wall */ let (tx, ty) = (-ny * wd * 0.5, nx * wd * 0.5); let hz = ht * 0.5 * ve;
             let c = |k: &str| i4.rgb(i, k); let p = [[ox - tx, oy - ty, z - hz], [ox + tx, oy + ty, z - hz], [ox + tx, oy + ty, z + hz], [ox - tx, oy - ty, z + hz]];
-            out.push(Sign { p, w: wd as f32, h: ht as f32, mean: V3(i4.f(i, "r"), i4.f(i, "g"), i4.f(i, "b")), bg: lin(c("bg")), fg: lin(c("fg")), lb: i4.f(i, "lb"), lf: i4.f(i, "lf"), seed: seed_xy(x + z, y, 74), fl, n: V3(nx as f32, ny as f32, 0.0) })
+            out.push(Sign { p, w: wd as f32, h: ht as f32, mean: V3(i4.f(i, "r"), i4.f(i, "g"), i4.f(i, "b")), bg: lin(c("bg")), fg: lin(c("fg")), lb: i4.f(i, "lb"), lf: i4.f(i, "lf"), seed: seed_xy(x + z, y, 74), tid: i4.i4(i, "tid"), fl, n: V3(nx as f32, ny as f32, 0.0) })
         }); if w.night { self.glow = out.clone() } out.retain(|q| { let m = |k: usize| (q.p[0][k] + q.p[2][k]) * 0.5; seen(v, m(0), m(1), m(2), 12.0 + (q.w.max(q.h) * 0.6) as f64) }); self.signs = out
     }
     pub fn draw_signs<S: Sink>(&self, v: &View, s: &mut S) { for (i, q) in self.signs.iter().enumerate() { let m = q.p.map(|p| { let (u, g) = v.p.ug(p[0], p[1]); [u, g, p[2]] }); v.tri(s, [m[0], m[1], m[2]], pk(SIGN, i), true); v.tri(s, [m[0], m[2], m[3]], pk(SIGN, i), true) } }
 }
-/// sign colour at a point of the panel: letters as block strokes where a character is resolved, else the mean
-pub fn sign_at(s: &Sign, a: f32, h: f32, pm: f32) -> (V3, V3) {
-    let v = s.fl & 2 != 0 || s.h > 1.6 * s.w; let ch = (if v { s.w } else { s.h }) * 0.62; let mean_e = { let l = s.mean.lum().max(1e-3); s.mean * (0.55 * (1.0 - (-l / 1.6).exp()) / l) }; let lum = |c: V3, l: f32| c * (l / c.lum().max(0.05));
-    if ch < 1.8 * pm { let t = 0.3; return (s.bg.mix(s.fg, t), mean_e) }
-    if s.fl & 16 != 0 { let t = fbm(a / s.w * 2.5 + (s.seed & 255) as f32, h / s.w * 2.5, s.seed); let c = V3(vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 1), vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 2), vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 3)); return (c * 0.4, mean_e.mix(c * (1.6 * mean_e.lum() / c.lum().max(0.1)), 0.7) * (0.5 + t)) }
-    let (al, ac) = if v { (h, a) } else { (a, h) }; let (ll, lc) = if v { (s.h, s.w) } else { (s.w, s.h) }; let m = ((ll / (ch * 1.15)) as i32).max(1); let p = ll / m as f32; let i = (al / p).floor(); let (fx, fy) = ((al / p - i - 0.5) * p / ch + 0.5, (ac - lc * 0.5) / ch + 0.5);
-    let mut on = 0.0; if (0.0..1.0).contains(&fx) && (0.0..1.0).contains(&fy) { let (gx, gy) = ((fx * 5.0) as i32, (fy * 5.0) as i32); let q = hash2(i as i32 * 7 + gx, gy, s.seed); let bar = (gy % 2 == 0 && f01(q) < 0.78) || (gx % 2 == 0 && f01(hash1(q)) < 0.62); if bar { on = 1.0 } }
-    let lum = |c: V3, l: f32| lum(c, 0.62 * (1.0 - (-l / 1.6).exp())); let day = if s.fl & 8 != 0 { s.fg } else { s.bg.mix(s.fg, on) }; (day, lum(s.bg, s.lb).mix(lum(s.fg, s.lf), on))
+/// outlines of the characters as distance fields, and the characters of every text (signtext.py)
+pub struct Letters { g: crate::io::Npy, adv: crate::io::Npy, t: crate::io::Npy }
+impl Letters {
+    pub fn open(d: &std::path::Path) -> Option<Letters> { let f = |n: &str| crate::io::Npy::open(&d.join(n)).ok(); Some(Letters { g: f("signs_glyph.npy")?, adv: f("signs_adv.npy")?, t: f("signs_text.npy")? }) }
+    fn text(&self, id: i32) -> &[i16] { if id < 0 || id as usize >= self.t.len() { return &[] } let q = &self.t.slice::<i16>()[id as usize * 14..id as usize * 14 + 14]; &q[..q.iter().position(|&a| a < 0).unwrap_or(14)] }
+    /// share of a filter of width `w` (in em) covered by glyph k; x right, y down in em
+    fn cover(&self, k: usize, x: f32, y: f32, w: f32) -> f32 { let g = &self.g.bytes()[k * 1024..k * 1024 + 1024]; let (fx, fy) = ((x * 32.0 - 0.5).clamp(0.0, 30.999), (y * 32.0 - 0.5).clamp(0.0, 30.999)); let (i, j) = (fx as usize, fy as usize); let (u, v) = (fx - i as f32, fy - j as f32); let a = |i: usize, j: usize| g[j * 32 + i] as f32; let p = a(i, j) + (a(i + 1, j) - a(i, j)) * u; let q = a(i, j + 1) + (a(i + 1, j + 1) - a(i, j + 1)) * u; let d = (p + (q - p) * v - 128.0) / (16.0 * 32.0); (0.5 + d / w).clamp(0.0, 1.0) }
+}
+/// day colour and glow of a sign at a point of the panel (metres from its lower left corner). `ds` = width of the
+/// filter. Letters are drawn from 3 pixels of height on (from about 6 they can be read), smaller ones leave a plain board
+pub fn sign_at(le: Option<&Letters>, s: &Sign, a: f32, h: f32, pm: f32, ds: f32) -> (V3, V3) {
+    let mean_e = { let l = s.mean.lum().max(1e-3); s.mean * (0.55 * (1.0 - (-l / 1.6).exp()) / l) }; let lum = |c: V3, l: f32| c * (l / c.lum().max(0.05));
+    if s.fl & 16 != 0 && s.w.min(s.h) > 3.0 * pm { let t = fbm(a / s.w * 2.5 + (s.seed & 255) as f32, h / s.w * 2.5, s.seed); let c = V3(vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 1), vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 2), vnoise(a / s.w * 3.0, h / s.w * 3.0, s.seed ^ 3)); return (c * 0.4, mean_e.mix(c * (1.6 * mean_e.lum() / c.lum().max(0.1)), 0.7) * (0.5 + t)) }
+    let plain = (s.bg.mix(s.fg, if s.fl & 8 != 0 { 0.6 } else { 0.15 }), mean_e); let Some(le) = le else { return plain }; let t = le.text(s.tid); if t.is_empty() || s.fl & 16 != 0 { return plain }
+    let adv = le.adv.slice::<f32>(); let v = s.fl & 2 != 0 || s.h > 1.6 * s.w; let n = t.len() as f32; let sum: f32 = t.iter().map(|&k| adv[k as usize].max(0.2)).sum(); let em = if v { (s.w * 0.80).min(s.h * 0.94 / n) } else { (s.h * 0.78).min(s.w * 0.94 / sum) }; if em * 0.86 < 3.0 * pm { return plain }
+    let (k, x, y) = if v { let d = (s.h + n * em) * 0.5 - h; let k = (d / em).floor(); if k < 0.0 || k >= n { (99, 0.0, 0.0) } else { (k as usize, (a - s.w * 0.5) / em + 0.5, d / em - k) } } else { let mut d = (a - (s.w - sum * em) * 0.5) / em; let mut k = 0; if d < 0.0 { k = 99 } while k < t.len() { let q = adv[t[k] as usize].max(0.2); if d < q { d += (1.0 - q) * 0.5; break } d -= q; k += 1 } (k, d, 0.5 - (h - s.h * 0.5) / em) };
+    let on = if k < t.len() && (0.0..1.0).contains(&x) && (0.0..1.0).contains(&y) { le.cover(t[k] as usize, x, y, (ds / em).max(1.0 / 40.0)) } else { 0.0 };
+    let lum = |c: V3, l: f32| lum(c, 0.62 * (1.0 - (-l / 1.6).exp())); (s.bg.mix(s.fg, on), lum(s.bg, s.lb).mix(lum(s.fg, s.lf), on))
 }
 /// illuminance on the ground (lux, rgb) and façade floodlighting, plan view
 pub struct Lights { v: View, e: Vec<V3>, up: Vec<V3>, pub dots: Vec<(f64, f64, f32, V3)> }

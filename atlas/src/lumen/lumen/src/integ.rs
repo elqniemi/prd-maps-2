@@ -30,7 +30,7 @@ impl<'a> Ctx<'a> {
     /// one camera path along d with its first hit; full = false stops after the light that is seen directly
     pub fn path(&self, x: u32, y: u32, i: u32, full: bool, d: V3, first: Option<Hit>) -> Px {
         let sc = self.sc; let ps = 2.0 * sc.cam.t / sc.cam.w as f32; let mut r = Rng::new(x, y, i).skip(1); let o = sc.cam.p; let mut out = Px::default();
-        let Some(h) = first else { out.e = if d.z < 0.0 { self.sky.air } else { self.sky.far(d) }; out.z = 9e4; out.n = -d; return out };
+        let Some(h) = first else { out.e = self.sky.miss(o, d); out.z = 9e4; out.n = -d; return out };
         let (thr, ins) = self.sky.haze(o.z, d, h.t); out.e = ins; let foot = h.t * ps; let s = surface(sc, &self.wv, &h, o, d, self.day, foot, r.d2()); let v = -d; let fr = Self::fr(&s, v);
         if s.em.maxc() > 0.0 { out.e += thr * if s.delta { s.em * (1.0 - fr) } else { s.em } }
         out.z = h.t; out.n = if s.water { v3(0.0, 0.0, 1.0) } else { s.n }; out.w = if s.water { 1.0 + smooth(0.5, 6.0, foot / (-d.z).max(1e-4)) } else if s.delta && foot > 0.10 { 0.5 } else { 0.0 }; let kd = s.alb * (1.0 - fr); let al = kd.lum(); let gloss = s.delta || s.alpha < 0.5; out.alb = thr * kd; out.sa = if gloss { thr * s.tint * fr } else { O3 }; if !full { return out }
@@ -53,7 +53,7 @@ impl<'a> Ctx<'a> {
     fn tail(&self, s0: &Surf, b0: &Bnc, thr: V3, foot: f32, ps: f32, pk: Option<Pick<'a>>, r: &mut Rng) -> V3 {
         let sc = self.sc; let start = |s: &Surf, d: V3| s.p + s.ng * (Self::eps(s.p) * if d.dot(s.ng) < 0.0 { -1.0 } else { 1.0 }); let mut o = start(s0, b0.d); let mut b = *b0; let mut thr = thr; let mut foot = foot; let mut spread = if b.spec { ps.max(b.spread) } else { b.spread }; let mut pk = pk; let mut sum = O3;
         for dep in 1..self.bounces { let d = b.d;
-            let Some(h) = sc.trace(o, d, 0.0, 6e5) else { let mut c = self.sky.far(d); if self.day > 0.5 && b.delta && d.dot(self.sky.sun) > 0.99995 { c += self.sky.sunc * 40.0 } if d.z < 0.0 { c = self.sky.air } sum += self.cl(thr * c); break };
+            let Some(h) = sc.trace(o, d, 0.0, 6e5) else { let mut c = self.sky.miss(o, d); if self.day > 0.5 && b.delta && d.dot(self.sky.sun) > 0.99995 { c += self.sky.sunc * 40.0 } sum += self.cl(thr * c); break };
             if !b.delta || h.t > 300.0 { let (tr, ins) = self.sky.haze(o.z, d, h.t); sum += self.cl(thr * ins); thr *= tr }
             foot += h.t * spread; let s = surface(sc, &self.wv, &h, o, d, self.day, foot.max(h.t * 0.02), r.d2()); let v = -d; let fr = Self::fr(&s, v);
             if s.em.maxc() > 0.0 { // lights that are also sampled explicitly: the reflected ray and the light sample share the work by their densities

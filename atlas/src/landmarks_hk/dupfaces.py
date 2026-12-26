@@ -1,4 +1,4 @@
-"""dupfaces.py [--dry]: removes exact duplicate faces (same place, area and orientation) inside a model and between models; the landmark wins over the tile, the photographed tile over the other"""
+"""dupfaces.py [--dry]: removes exact duplicate faces (same place, area and orientation) inside a model and between models; the copy with photograph stays; the landmark wins over the tile, the photographed tile over the other"""
 import json, sys
 from kit import *
 import lsd_build as l
@@ -22,7 +22,7 @@ def drop(e, rm):
 def main():
     J = [e for e in json.load(open(l.IDX)) if e['slug'][:3] == 'hk_']; J.sort(key=lambda e: (e.get('kind') == 'tile', -(len(e['facade']['photo']) if e.get('facade') else 0))); G = {}; ch = []; tot = [0, 0.]
     for e in J:
-        g = geo(e); n = len(g[0]); rm = np.zeros(n, bool); q = np.round(np.c_[g[0]*20, g[2]*4]).astype(np.int64); _, first = np.unique(q, axis=0, return_index=True); k = np.ones(n, bool); k[first] = False; big = np.nonzero(k & (g[1] > .005))[0]
+        g = geo(e); n = len(g[0]); rm = np.zeros(n, bool); q = np.round(np.c_[g[0]*20, g[2]*4]).astype(np.int64); po = np.argsort(~g[3], kind='stable'); _, first = np.unique(q[po], axis=0, return_index=True); first = po[first]; k = np.ones(n, bool); k[first] = False; big = np.nonzero(k & (g[1] > .005))[0]
         if len(big):                                             # equal centre and direction: same area too?
             _, inv = np.unique(q, axis=0, return_inverse=True); f1 = first[inv.ravel()[big]]; rm[big] = abs(g[1][big]-g[1][f1]) < .03*g[1][big]+.02
         ins = float(g[1][rm].sum()); lo, hi = g[0].min(0)-.1, g[0].max(0)+.1; cro = 0.

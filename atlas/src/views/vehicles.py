@@ -49,9 +49,10 @@ def car(M,left,kind='saloon',paint=None,roof=None,sign=None):
     if sign is not None: L.append(bx(-.42,-.24,-.30,.30,zt+.06,zt+.20,sign))
     return L
 def coach(M,left,h,decks,paint,band,lit,amb,ad):
-    l,w=(12.,1.255); L=[]; rr=.30; nx=8; R=lambda i,rc=rr: ring(-l/2+i,l/2-i,w-i,rc,3,nx,1); n=len(R(0)); r0=R(0); mid=(r0+np.roll(r0,-1,0))/2; side=np.abs(mid[:,1])>w-.01; win=np.where(side|(mid[:,0]>l/2-.2),lit,paint); win=np.where((mid[:,0]<-l/2+.2),paint,win); fr=mid[:,0]>l/2-.35
+    lit,low=lit                                                                # upper half of the windows: lit ceiling and wall, lower half: seats and people in shade
+    l,w=(12.,1.255); L=[]; rr=.30; nx=8; R=lambda i,rc=rr: ring(-l/2+i,l/2-i,w-i,rc,3,nx,1); n=len(R(0)); r0=R(0); mid=(r0+np.roll(r0,-1,0))/2; side=np.abs(mid[:,1])>w-.01; win=np.where(side|(mid[:,0]>l/2-.2),lit,paint); win=np.where((mid[:,0]<-l/2+.2),paint,win); fr=mid[:,0]>l/2-.35; wlo=np.where(win==lit,low,win)
     zs=[(.32,paint,0),(.42,paint,0),(1.02,paint,0),(1.06,M['dk'],.012)]; z=1.06
-    for d in range(decks): zs+= [(z+.92,win,.012),(z+.98,M['dk'],0)]; z+=.98; zs+= [((z+.70) if d<decks-1 else h-.16,paint if d<decks-1 else band,0)]; z=zs[-1][0]
+    for d in range(decks): zs+= [(z+.36,wlo,.012),(z+.92,win,.012),(z+.98,M['dk'],0)]; z+=.98; zs+= [((z+.70) if d<decks-1 else h-.16,paint if d<decks-1 else band,0)]; z=zs[-1][0]
     zs+= [(h-.05,band,.06),(h,band,.18)]; Z=[a[0] for a in zs]; L.append(stack([R(a[2]) for a in zs],Z,np.stack([np.broadcast_to(a[1],n) for a in zs[1:]]))); L.append(cap(R(.18),h,band,.03)); L.append(cap(R(0),.32,M['dk'],0,True)); z=1.06
     for d in range(decks):                                                     # posts between the windows, wide front glass
         for x in np.linspace(-l/2+rr,l/2-rr,nx+1):
@@ -85,7 +86,7 @@ def lorry(M,left,box,frame):
     L.append(bx(l/2-.03,l/2+.012,-.75,.75,1.02,1.30,M['dk'])); L.append(bx(l/2,l/2+.02,-.26,.26,.60,.71,M['wt'])); L.append(bx(-l/2-.03,-l/2,-.26,.26,.80,.91,M['ye'] if left else M['wt'])); return L
 NAMES=['car_n','suv_n','taxi_n','van_n','bus_n','dbus_n','truck_n']
 def vehicles(pm,left):
-    M=mats(pm); li=pm((.05,.05,.05),(.42,.38,.31)); am=pm((.1,.08,.02),(5,2.7,.35)); cream=pm(_hx(0xe9dfb9)); rd=pm(_hx(0xb5221f)); gn=pm(_hx(0x1f7a4a)); sil=pm(_hx(0xd4d5d3)); O=[car(M,left),car(M,left,'suv'),car(M,left,paint=rd,roof=sil,sign=pm((.9,.9,.85),(5,4.5,3.4))) if left else car(M,left,paint=pm(_hx(0x2c6fae)),roof=pm(_hx(0x2c6fae)),sign=pm((.9,.9,.85),(5,4.5,3.4))),minibus(M,left,cream if left else sil,gn if left else sil,li,am),coach(M,left,3.15,1,rd if left else pm(_hx(0x2f7d6a)),sil,li,am,None),coach(M,left,4.38,2,rd if left else pm(_hx(0x2a6f9e)),rd if left else sil,li,am,pm(_hx(0xe6d9b0))),lorry(M,left,pm(_hx(0xdadbd8)),pm(_hx(0xa9acad),m=2))]
+    M=mats(pm); li=pm((.05,.05,.05),(.17,.155,.125)); lo=pm((.05,.05,.05),(.045,.04,.03)); L2=(li,lo); am=pm((.1,.08,.02),(5,2.7,.35)); cream=pm(_hx(0xe9dfb9)); rd=pm(_hx(0xb5221f)); gn=pm(_hx(0x1f7a4a)); sil=pm(_hx(0xd4d5d3)); O=[car(M,left),car(M,left,'suv'),car(M,left,paint=rd,roof=sil,sign=pm((.9,.9,.85),(5,4.5,3.4))) if left else car(M,left,paint=pm(_hx(0x2c6fae)),roof=pm(_hx(0x2c6fae)),sign=pm((.9,.9,.85),(5,4.5,3.4))),minibus(M,left,cream if left else sil,gn if left else sil,li,am),coach(M,left,3.15,1,rd if left else pm(_hx(0x2f7d6a)),sil,L2,am,None),coach(M,left,4.38,2,rd if left else pm(_hx(0x2a6f9e)),rd if left else sil,L2,am,pm(_hx(0xe6d9b0))),lorry(M,left,pm(_hx(0xdadbd8)),pm(_hx(0xa9acad),m=2))]
     return [(np.concatenate([a for a,_ in L]),np.concatenate([b for _,b in L])) for L in O]
 if __name__=='__main__':                                                       # picture of all vehicles: vehicles.py out.png
     import sys; from PIL import Image; pal=[]

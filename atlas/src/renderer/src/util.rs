@@ -62,7 +62,18 @@ pub fn lut() -> &'static Lut {
     let mut o = [0f32; 8]; let (mut ix, mut iy, mut u, mut v) = ([0i32; 8], [0i32; 8], [0f32; 8], [0f32; 8]); for k in 0..8 { let (fx, fy) = (x[k].floor(), y[k].floor()); ix[k] = fx as i32; iy[k] = fy as i32; let (a, b) = (x[k] - fx, y[k] - fy); u[k] = a * a * (3.0 - 2.0 * a); v[k] = b * b * (3.0 - 2.0 * b) }
     for k in 0..8 { let (i, j) = (ix[k], iy[k]); let a = f01(hash2(i, j, s)); let b = f01(hash2(i.wrapping_add(1), j, s)); let c = f01(hash2(i, j.wrapping_add(1), s)); let d = f01(hash2(i.wrapping_add(1), j.wrapping_add(1), s)); let p = a + (b - a) * u[k]; let q = c + (d - c) * u[k]; o[k] = p + (q - p) * v[k] } o
 }
-#[inline] pub fn fbm(x: f32, y: f32, s: u32) -> f32 { vnoise(x, y, s) * 0.5 + vnoise(x * 2.03 + 17.1, y * 2.03 - 5.3, s + 1) * 0.3 + vnoise(x * 4.1 - 3.7, y * 4.1 + 9.2, s + 2) * 0.2 }
+/// four corner values per octave, up to four octaves at once; same numbers as `vnoise`
+#[cfg(target_feature = "avx512f")] #[inline] fn octaves(x: [f32; 4], y: [f32; 4], s: [u32; 4]) -> [f32; 4] { unsafe {
+    use std::arch::x86_64::*; let (x, y) = (_mm_loadu_ps(x.as_ptr()), _mm_loadu_ps(y.as_ptr())); let (fx, fy) = (_mm_floor_ps(x), _mm_floor_ps(y)); let (ix, iy) = (_mm_cvttps_epi32(fx), _mm_cvttps_epi32(fy)); let (u, v) = (_mm_sub_ps(x, fx), _mm_sub_ps(y, fy));
+    let f = |u: __m128| _mm_mul_ps(_mm_mul_ps(u, u), _mm_sub_ps(_mm_set1_ps(3.0), _mm_mul_ps(_mm_set1_ps(2.0), u))); let (u, v) = (f(u), f(v)); let one = _mm_set1_epi32(1);
+    // lanes: a (x, y), b (x + 1, y), c (x, y + 1), d (x + 1, y + 1)
+    let xs = { let l = _mm256_set_m128i(_mm_add_epi32(ix, one), ix); _mm512_inserti64x4::<1>(_mm512_castsi256_si512(l), l) }; let ys = _mm512_inserti64x4::<1>(_mm512_castsi256_si512(_mm256_broadcastsi128_si256(iy)), _mm256_broadcastsi128_si256(_mm_add_epi32(iy, one))); let ss = _mm512_broadcast_i32x4(_mm_loadu_si128(s.as_ptr() as *const _));
+    let k = |c: u32| _mm512_set1_epi32(c as i32); let h1 = |x: __m512i| { let x = _mm512_xor_si512(x, _mm512_srli_epi32::<16>(x)); let x = _mm512_mullo_epi32(x, k(0x7feb352d)); let x = _mm512_xor_si512(x, _mm512_srli_epi32::<15>(x)); let x = _mm512_mullo_epi32(x, k(0x846ca68b)); _mm512_xor_si512(x, _mm512_srli_epi32::<16>(x)) };
+    let h = h1(_mm512_xor_si512(_mm512_mullo_epi32(xs, k(0x9E3779B1)), h1(_mm512_xor_si512(_mm512_mullo_epi32(ys, k(0x85EBCA77)), _mm512_mullo_epi32(ss, k(0xC2B2AE3D)))))); let r = _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_srli_epi32::<8>(h)), _mm512_set1_ps(1.0 / 16777216.0));
+    let (a, b, c, d) = (_mm512_extractf32x4_ps::<0>(r), _mm512_extractf32x4_ps::<1>(r), _mm512_extractf32x4_ps::<2>(r), _mm512_extractf32x4_ps::<3>(r)); let m = |a: __m128, b: __m128, t: __m128| _mm_add_ps(a, _mm_mul_ps(_mm_sub_ps(b, a), t)); let mut o = [0f32; 4]; _mm_storeu_ps(o.as_mut_ptr(), m(m(a, b, u), m(c, d, u), v)); o
+} }
+#[cfg(target_feature = "avx512f")] #[inline] pub fn fbm(x: f32, y: f32, s: u32) -> f32 { let o = octaves([x, x * 2.03 + 17.1, x * 4.1 - 3.7, 0.0], [y, y * 2.03 - 5.3, y * 4.1 + 9.2, 0.0], [s, s + 1, s + 2, 0]); o[0] * 0.5 + o[1] * 0.3 + o[2] * 0.2 }
+#[cfg(not(target_feature = "avx512f"))] #[inline] pub fn fbm(x: f32, y: f32, s: u32) -> f32 { vnoise(x, y, s) * 0.5 + vnoise(x * 2.03 + 17.1, y * 2.03 - 5.3, s + 1) * 0.3 + vnoise(x * 4.1 - 3.7, y * 4.1 + 9.2, s + 2) * 0.2 }
 /// box-filtered periodic pulse: fraction of [x-w/2,x+w/2] where frac(x/p) in [a,b) (a<b<=1)
 #[inline] pub fn pulse(x: f32, p: f32, a: f32, b: f32, w: f32) -> f32 {
     let w = (w / p).max(1e-4); let x = x / p; let i = |t: f32| { let f = t.floor(); f * (b - a) + (t - f).clamp(a, b) - a };

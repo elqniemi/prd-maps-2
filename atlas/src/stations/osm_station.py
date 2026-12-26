@@ -191,7 +191,7 @@ def build(s, r=230.):
     for l, q in LV.items():
         g = unary_union([u['g'].buffer(.03) for u in q['units'] if u['k'] != 'track']) if q['units'] else Polygon()
         q['poly'] = MultiPolygon(polys(unary_union([q['poly'], g]).buffer(.01)))
-        if not q['zh']: q['zh'], q['en'] = ('地面', 'Street level') if l == 0 else ('通道', 'Passages') if l < 0 else ('', '')
+        if not q['zh']: q['zh'], q['en'] = ('地面', 'Street level') if l == 0 else ('', '')
         q['zh_short'] = q['short']
     for q in LV.values():
         for e in q['edges']:

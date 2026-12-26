@@ -94,8 +94,8 @@ Rail (`rail_phys`, which is what gets drawn) runs 6.0 to 6.4 m below the road de
 
 Not within the aim:
 - Axis: Kap Shui Mun road about 3 m beside the middle of the surveyed deck (outer edge up to 1.4 m over the deck edge), Ting Kau about 2.3 m (inside the deck). The mapped road lines and the official mesh disagree; not moved.
-- Haixin is curved, so the axis measure does not apply. At the outer ends of three surveyed Hong Kong meshes the road leaves the mesh surface over a short stretch: Stonecutters up to 20 m (1276 to 1300 m east of mid-span, where the mesh has only a lower surface), Kap Shui Mun up to 8.5 m (614 to 634 m), Ting Kau up to 3.9 m (from 509 m). Not refitted: the mesh is surveyed, only a road profile change could close them.
-- Sai Van, Hong Kong part of Shenzhen Bay and Kap Shui Mun leave the 0.35 m band locally near the ends (up to about 0.7 m), Ting Kau up to 2.2 m. Tsing Ma: axis within 0.3 m in the median, up to 2 m in places.
+- Haixin is curved, so the axis measure does not apply. Stonecutters: at 1276 to 1300 m east of mid-span the mesh has only a lower surface, so the comparison there shows 20 m; the road itself runs through at 67 to 69 m. The road profile faults next to Stonecutters (dip on the Tsing Yi side), Kap Shui Mun (single drop at 627 m) and Ting Kau (step at 575 m) are corrected in the ground layer (`src/ground/gradefix.py`).
+- Sai Van, Hong Kong part of Shenzhen Bay and Kap Shui Mun leave the 0.35 m band locally near the ends (up to about 0.7 m), Ting Kau up to 1.8 m. Tsing Ma: axis within 0.3 m in the median, up to 2 m in places.
 @CHECK@
 ## Sources
 - Footprints, names, heights, floors: [Overture Maps](https://overturemaps.org) buildings, parts, infrastructure, places (OpenStreetMap contributors, ODbL; places CDLA-Permissive).

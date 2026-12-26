@@ -90,6 +90,23 @@ def network():
         json.dump(o, open(p, 'w'))
     return json.load(open(p))
 NET = None
+def level_fix(sl, L, con):
+    """floors whose height in the indoor map contradicts the official city model: data/stations/level_fix.json {slug: {level name: {"z": m above mean sea level, "src": text}}}. The floor moves with everything drawn on it; stairs, escalators and lifts that end on it are stretched between their fixed other end and the new height"""
+    p = A+'/data/stations/level_fix.json'; F = json.load(open(p)).get(sl, {}) if os.path.exists(p) else {}
+    for l in L:
+        if l['en'] not in F or l.get('z_map') is not None: continue
+        o, n = l['z'], float(F[l['en']]['z']); l.update(z_map=o, z=n, z_hkpd=round(n+HKPD, 3), derived=F[l['en']].get('src', True), qz=F[l['en']].get('q', 2))
+        same = [k for k in L if k is not l and abs(k.get('z_map', k['z'])-o) < .8]                      # other floors at that height, exits for example: their stairs stay
+        mine = lambda e: not same or l['poly'].distance(Point(e[:2])) < min(k['poly'].distance(Point(e[:2])) for k in same)
+        for c in con:
+            z = c['p'][:, 2]; a, b = int(z.argmax()), int(z.argmin()); hi, lo = z[a], z[b]; up, dn = abs(hi-o) < .8 and mine(c['p'][a]), abs(lo-o) < .8 and mine(c['p'][b])
+            if up and hi-lo > .85: c['p'][:, 2] = lo+(z-lo)*(n-lo)/(hi-lo)
+            elif dn and hi-lo > .85: c['p'][:, 2] = hi-(hi-z)*(hi-n)/(hi-lo)
+            elif up or dn: c['p'][:, 2] = z+n-o
+    for l in L:                                                        # level names of the survey that contradict the platform numbers of its own edges on that level
+        w, e = re.search(r'Platform (\d)(?! ?[&/,\d])', l['en']), {str(e['no']) for e in l['edges']}
+        if w and len(e) == 1 and w[1] not in e: k = e.pop(); l['zh'] = l['zh'].replace(w[1], k, 1); l['en'] = l['en'].replace(w[1], k, 1)
+    return sorted(L, key=lambda l: l['z'])
 def build(v):
     global NET
     if NET is None: NET = network()
@@ -164,6 +181,7 @@ def build(v):
     con = []
     for t, di, lo, c in NET.get(en.lower(), []):
         q = np.c_[loc(np.array(c)[:, :2]), np.array(c)[:, 2]-HKPD]; con.append(dict(k={'Escalator':'escalator','Staircase':'stairs','Lift':'lift','Stairlift':'stairlift','Ramp':'ramp','Travelator':'travelator'}[t], p=q, paid=lo == 'Paid', dir=di))
+    L = level_fix(slug(en), L, con)
     return dict(slug=slug(en), zh=zh, en=en, venue=v, lon=float(lon), lat=float(lat), ox=ox, oy=oy, lines=at, levels=L, con=con, q=0,
                 source='LandsD 3D Indoor MTR Station Map / 3D Indoor Network (CSDI)', op='mtr')
 def export_levels(path):

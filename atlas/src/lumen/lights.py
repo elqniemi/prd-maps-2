@@ -24,7 +24,7 @@ def road(v0,nv,cls,wid,fl,seed,lit,V,SP,dem,vi,reg,x0,y1,out,PAL,write):
     for k in range(len(v0)):
         c=cls[k]
         if c>17 or SP[c,0]==0 or fl[k]&2 or lit[k]==2: continue
-        s=SP[c]; w=wid[k]; L=s[0]*(.94+.12*h01(seed[k],1)); a=int(v0[k]); m=int(nv[k]); one=(fl[k]&4)!=0; brd=(fl[k]&1)!=0
+        s=SP[c]; w=wid[k]; L=s[0]*(.94+.12*h01(seed[k],1)); a=int(v0[k]); m=int(nv[k]); one=(fl[k]&4)!=0; brd=(fl[k]&1)!=0 and (fl[k]&192)==0; low=(fl[k]&128)!=0
         q=a+m//2; i=min(max(int((V[q,0]-x0)/30),0),vi.shape[1]-1); j=min(max(int((y1-V[q,1])/30),0),vi.shape[0]-1); mv=vi[j,i]; rg=reg[j,i]
         if lit[k]==0:                                                            # rule: share of lit roads grows with the observed radiance
             r=mv/s[3]; p=r*r/(1+r*r)
@@ -44,7 +44,8 @@ def road(v0,nv,cls,wid,fl,seed,lit,V,SP,dem,vi,reg,x0,y1,out,PAL,write):
                 for u in range(2 if wide else 1):
                     e=(1. if u==0 else -1.) if wide else ((1. if t&1 else -1.) if both else side)
                     if write:
-                        o=w*.5+(.2 if brd else .7); x=bx+dy*o*e; y=by-dx*o*e; g=zz if zz==zz else bil(dem,x,y,x0,y1,30.)
+                        o=w*.5+(.2 if brd else .7); x=bx+dy*o*e; y=by-dx*o*e; g=zz if zz==zz and not low else bil(dem,x,y,x0,y1,30.)
+                        if low and zz==zz and zz>g: g=zz
                         if not (g==g): g=2.
                         r=out[n]; r['x']=x-dy*e*1.2; r['y']=y+dx*e*1.2; r['z']=max(g,1.2)+s[1]; r['r']=PAL[col,0]; r['g']=PAL[col,1]; r['b']=PAL[col,2]; r['power']=s[2]*((.35+.5*h01(seed[k],t+20)) if h01(seed[k],t+9000)<.22 else (.82+.36*h01(seed[k],t+20)))   # some stand half behind foliage or are old
                         r['kind']=0; r['dirx']=-dy*e; r['diry']=dx*e; r['q']=2

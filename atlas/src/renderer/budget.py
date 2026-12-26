@@ -23,7 +23,7 @@ for n, g in G.items():
         z = [l[int((i + 0.5) * len(l) / min(N, len(l)))] for i in range(min(N, len(l)))]; d = f"{T}/budget"; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
         json.dump({"grids": {n: dict(folder=n, m_per_px=m, S=g["S"], runs=[[r, c, c] for r, c in z])}}, open(d + "/tiles.json", "w")); s = json.load(open(f"{T}/ref/{'cut' if k == 'cut' else 'city'}/scene.json"))
         s.update(camera=dict(S=g["S"], u0=U0, v0=V0), m_per_px=m); s["out"].update(dir=d, grid=2048, tiles=d + "/tiles.json", set=[n], ribbon_mm=g["ribbon_mm"], jpeg=90); json.dump(s, open(d + "/scene.json", "w")); t = time.time()
-        go = lambda: subprocess.run([B, "render", d + "/scene.json", "--threads", TH], capture_output=True, text=True, env=dict(os.environ, ATLASR_MEM="1", ATLASR_MAXMB="2800", MALLOC_ARENA_MAX="4")); cp = lambda: sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])
+        go = lambda: subprocess.run([B, "render", d + "/scene.json", "--threads", TH], capture_output=True, text=True, env=dict(os.environ, ATLASR_MEM="1", ATLASR_MAXMB=os.environ.get("SCALE_MB", "2800"), MALLOC_ARENA_MAX="4")); cp = lambda: sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])
         a = cp(); r = go(); b = cp(); t = time.time() - t
         if r.returncode: print(r.stderr[-800:]); sys.exit(1)
         go(); c = (b - a) - (cp() - b)  # the second run finds everything finished: start-up only

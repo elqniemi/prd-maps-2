@@ -18,6 +18,7 @@ for o in J['phys']:                                       # tracks beyond the la
     g=np.r_[np.arange(0,s[-1],1.),s[-1]]; LT.setdefault('*',[]).append(np.c_[[np.interp(g,s,P[:,c]) for c in range(3)]].T)
 LT={k:np.vstack(v) for k,v in LT.items()}; KT={k:cKDTree(v[:,:2]) for k,v in LT.items()}
 rows=[];none=[]
+NEW={(q['slug'],q['line'],round(q['rail_indoor'],1)):q['rail_new'] for q in json.load(open('/home/user/prd-atlas/data/raw/rail/tilelevels.json')) if q.get('rail_new') is not None}   # indoor level replaced by the official 3D model
 for s in H:
     n=0
     for l in s['levels']:
@@ -26,7 +27,7 @@ for s in H:
             try: area=shapely.union_all([shapely.make_valid(Polygon(xy(r[0]))) for r in pp])
             except Exception: area=None
         for p in l.get('platforms') or []:
-            n+=1; ed=xy(p['edge']); tc=xy(p['track_centre_est']); se=np.r_[0,np.cumsum(np.hypot(*np.diff(ed,axis=0).T))]; q=np.linspace(.04,.96,30)*se[-1]; E=np.c_[np.interp(q,se,ed[:,0]),np.interp(q,se,ed[:,1])]; el=shapely.LineString(ed); tl=shapely.LineString(tc); zr=l['z_msl']-1.1
+            n+=1; ed=xy(p['edge']); tc=xy(p['track_centre_est']); se=np.r_[0,np.cumsum(np.hypot(*np.diff(ed,axis=0).T))]; q=np.linspace(.04,.96,30)*se[-1]; E=np.c_[np.interp(q,se,ed[:,0]),np.interp(q,se,ed[:,1])]; el=shapely.LineString(ed); tl=shapely.LineString(tc); zr=NEW.get((s['slug'],p['line'],round(l['z_msl']-1.1,1)),l['z_msl']-1.1)
             r=[]
             for e in E:
                 c=np.array(tl.interpolate(tl.project(Point(e))).coords[0]); best=None

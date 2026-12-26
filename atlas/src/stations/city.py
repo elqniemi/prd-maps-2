@@ -90,7 +90,10 @@ def city(M, S, vf, H, G, block, E, phi, path, cap=60., rng=None, glass_ids=None)
             if qg.is_empty or h > 26 and qg.area < (.30 if off else .5)*g.area: S.setdefault('drop', []).extend((i, p) for p in polys(qg)); occ.append(g.intersection(G)); continue
         if not whole and h > 9:                                        # straight cut instead of the curved rim of the opening
             q1 = MultiPolygon([p for p in polys(qg.buffer(-2).simplify(2.4).buffer(2, join_style=2).intersection(qg)) if p.area > 12])
-            if q1.area > .8*qg.area: S.setdefault('drop', []).extend((i, p) for p in polys(qg.difference(q1)) if not p.buffer(-.3).is_empty); qg = q1
+            cutl = qg.boundary.difference(g.boundary.buffer(.5)); q1 = MultiPolygon([p for p in polys(unary_union([q1, qg.difference(cutl.buffer(4.))])) if p.area > 12]) if not cutl.is_empty else qg      # real facades stay where they are
+            if q1.area > .8*qg.area: S.setdefault('drop', []).extend((i, p) for p in polys(qg.difference(q1).buffer(-.45).buffer(.45)) if p.area > .5); qg = q1
+        if not whole and h > 9 and not qg.is_empty:                    # no upright slices where the cut only clips a corner
+            cutl = qg.boundary.difference(g.boundary.buffer(.5)); tip = [p for p in polys(qg.difference(qg.buffer(-1.7, join_style=2).buffer(1.75, join_style=2)).intersection(cutl.buffer(6.))) if p.area > .3]; S.setdefault('drop', []).extend((i, p) for p in tip); q2 = MultiPolygon([p for p in polys(qg.difference(unary_union(tip+[Polygon()]))) if p.area > 12]); qg = q2 if not q2.is_empty else qg
         hs = hv
         if hides(qg, zg, hv) > lim:                                    # solid only as high as it leaves the station free
             a, b = 0., hv
@@ -101,7 +104,7 @@ def city(M, S, vf, H, G, block, E, phi, path, cap=60., rng=None, glass_ids=None)
     n = -1                                                             # towers whose podium is left out are left out too
     while n != len(I): n = len(I); I = [q for q in I if float(q[2]['h0']) < 4 or any(p is not q and p[7].intersection(q[7]).area > .3*q[7].area and float(p[2]['h0']) < float(q[2]['h0'])-1 and p[5] > float(q[2]['h0'])-4 for p in I)]
     lab = street_labels(S, G, unary_union([sweep(g.buffer(0), -vf, hs*c1) for _, g, _, _, hv, hs, _, _ in I if hs > 2]+[over(l, vf, H, cot) for l in S['levels'] if not l['under']]+[Polygon()]), vf); M.part = 13; vehicles(M, cl, Rin.difference(lab), H, rng, S.get('op') == 'mtr' or S.get('reg') == 'HK')
-    done = models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi)
+    done = models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi); S['by_model'] = set(done)
     for i, g, it, zg, hv, hs, inG, _ in I:
         h0 = float(it['h0']); h = float(it['h'])
         if i in done or h0 > cap: continue
@@ -260,6 +263,37 @@ def roof_height(t, g, step=1.):
     if not len(P) or not len(t): return P, top
     k = np.abs((t[:, 1, 0]-t[:, 0, 0])*(t[:, 2, 1]-t[:, 0, 1])-(t[:, 1, 1]-t[:, 0, 1])*(t[:, 2, 0]-t[:, 0, 0])) > .02; t = t[k]; i, j = shapely.STRtree(shapely.points(P)).query(shapely.polygons(t[:, :, :2]), predicate='intersects')
     a, u, v = t[i, 0], t[i, 1]-t[i, 0], t[i, 2]-t[i, 0]; q = P[j]-a[:, :2]; d = u[:, 0]*v[:, 1]-u[:, 1]*v[:, 0]; x, y = (q[:, 0]*v[:, 1]-q[:, 1]*v[:, 0])/d, (u[:, 0]*q[:, 1]-u[:, 1]*q[:, 0])/d; np.maximum.at(top, j, a[:, 2]+x*u[:, 2]+y*v[:, 2]); return P, top
+def walled(t, q, other, z, H, zb):
+    """share of the outline of a house that has a wall in the model at height z; sides against a neighbour of that height do not count"""
+    a = t[(t[:, :, 2].min(1) < z) & (t[:, :, 2].max(1) > z)]; sg = []
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        f = (z-a[:, i, 2])/np.where(a[:, j, 2] == a[:, i, 2], 1e-9, a[:, j, 2]-a[:, i, 2]); p = a[:, i, :2]+(a[:, j, :2]-a[:, i, :2])*f[:, None]; p[(f < 0) | (f > 1)] = np.nan; sg.append(p)
+    P = np.stack(sg, 1); k = np.isnan(P[:, :, 0]).sum(1) == 1; P = P[k]; P = P[~np.isnan(P[:, :, 0])].reshape(-1, 2, 2); B = [p_.exterior for p_ in polys(q[1])]
+    if not len(P) or not B: return 0.
+    X = shapely.points([b.interpolate(x).coords[0][:2] for b in B for x in np.arange(0, b.length, 1.)]); T = shapely.STRtree(shapely.linestrings(P)); d = np.full(len(X), 99.); ij, dd = T.query_nearest(X, return_distance=True, all_matches=False); d[ij[0]] = dd
+    for r in other:
+        if r[3]-zb+min(r[5], float(r[2]['h'])) > z-1: d[shapely.distance(X, r[7]) < 1.2] = 0
+    return float((d < 3.2).mean())
+def near_cut(q, g):
+    """part of a house on the block with a margin for the relief of its facades, but none along the cut"""
+    c = q.boundary.difference(g.boundary.buffer(.6)); return q.buffer(.8, join_style=2).difference(c.buffer(1.6, cap_style='flat').difference(q.buffer(.2, join_style=2)))
+def stubs(t, H, zb, area, houses, reach=4., most=250.):
+    """canopies cut by the edge of the block: only the part close to a drawn house stays. Large decks (footbridges) are not touched"""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    g = t.mean(1); P = shapely.points(t.reshape(-1, 3)[:, :2]); shapely.prepare(houses); d = shapely.distance(P, houses).reshape(-1, 3); out = np.zeros(len(t), bool)
+    q = np.flatnonzero((d.max(1) > .8) & (t[:, :, 2].min(1)+zb-H(g[:, :2]) > 2.2))
+    if not len(q): return out
+    _, k = np.unique(np.round(t[q].reshape(-1, 3)/.4).astype(int), axis=0, return_inverse=True); k = k.reshape(-1, 3); n = k.max()+1; c = connected_components(coo_matrix((np.ones(2*len(k)), (np.r_[k[:, 0], k[:, 1]], np.r_[k[:, 1], k[:, 2]])), shape=(n, n)), False)[1][k[:, 0]]
+    ga = np.linalg.norm(np.cross(t[q][:, 1]-t[q][:, 0], t[q][:, 2]-t[q][:, 0]), axis=1)/2; cut = shapely.distance(P.reshape(-1, 3)[q].ravel(), area.boundary).reshape(-1, 3).min(1) < .45; hit = np.bincount(c, cut, minlength=n) > 0; tot = np.bincount(c, ga, minlength=n)[c]; out[q] = hit[c] & ((tot < most) & (d[q].max(1) > reach) | (tot < 20.)); return out
+def loose(t, H, zb, most=60., gap=.8):
+    """small remains of canopies, signs and balconies that touch nothing after the cut: they would hang in the air"""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; from scipy.spatial import cKDTree
+    _, k = np.unique(np.round(t.reshape(-1, 3)/.3).astype(int), axis=0, return_inverse=True); k = k.reshape(-1, 3); n = k.max()+1; c = connected_components(coo_matrix((np.ones(2*len(k)), (np.r_[k[:, 0], k[:, 1]], np.r_[k[:, 1], k[:, 2]])), shape=(n, n)), False)[1][k[:, 0]]
+    ga = np.linalg.norm(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]), axis=1)/2; tot = np.bincount(c, ga, minlength=n); lowest = np.full(len(tot), 1e9); g = t.mean(1); np.minimum.at(lowest, c, t[:, :, 2].min(1)+zb-H(g[:, :2])); small = (tot[c] < most) & (lowest[c] > 1.5)
+    if not small.any(): return small
+    m = np.minimum(np.ceil(ga/.3).astype(int)+1, 6000); r = np.random.default_rng(3); i = np.repeat(np.arange(len(t)), m); u, v = r.random((2, len(i))); f = u+v > 1; u[f], v[f] = 1-u[f], 1-v[f]      # points on all faces
+    P = np.r_[t[i, 0]+u[:, None]*(t[i, 1]-t[i, 0])+v[:, None]*(t[i, 2]-t[i, 0]), t.reshape(-1, 3)]; cp = np.r_[c[i], np.repeat(c, 3)]; T = cKDTree(P); q = np.flatnonzero(small[np.r_[i, np.repeat(np.arange(len(t)), 3)]]); nb = T.query(P[q], k=24, distance_upper_bound=gap)[1]; a = np.repeat(cp[q], 24); nb = nb.ravel(); ok = nb < len(P); a, b = a[ok], cp[nb[ok]]; ok = a != b
+    N = len(tot); grp = connected_components(coo_matrix((np.ones(ok.sum()), (a[ok], b[ok])), shape=(N, N)), False)[1]; ta = np.bincount(grp, tot); lo = np.full(len(ta), 1e9); np.minimum.at(lo, grp, lowest); return (ta[grp[c]] < most) & (lo[grp[c]] > 1.5)      # pieces that touch each other count as one
 def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
     """official building models (landmarks and city sheets) with their facade photographs, opened together with the ground. returns the footprints they replace"""
     import proj; done = set(); byid = {}
@@ -270,17 +304,27 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
         m = lm[k]; p = A+f"models/{m['slug']}.npz"
         if not os.path.exists(p): continue
         x, y = proj.ll2xy(m['lon'], m['lat']); x, y = float(x)-S['ox'], float(y)-S['oy']; bb = m.get('bbox'); d = np.load(p); v = d['v'].astype(float); r = np.radians(m.get('rot', 0) or 0); v = np.c_[v[:, 0]*np.cos(r)+v[:, 1]*np.sin(r)+x, -v[:, 0]*np.sin(r)+v[:, 1]*np.cos(r)+y, v[:, 2]]; tile = m.get('kind') == 'tile'; f = d['f'].astype(int)
-        area = unary_union([G]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(unary_union([p.buffer(.5) for i, p in S.get('drop', [])]+[Polygon()])); area = unary_union([area]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(free); area = MultiPolygon([p for p in polys(area) if p.area > .5]); x0, y0, x1, y1 = area.bounds; a = v[f]; w = np.flatnonzero((a[:, :, 0].max(1) > x0) & (a[:, :, 0].min(1) < x1) & (a[:, :, 1].max(1) > y0) & (a[:, :, 1].min(1) < y1)); t = a[w]
+        area = unary_union([G]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(unary_union([p.buffer(.5) for i, p in S.get('drop', [])]+[Polygon()])); area = unary_union([area]+[q[1].buffer(1.6) for q in Q if q[6] == 1.]).difference(free); area = area.difference(unary_union([q[7].buffer(.3) for q in Q]).difference(unary_union([near_cut(q[1], q[7]) for q in Q]))); area = area.intersection(area.buffer(-.9, join_style=2).buffer(.95, join_style=2)); area = MultiPolygon([p for p in polys(area) if p.area > 3]); x0, y0, x1, y1 = area.bounds; a = v[f]; w = np.flatnonzero((a[:, :, 0].max(1) > x0) & (a[:, :, 0].min(1) < x1) & (a[:, :, 1].max(1) > y0) & (a[:, :, 1].min(1) < y1)); t = a[w]
         if os.environ.get('STN_DBG'): print('MODEL', m['slug'], m.get('kind'), [(q[0], round(q[7].area), round(q[1].area), q[6], round(q[5]), [round(v) for v in q[7].bounds]) for q in Q], 'area parts', len(polys(area)))
         if not len(w): continue
         zabs = float(m['z0']) if m.get('z0') is not None else 0.; zb = 0. if tile or m.get('zref') else float(H([[x, y]])[0]); t[:, :, 2] += (zabs if tile else 0.)
-        c = t.mean(1); T = shapely.STRtree([q[7] for q in Q]); nz = np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0])[:, :2]; nz /= np.linalg.norm(nz, axis=1)[:, None]+1e-6; ij = T.query(shapely.points(c[:, :2]-nz*.7), predicate='intersects'); mis = np.setdiff1d(np.arange(len(t)), ij[0]); j2 = T.query(shapely.points(c[mis, :2]), predicate='dwithin', distance=2.5); ij = np.c_[ij, np.array([mis[j2[0]], j2[1]])]; own_ = np.full(len(t), -1); own_[ij[0]] = ij[1]; ztop = np.full(len(t), -1e9); np.maximum.at(ztop, ij[0], np.array([q[3]+(q[5] if q[5] < q[2]['h']-.5 else q[5]+30) for q in Q])[ij[1]]); ztop[own_ < 0] = 1e9; ztop -= zb   # height above which the building would hide the station or leave the page
+        c = t.mean(1); T = shapely.STRtree([q[7] for q in Q]); nz = np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0])[:, :2]; nz /= np.linalg.norm(nz, axis=1)[:, None]+1e-6; ij = T.query(shapely.points(c[:, :2]-nz*.7), predicate='intersects'); mis = np.setdiff1d(np.arange(len(t)), ij[0]); j2 = T.query(shapely.points(c[mis, :2]), predicate='dwithin', distance=2.5); ij = np.c_[ij, np.array([mis[j2[0]], j2[1]])]; own_ = np.full(len(t), -1); own_[ij[0]] = ij[1]; ztop = np.full(len(t), -1e9); cap_ = [q[3]+(q[5] if q[5] < q[2]['h']-.5 else q[5]+30) for q in Q]; cap_ = np.array([c_ if q[5] < q[2]['h']-.5 else max([c_]+[cap_[j] for j, r in enumerate(Q) if r is not q and r[7].distance(q[7]) < 1.]) for c_, q in zip(cap_, Q)]); np.maximum.at(ztop, ij[0], cap_[ij[1]]); ztop[own_ < 0] = 1e9; ztop -= zb   # height above which the building would hide the station or leave the page
+        if tile:                                                       # upper storeys and balconies hang far over the pavement: a face outside all footprints belongs to the nearest house, counting also those that are not shown
+            has = {q[0] for q in Q}; oth_ = [(g, it) for i, g, it in buildings(S, area.buffer(15)) if i not in has]; al_ = shapely.STRtree([q[7] for q in Q]+[g for g, _ in oth_]); up_ = np.abs(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0])[:, 2]) > .8*np.linalg.norm(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]), axis=1); g0 = float(H([[0., 0.]])[0])
+            near_ = np.setdiff1d(mis, al_.query(shapely.points(c[:, :2]-nz*.7), predicate='intersects')[0]); (a_, b_), dd = al_.query_nearest(shapely.points(c[near_, :2]), return_distance=True, all_matches=False); a_ = near_[a_]; lim = np.where(up_[a_] | (d['ti'][w][a_] < 0 if 'ti' in d.files else True), 2.5, np.where(t[a_][:, :, 2].max(1)-g0 > 4, 7., 2.5)); own_[mis] = -1; k_ = (dd < lim) & (b_ < len(Q)); own_[a_[k_]] = b_[k_]
+            tz = t[:, :, 2].max(1); hr = np.array([q[3]+1.1*float(q[2]['h'])+5 for q in Q]+[1e9]); hi = np.flatnonzero(tz > hr[own_])      # faces far above the roof of a podium belong to the tower on it
+            for z_ in np.unique(np.floor(tz[hi]/10)):
+                h_ = hi[np.floor(tz[hi]/10) == z_]; cand = [j for j in range(len(Q)) if hr[j]+4 >= tz[h_].max()]
+                if cand: (a_, b_), dd = shapely.STRtree([Q[j][7] for j in cand]).query_nearest(shapely.points(c[h_, :2]), return_distance=True, all_matches=False); k_ = dd < 7; own_[h_[a_[k_]]] = np.array(cand)[b_[k_]]
+            own_[tz > hr[own_]+9] = -1
         if tile:                                                       # a house of a city sheet is shown as surveyed where it stands whole on the block; a cut one keeps the drawn closed facade in its sampled colours
-            ga = np.linalg.norm(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]), axis=1); up = np.abs(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0])[:, 2]) > .8*ga; cl = d['c'][w].astype(float); gl = np.isin(d['m'][w], (1, 7)); part_ = []; ph_ = d['ti'][w] >= 0 if 'ti' in d.files else np.zeros(len(w), bool); foto = [ga[ph_ & (own_ == j)].sum() > .3*ga[own_ == j].sum() for j in range(len(Q))]; wh = [bool(foto[j]) or (q[6] > .995 and q[5] >= q[2]['h']-.5) for j, q in enumerate(Q)]   # photographed facades always come from the sheet
+            ga = np.linalg.norm(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]), axis=1); up = np.abs(np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0])[:, 2]) > .8*ga; cl = d['c'][w].astype(float); gl = np.isin(d['m'][w], (1, 7)); part_ = []; fill_ = {}; ph_ = d['ti'][w] >= 0 if 'ti' in d.files else np.zeros(len(w), bool); foto = [ga[ph_ & (own_ == j)].sum() > .3*ga[own_ == j].sum() for j in range(len(Q))]; wh = [bool(foto[j]) or (q[6] > .995 and q[5] >= q[2]['h']-.5) for j, q in enumerate(Q)]   # photographed facades always come from the sheet
             for j, q in enumerate(Q):                                  # a terraced house whose party wall belongs to a neighbour is an open shell: not used either
-                if not wh[j] or foto[j]: continue
+                if not wh[j]: continue
                 u_ = t[own_ == j]; b0, b1 = q[3]-zb+float(q[2]['h0']), q[3]-zb+float(q[2]['h']); vv_, ff_ = u_.reshape(-1, 3), np.arange(3*len(u_)).reshape(-1, 3)
-                wh[j] = len(u_) > 8 and min(section(vv_, ff_, b0+(b1-b0)*k_).area for k_ in (.25, .55, .8)) > .72*q[1].area
+                sc_ = min(section(vv_, ff_, b0+(b1-b0)*k_).area for k_ in (.25, .55, .8)) if len(u_) > 8 else 0.
+                wh[j] = sc_ > .72*q[1].area if not foto[j] else (q[1].area > 90 or q[6] > .995) and (sc_ > .45*q[1].area or min(walled(t, q, [r for r in Q if r is not q], b0+(b1-b0)*k_, H, zb) for k_ in (.3, .75)) > .5); foto[j] = foto[j] and wh[j]
+                if os.environ.get('STN_DBG') and ph_[own_ == j].any(): print('SHELL', q[0], 'whole', wh[j], round(q[1].area), 'h', round(b1-b0), [round(walled(t, q, [r for r in Q if r is not q], b0+(b1-b0)*k_, H, zb), 2) for k_ in (.3, .75)], [round(v) for v in q[1].bounds])
             oth = [g for i, g, it in buildings(S, area.buffer(4)) if i not in {q[0] for q in Q}]; ot = shapely.STRtree(oth) if oth else None
             for j, q in enumerate(Q):                                  # beside a house that is left out the shared wall and the awnings would hang in the air
                 if wh[j] and not foto[j] and ot is not None: wh[j] = all(q[1].buffer(.4).intersection(oth[i]).area < 1. for i in ot.query(q[1], predicate='dwithin', distance=.4))
@@ -288,7 +332,10 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
                 for a_, b_ in T.query([q[7] for q in Q], predicate='intersects').T:
                     if wh[a_] and not foto[a_] and not wh[b_] and Q[a_][7].intersection(Q[b_][7]).area > 6: wh[a_] = False
             for j, q in enumerate(Q):
-                if wh[j]: part_.append(j); continue
+                if wh[j]:
+                    part_.append(j); wl_ = (own_ == j) & ~up
+                    if foto[j] and wl_.any() and min(walled(t, q, [r for r in Q if r is not q], q[3]-zb+float(q[2]['h0'])+(float(q[2]['h'])-float(q[2]['h0']))*k_, H, zb) for k_ in (.3, .75)) < .93: fill_[q[0]] = np.average(cl[wl_], axis=0, weights=ga[wl_])
+                    continue
                 a_, b_ = (own_ == j) & ~up, (own_ == j) & up
                 if ga[a_].sum() > 60: S.setdefault('tcol', {})[q[0]] = (np.average(cl[a_], axis=0, weights=ga[a_]), np.average(cl[b_], axis=0, weights=ga[b_]) if ga[b_].sum() > 10 else None, float(np.average(gl[a_], weights=ga[a_])))
             own_ = np.array([part_.index(o) if o in part_ else -1 for o in range(len(Q))]+[-1])[own_]; Q = [Q[j] for j in part_]
@@ -304,16 +351,21 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
         if tile:                                                       # street structures of which only a stub stands on the block
             from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
             n_ = len(kv); cc = connected_components(coo_matrix((np.ones(2*len(kf)), (np.r_[kf[:, 0], kf[:, 1]], np.r_[kf[:, 1], kf[:, 2]])), shape=(n_, n_)), False)[1][kf[:, 0]]; io = shapely.contains_xy(area, c[:, 0], c[:, 1]); tot = np.bincount(cc, ga); part = np.bincount(cc, ga*io)/np.maximum(tot, 1e-9); wd = np.bincount(cc, ga*io)/2; keep &= (own_ >= 0) | (part[cc] > .25) | (wd[cc] > 600)
-            o_ = own_ < 0; c2 = connected_components(coo_matrix((np.ones(2*o_.sum()), (np.r_[kf[o_][:, 0], kf[o_][:, 1]], np.r_[kf[o_][:, 1], kf[o_][:, 2]])), shape=(n_, n_)), False)[1][kf[:, 0]]; k_ = keep & o_; a2 = np.bincount(c2[k_], ga[k_], minlength=n_); u2 = np.bincount(c2[k_], (ga*up)[k_], minlength=n_); keep &= ~o_ | ((a2[c2] > 160) & (u2[c2] > .3*a2[c2]))   # decks of footbridges and roads stay, loose walls and awnings of houses that are not shown go
+            o_ = own_ < 0; hs_ = [g for i, g, it in buildings(S, area.buffer(15))]
+            if hs_: z = np.flatnonzero(o_ & (t[:, :, 2].max(1)-float(H([[0., 0.]])[0]) > 9)); keep[z[np.unique(shapely.STRtree(hs_).query(shapely.points(c[z, :2]), predicate='dwithin', distance=7.)[0])]] = False
+            c2 = connected_components(coo_matrix((np.ones(2*o_.sum()), (np.r_[kf[o_][:, 0], kf[o_][:, 1]], np.r_[kf[o_][:, 1], kf[o_][:, 2]])), shape=(n_, n_)), False)[1][kf[:, 0]]; k_ = keep & o_; a2 = np.bincount(c2[k_], ga[k_], minlength=n_); u2 = np.bincount(c2[k_], (ga*up)[k_], minlength=n_); keep &= ~o_ | ((a2[c2] > 160) & (u2[c2] > .3*a2[c2]))   # decks of footbridges and roads stay, loose walls and awnings of houses that are not shown go
         t, w, ztop = t[keep], w[keep], ztop[keep]; n0 = len(w)
         if not n0: continue
-        uv = d['uv'][w].astype(float) if 'uv' in d.files else np.zeros((n0, 3, 2)); t, uv, at, rim = clipmesh(t, uv, np.arange(n0), area, ztop); z = ~thin(t, vf, phi, .09) if len(t) else np.zeros(0, bool); t, uv, at = t[z], uv[z], at[z]; src = w[at]; n = len(t)
+        uv = d['uv'][w].astype(float) if 'uv' in d.files else np.zeros((n0, 3, 2)); t, uv, at, rim = clipmesh(t, uv, np.arange(n0), area, ztop); z = ~thin(t, vf, phi, .09) if len(t) else np.zeros(0, bool); t, uv, at = t[z], uv[z], at[z]; z = ~stubs(t, H, zb, area, unary_union([q[1] for q in Q])) if len(t) else np.zeros(0, bool); t, uv, at = t[z], uv[z], at[z]; z = ~loose(t, H, zb) if len(t) else np.zeros(0, bool); t, uv, at = t[z], uv[z], at[z]; src = w[at]; n = len(t)
         if not n: continue
         ti = d['ti'][src] if 'ti' in d.files else np.full(n, -1); mm = d['m'][src]; ph = ti >= 0; col = d['c'][src].astype(float); col = np.where(ph[:, None], 232., col*.80+np.array(hx('#DEDEDB'))*.20); mat = np.where(ph, PHOTO, np.where(mm == 1, GLASS, np.where((mm == 6) | (mm == 7), FACADE, MATTE))); f0 = sum(map(len, M.f)); od = np.argsort(np.where(ph, ti, -1), kind='stable'); t, uv, ti, mat, col, ph = t[od], uv[od], ti[od], mat[od], col[od], ph[od]
         nt = np.minimum(d['e'][src][od].astype(float)*1.2, 4.) if 'e' in d.files else None; M.part = 13; M.add(np.c_[t.reshape(-1, 3)[:, :2], np.full(3*n, zb), t.reshape(-1, 3)[:, 2]], np.arange(3*n).reshape(-1, 3), col, mat=mat, nt=nt); cutfaces(M, rim, area, zb)
         for j in np.unique(ti[ph]): z = np.flatnonzero(ti == j); M.tex.append((f0+int(z[0]), A+f"models/{m['slug']}_t{j}.jpg", uv[z[0]:z[-1]+1]))
         for q in Q:                                                    # storeys in the cut, closed top
             i, g, it, zg, hv, hs, inG, _ = q; done.add(i); drawn.add(i); h = float(it['h']); h0 = float(it['h0']); gg = MultiPolygon(polys(g.buffer(-.25)))
+            if tile and q[0] in fill_ and not gg.is_empty:             # a side without a wall in the sheet (it belongs to a neighbour): plain wall just behind the photographed ones
+                kn = full[shapely.intersects(shapely.box(*g.bounds), shapely.points(full.mean(1)[:, :2]))]; th = roof_height(kn, gg)[1] if len(kn) else np.zeros(0); th = th[th > -1e8]; zr = min(float(np.percentile(th, 20))+zb-zg-1., hs) if len(th) else 0; wc = .85*fill_[q[0]]
+                if zr > h0+3: M.prism(MultiPolygon(polys(g.buffer(-.7))), zg, h0, zr, tuple(wc), tuple(wc))
             if inG < 1.:
                 near_ = full[shapely.intersects(shapely.box(*g.buffer(1.5).bounds), shapely.polygons(full[:, :, :2]))] if len(full) else full; vv, ff = near_.reshape(-1, 3), np.arange(3*len(near_)).reshape(-1, 3)
                 Pr, top_ = roof_height(near_, gg)

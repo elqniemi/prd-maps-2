@@ -34,6 +34,7 @@ for n,(o,X) in enumerate(tracks()):
     d=np.hypot(*np.diff(X[:,:2],axis=0).T); X=X[np.r_[True,d>.05]]; d=np.hypot(*np.diff(X[:,:2],axis=0).T); s=np.r_[0,np.cumsum(d)]; g=T[group(o)]; g['km']+=s[-1]/1000
     if len(X)<2: continue
     L=LIM.get(o['rail'],.04); at=lambda t:[round(float(np.interp(t,s,X[:,i])),1) for i in(0,1,2)]
+    if o['rail']=='rail' and set(o['lines'])&{'GZ18','GZ22','GH','GZ18S'}: L=.03        # 160 km/h metro lines, assumed class limit
     if L==.04 and o['lines'] and SY[o['lines'][0]][1] in('ic','hsr'): L=.025
     if L==.04 and o['lines'] and SY[o['lines'][0]][1]=='tram': L=.07
     tag=(','.join(o['lines']) or (o['name'] or o['kind']),o['status'])

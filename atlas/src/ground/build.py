@@ -20,14 +20,17 @@ def num(s,d=np.nan):
 def layer(t):
     try: return max(-9,min(9,int(float(t.get('layer',0)))))
     except ValueError: return 0
+def newsea():
+    p=A+'/src/terrain/sea_corrections.geojson'
+    if not os.path.exists(p): return None
+    return shapely.union_all([shapely.transform(shapely.geometry.shape(f['geometry']),lambda q:np.column_stack(ll2xy(q[:,0],q[:,1]))) for f in json.load(open(p))['features']]).buffer(.5,join_style='mitre')
 def seacut(G,C,S,H,L,N):
     """land areas are cut where the terrain layer turned unbuilt reclamation back into sea (src/terrain/sea_corrections.geojson); water, tidal flats, piers, dams, breakwaters and bridge decks stay"""
-    p=A+'/src/terrain/sea_corrections.geojson'
-    if not os.path.exists(p): return G,C,S,H,L,N
-    sea=shapely.union_all([shapely.transform(shapely.geometry.shape(f['geometry']),lambda q:np.column_stack(ll2xy(q[:,0],q[:,1]))) for f in json.load(open(p))['features']]).buffer(.5,join_style='mitre')
+    sea=newsea()
+    if sea is None: return G,C,S,H,L,N
     k=np.nonzero(shapely.intersects(G,sea)&~np.isin(C,(11,22,23,24,25,26,27,42,43,44)))[0]
     if not len(k): return G,C,S,H,L,N
-    a0=shapely.area(G[k]); R_=shapely.difference(G[k],sea); P,j=shapely.get_parts(R_,return_index=True); m=(shapely.get_type_id(P)==3)&(shapely.area(P)>100); P,j=P[m],k[j[m]]; o=np.ones(len(G),bool); o[k]=False; ix=np.r_[np.nonzero(o)[0],j]
+    a0=shapely.area(G[k]); R_=shapely.difference(G[k],sea); P,j=shapely.get_parts(R_,return_index=True); m=(shapely.get_type_id(P)==3)&(shapely.area(P)>np.maximum(100,.02*a0[j])); P,j=P[m],k[j[m]]; o=np.ones(len(G),bool); o[k]=False; ix=np.r_[np.nonzero(o)[0],j]
     say('areas cut by new sea',len(k),'left',len(j),'ha removed',round((a0.sum()-shapely.area(P).sum())/1e4,1)); return np.concatenate([G[o],P]),C[ix],S[ix],H[ix],L[ix],[N[i] for i in ix]
 def areas():
     G=[];C=[];S=[];H=[];L=[];N=[]; f=pq.ParquetFile(R+'areas.parquet'); clip=shapely.box(X0,Y0,X1,Y1)
@@ -93,7 +96,10 @@ def lines():
             X.append(ge[i]); M.append((int(ids[i]),c,w,layer(t),(1 if br else 0)|(2 if tu else 0)|(4 if ow else 0)|(16 if t.get('bridge')=='viaduct' else 0),int(min(max(ln,0),20)),num(t.get('height'),0.),bool(not br and (layer(t)>0 or num(t.get('level'),0)>0))))
             NM.append((t.get('name'),t.get('name:en'),t.get('ref'),t.get('bridge:name')))
     X=np.array(X,object); M=np.array(M,dtype=[('id','i8'),('c','u1'),('w','f4'),('l','i1'),('f','u1'),('n','u1'),('h','f4'),('up','?')]); say('lines read',len(X))
-    clip=(X0-500,Y0-500,X1+500,Y1+500); bd=shapely.bounds(X); k=(bd[:,2]>clip[0])&(bd[:,0]<clip[2])&(bd[:,3]>clip[1])&(bd[:,1]<clip[3]); X,M=X[k],M[k]; NM=[NM[i] for i in np.nonzero(k)[0]]
+    clip=(X0-500,Y0-500,X1+500,Y1+500); bd=shapely.bounds(X); k=(bd[:,2]>clip[0])&(bd[:,0]<clip[2])&(bd[:,3]>clip[1])&(bd[:,1]<clip[3]); X,M=X[k],M[k]; NM=[NM[i] for i in np.nonzero(k)[0]]; sea=newsea()
+    if sea is not None:                                                    # roads and tracks on the ground end where reclaimed land was turned back into sea
+        k=np.nonzero(shapely.intersects(X,sea)&((M['c']<=28)|(M['c']>=39))&((M['f']&3)==0))[0]
+        if len(k): P,j=shapely.get_parts(shapely.difference(X[k],sea),return_index=True); q=shapely.length(P)>5; P,j=P[q],k[j[q]]; o=np.ones(len(X),bool); o[k]=False; ix=np.r_[np.nonzero(o)[0],j]; say('lines cut by new sea',len(k),'parts left',len(j),'ids',M['id'][k].tolist()); X=np.concatenate([X[o],P]); M=M[ix]; NM=[NM[i] for i in ix]
     br=(M['f']&1)>0; import deckfix; deckfix.straighten(X,M['id'],ll2xy); OV=deckfix.overrides(); GROUND=[]
     # stairs that touch a footbridge get an absolute height too (flag 32): steep edges in the foot graph, so the deck is not pulled down to the ground there
     ends=lambda ix:np.round(np.concatenate([shapely.get_coordinates(shapely.get_point(X[ix],0)),shapely.get_coordinates(shapely.get_point(X[ix],-1))])*4).astype('i8'); hk=lambda q:(q[:,0]+10**7)*(2*10**8)+q[:,1]+10**7

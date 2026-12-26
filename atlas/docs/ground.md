@@ -13,7 +13,7 @@ Rebuild everything in the right order: `src/ground/all.sh <osm.pbf>` (about 5 mi
 - `ar_items.npy` structured `x0,y0,x1,y1 f4 | ring0 u4 | nring u2 | cls u1 | pr u1 | area f4 | h f4 | layer i1 | seed u4 | q u1`; `ar_rings.npy` u4 [M,2] (vertex start, count; first ring outer CCW, holes CW, open), `ar_verts.npy` f4 [K,2].
   **Items are already in painter's order** (`pr` ascending, then large before small): draw them in index order. `h` only for storage tanks (47) and tagged piers.
 - `ln_items.npy` structured `x0,y0,x1,y1 f4 | cls u1 | width f4 | layer i1 | flags u1 | lanes u1 | v0 u4 | nv u4 | h f4 | seed u4`; `ln_verts.npy` f4 [K,3] x,y,z.
-  flags: 1 bridge, 2 tunnel, 4 one-way, 8 watercourse centreline that already lies in mapped water (skip when drawing), 16 viaduct, 32 stair or approach ramp that joins a footbridge (z filled, draw as stair/ramp slab on supports). z = absolute deck height for bridges, NaN = drape on terrain (~400 odd bridges such as pipelines and dams stay NaN; tunnels are also NaN: draw dashed or hide). Bridge vertices are at most 20 m apart. `h` = tagged height (walls, tree rows, power lines), 0 unknown.
+  flags: 1 bridge, 2 tunnel, 4 one-way, 8 watercourse centreline that already lies in mapped water (skip when drawing), 16 viaduct, 32 stair or approach ramp that joins a footbridge (z filled, draw as stair/ramp slab on supports), 64 embankment (with 1: raised road on fill, no piers), 128 cutting (with 1: road below the 30 m terrain, z filled; a renderer that keeps lines above the terrain shows it on the surface). z = absolute deck height for bridges, NaN = drape on terrain (~400 odd bridges such as pipelines and dams stay NaN; tunnels are also NaN: draw dashed or hide). Bridge vertices are at most 20 m apart. `h` = tagged height (walls, tree rows, power lines), 0 unknown.
   Items sorted by 2 km tile of the bbox centre.
 - `ar_tiles.npy` / `ln_tiles.npy` i8 [120,143,2] = (start,count) into `ar_tileidx.npy` / `ln_tileidx.npy` (u4 item indices): every item is listed in **every** 2 km tile its bbox touches (area indices ascending = draw order).
 - `pt_items.npy` structured `x f4 | y f4 | cls u1 | h f4 | seed u4` (h: tagged height; for peaks the elevation).
@@ -32,6 +32,9 @@ Sea, tidal water and land/sea boundary come from the terrain module (`land_mask_
 - Long-span bridges with a landmark model: the deck level is set per bridge (`bridge_overrides.json` → `shared_deck`: Fulong Xijiang, Haiyin, Hedong, Huangpu N, Jiefang, Liede, Mingzhu Bay, Panyu, Panzhong, Xinguang, Yajisha, Dongping, Honghe, Nobre de Carvalho, Shenzhen Bay; `bridges_src.py`: Sai Van, Friendship, Macau Bridge), flat over the main span, 3 % ramps, up to 6 % where the bridge is short; source and q in each entry, table in `docs/landmarks_gz.md`. On the upper West River the flood reserve is larger than 2.3 m (highest navigable level 11.5 m at the Zhuhai–Zhaoqing railway bridge, 4.2 m at Wudou Bridge on the Dongping waterway); used for Fulong and Dongping only, so Jiujiang and Jiangshun may be some metres too low (q 2).
 - Tsing Ma, Kap Shui Mun, Ting Kau, Stonecutters: road surface of the official LandsD 3D map mesh every 20 m (`official_decks.json`, q 0), put in by `hkmerge.py lines`. Mid-span: Tsing Ma 76.1 m, Kap Shui Mun 57.7 m, Ting Kau 71.6 m, Stonecutters 86.3 m. Service lanes and railway of the two double-deck bridges 6.2 m below (estimated).
 - `lay` (Haixin footbridge: given height along the axis), `lower_deck` (Sai Van enclosed lanes 6.2 m below the upper deck), `steep_ramps`: last corrections in `deckfix.py`.
+- Gradient limit (`gradefix.py`, last height step): motorway 6 %, trunk 8 %, primary 10.5 % on bridges and their ramps; slip roads and minor roads keep their own gradient. Linear program per connected area: smallest sum of height changes, weighted by length; shared end points stay shared; published decks, surveyed long spans and decks over water stay, 5.8 m clearance is kept at crossings where it was there before. Heights that meet the limit are not touched. Where a deck ended at a bare abutment 4 to 8 m above the ground, the adjoining ground way is split and its raised part becomes an embankment (flags 1|64; plain bridge above 8 m), a sunken part a cutting (1|128). About 7 km of cuttings lie more than 20 m below the terrain model, mostly mapped bridges on ridges, where the terrain model is wrong or older than the road; they stay cuttings, because no tunnel is mapped there. Ground parts may keep terrain slopes up to 11.5 %. All results of this step are estimates (q 2). `refit` in `bridge_overrides.json`: Stonecutters, Tsing Yi approach, where the survey fit had dropped onto the hillside before the Nam Wan Tunnel portal (now straight between the sound ends).
+- Left over: 46 motorway places (0.7 km), 10 trunk (0.2 km) and 3 primary (40 m) steeper than 12 % over 30 m, where a ramp returns to steep 30 m terrain; before the step it was 433, 217 and 233 places. A second pass gives such places 600 m instead of 160 to 300 m to level out. Ground roads away from bridges are draped on the terrain and not checked.
+- New sea (`src/terrain/sea_corrections.geojson`, terrain module): `build.py` cuts land areas and roads on the ground with these outlines (Macau Area D and seven smaller places); water, tidal flats, piers, dams and bridge decks stay.
 - Parallel carriageways of one named bridge, less than 40 m apart and on the same layer, get one common height (`deckfix.py`). Pairs more than 1 m apart away from the abutments: 62,696 before, 484 after. The rest are motorways on slopes where one carriageway stands on the ground; list with maximum difference per bridge: `data/raw/ground/parallel_decks.json`.
 - `bridge_overrides.json`: Honghe Bridge straightened between the pylons (Sentinel-2), Jinhai Bridge road and railway on one deck at 30.2 m.
 - Pylons of the big mainland bridges: measured on Sentinel-2 (pos_q 1).
@@ -127,7 +130,7 @@ overpass-api.de (OSM tag queries, `https://overpass-api.de/api/interpreter`) –
 | 27 | tidal flat | 196,186,160 | 32 | 156 |
 | 28 | woodland | 98,138,84 | 20 | 26197 |
 | 29 | scrub / heath | 146,168,112 | 21 | 2970 |
-| 30 | grass / meadow | 168,198,132 | 26 | 16067 |
+| 30 | grass / meadow | 168,198,132 | 26 | 16059 |
 | 31 | farmland | 200,208,146 | 14 | 7224 |
 | 32 | orchard / nursery | 150,184,110 | 15 | 585 |
 | 33 | greenhouse horticulture | 218,226,222 | 16 | 107 |
@@ -136,7 +139,7 @@ overpass-api.de (OSM tag queries, `https://overpass-api.de/api/interpreter`) –
 | 36 | commercial land | 224,206,204 | 11 | 7233 |
 | 37 | school / campus | 226,216,190 | 43 | 8659 |
 | 38 | hospital grounds | 228,204,200 | 43 | 933 |
-| 39 | construction / brownfield | 206,188,162 | 23 | 5918 |
+| 39 | construction / brownfield | 206,188,162 | 23 | 5917 |
 | 40 | military land | 196,196,176 | 12 | 435 |
 | 41 | railway land | 188,184,180 | 25 | 287 |
 | 42 | dam | 170,166,158 | 74 | 965 |
@@ -162,24 +165,24 @@ overpass-api.de (OSM tag queries, `https://overpass-api.de/api/interpreter`) –
 
 | cls | meaning | RGB | default width oneway / two-way (m) | count |
 |---|---|---|---|---|
-| 1 | motorway | 232,150,86 | 15 / 24 | 19279 |
-| 2 | trunk | 240,176,104 | 12.5 / 20 | 16879 |
-| 3 | primary | 246,206,130 | 11.5 / 16 | 35230 |
-| 4 | secondary | 250,226,160 | 9 / 12 | 43060 |
-| 5 | tertiary | 250,244,214 | 7.5 / 9.5 | 62354 |
-| 6 | residential / unclassified | 246,246,244 | 6 / 7 | 157702 |
-| 7 | service road | 236,236,234 | 4.5 / 5 | 116873 |
+| 1 | motorway | 232,150,86 | 15 / 24 | 26052 |
+| 2 | trunk | 240,176,104 | 12.5 / 20 | 17807 |
+| 3 | primary | 246,206,130 | 11.5 / 16 | 35797 |
+| 4 | secondary | 250,226,160 | 9 / 12 | 43080 |
+| 5 | tertiary | 250,244,214 | 7.5 / 9.5 | 62363 |
+| 6 | residential / unclassified | 246,246,244 | 6 / 7 | 157735 |
+| 7 | service road | 236,236,234 | 4.5 / 5 | 116887 |
 | 8 | pedestrian / living street | 226,218,208 | 6 / 6 | 9661 |
 | 9 | track | 196,176,140 | 3 / 3 | 9114 |
 | 10 | footway | 214,200,180 | 2 / 2 | 199207 |
 | 11 | path / hiking trail | 176,148,108 | 1.4 / 1.4 | 22034 |
 | 12 | steps | 198,170,150 | 2.2 / 2.2 | 41278 |
 | 13 | cycleway | 170,190,206 | 2.6 / 2.6 | 7644 |
-| 14 | motorway link | 236,168,108 | 8 / 11 | 15732 |
-| 15 | trunk link | 242,190,128 | 7.5 / 10 | 9527 |
-| 16 | primary/secondary/tertiary link | 248,220,156 | 7 / 9 | 32715 |
+| 14 | motorway link | 236,168,108 | 8 / 11 | 15893 |
+| 15 | trunk link | 242,190,128 | 7.5 / 10 | 9546 |
+| 16 | primary/secondary/tertiary link | 248,220,156 | 7 / 9 | 32736 |
 | 17 | busway | 214,160,150 | 7 / 7.5 | 237 |
-| 18 | road under construction | 206,190,170 | 10 / 12 | 8886 |
+| 18 | road under construction | 206,190,170 | 10 / 12 | 8888 |
 | 19 | raceway | 110,110,114 | 12 / 12 | 124 |
 | 20 | taxiway | 120,122,126 | 23 / 23 | 2577 |
 | 21 | runway | 92,94,98 | 60 / 60 | 38 |

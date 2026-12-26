@@ -9,16 +9,21 @@ impl Bridge {
             let r = |k: usize| (p.iter().fold(f32::MAX, |m, q| m.min(q[k])), p.iter().fold(f32::MIN, |m, q| m.max(q[k]))); let (x, y) = (r(0), r(1)); for a in (x.0 / 16.0).floor() as i32..=(x.1 / 16.0).floor() as i32 { for b in (y.0 / 16.0).floor() as i32..=(y.1 / 16.0).floor() as i32 { g.entry((a, b)).or_default().push(p) } } }
         Bridge { bb: i.bbox(), g, o: (i.x, i.y) }
     }
-    /// height of the model deck nearest to z
-    pub fn z(&self, x: f64, y: f64, z: f32) -> Option<f32> {
-        let (px, py) = ((x - self.o.0) as f32, (y - self.o.1) as f32); let mut b: Option<f32> = None; for t in self.g.get(&((px / 16.0).floor() as i32, (py / 16.0).floor() as i32))? { let e = |a: [f32; 3], c: [f32; 3]| (c[0] - a[0]) * (py - a[1]) - (c[1] - a[1]) * (px - a[0]); let (u, v, w) = (e(t[1], t[2]), e(t[2], t[0]), e(t[0], t[1])); if (u < 0.0 || v < 0.0 || w < 0.0) && (u > 0.0 || v > 0.0 || w > 0.0) { continue } let s = u + v + w; if s.abs() < 1e-6 { continue } let q = (u * t[0][2] + v * t[1][2] + w * t[2][2]) / s; if b.map_or(true, |b| (q - z).abs() < (b - z).abs()) { b = Some(q) } } b.filter(|q| (q - z).abs() < 26.0)
+    /// height of the model deck nearest to z, at most `tol` away
+    pub fn z(&self, x: f64, y: f64, z: f32, tol: f32) -> Option<f32> {
+        let (px, py) = ((x - self.o.0) as f32, (y - self.o.1) as f32); let mut b: Option<f32> = None; for t in self.g.get(&((px / 16.0).floor() as i32, (py / 16.0).floor() as i32))? { let e = |a: [f32; 3], c: [f32; 3]| (c[0] - a[0]) * (py - a[1]) - (c[1] - a[1]) * (px - a[0]); let (u, v, w) = (e(t[1], t[2]), e(t[2], t[0]), e(t[0], t[1])); if (u < 0.0 || v < 0.0 || w < 0.0) && (u > 0.0 || v > 0.0 || w > 0.0) { continue } let s = u + v + w; if s.abs() < 1e-6 { continue } let q = (u * t[0][2] + v * t[1][2] + w * t[2][2]) / s; if b.map_or(true, |b| (q - z).abs() < (b - z).abs()) { b = Some(q) } } b.filter(|q| (q - z).abs() < tol)
     }
 }
 impl World {
     /// road centre line with model deck heights where a bridge model carries it; the flag marks points on a model
     pub fn on_bridge(&self, p: &[[f32; 3]]) -> Option<(Vec<[f32; 3]>, Vec<bool>)> {
         let bb = p.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, q| [b[0].min(q[0] as f64), b[1].min(q[1] as f64), b[2].max(q[0] as f64), b[3].max(q[1] as f64)]); let l: Vec<&Bridge> = self.bridges.iter().filter(|b| b.bb[0] <= bb[2] && b.bb[2] >= bb[0] && b.bb[1] <= bb[3] && b.bb[3] >= bb[1]).collect(); if l.is_empty() { return None }
-        let mut o = vec![]; let mut f = vec![]; let mut any = false; for k in 0..p.len() { let n = if k + 1 < p.len() { ((p[k + 1][0] - p[k][0]).hyp(p[k + 1][1] - p[k][1]) / 12.0).ceil().max(1.0) as i32 } else { 1 }; for j in 0..n { let t = j as f32 / n as f32; let q = if j == 0 { p[k] } else { [0, 1, 2].map(|m| p[k][m] + (p[k + 1][m] - p[k][m]) * t) }; let z = l.iter().filter_map(|b| b.z(q[0] as f64, q[1] as f64, if q[2].is_finite() { q[2] } else { 20.0 })).next(); any |= z.is_some(); f.push(z.is_some()); o.push([q[0], q[1], z.map_or(q[2], |z| z + 0.12)]) } } if any { Some((o, f)) } else { None }
+        let mut o = vec![]; let mut f = vec![]; let mut any = false; for k in 0..p.len() { let n = if k + 1 < p.len() { ((p[k + 1][0] - p[k][0]).hyp(p[k + 1][1] - p[k][1]) / 12.0).ceil().max(1.0) as i32 } else { 1 }; for j in 0..n { let t = j as f32 / n as f32; let q = if j == 0 { p[k] } else { [0, 1, 2].map(|m| p[k][m] + (p[k + 1][m] - p[k][m]) * t) }; let z = l.iter().filter_map(|b| b.z(q[0] as f64, q[1] as f64, if q[2].is_finite() { q[2] } else { 20.0 }, if q[2].is_finite() { 3.0 } else { 26.0 })).next(); any |= z.is_some(); f.push(z.is_some()); o.push([q[0], q[1], z.map_or(q[2], |z| z + 0.12)]) } } if any { Some((o, f)) } else { None }
+    }
+    /// how far the deck of a bridge model reaches beyond the edges of a road on it: left and right of the axis, within 4 m
+    pub fn deck_edges(&self, x: f64, y: f64, z: f64, n: (f64, f64), hw: f64) -> Option<(f64, f64)> {
+        let l: Vec<&Bridge> = self.bridges.iter().filter(|b| b.bb[0] <= x && b.bb[2] >= x && b.bb[1] <= y && b.bb[3] >= y).collect(); let hit = |o: f64| l.iter().any(|b| b.z(x + n.0 * o, y + n.1 * o, z as f32, 3.0).is_some()); if l.is_empty() || !hit(0.0) { return None }
+        let edge = |s: f64| { let mut o = (hw - 4.0).max(0.5); if !hit(s * o) { return 0.0 } while o < hw + 4.0 { if !hit(s * (o + 0.25)) { return o - hw } o += 0.25 } 0.0 }; Some((edge(1.0), edge(-1.0)))
     }
     /// (building rows, model instances) that stand between the camera and the opening
     pub fn blockers(&self, lip: &CutP) -> (Vec<u32>, Vec<usize>, Vec<u32>) {

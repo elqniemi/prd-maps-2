@@ -46,6 +46,7 @@ line, z_rail, depth, qxy, qz, z_src, ulev (mapped underground levels), box (mapp
 ## Sources and licences
 - OpenStreetMap contributors, ODbL 1.0: tracks, platforms, entrances, outlines, levels.
 - Lands Department / CSDI, HKSAR (3D indoor maps, platform levels) through `hk_station_levels.json`: open data terms of data.gov.hk, attribution required.
+- Lands Department HKSAR, 3D Visualisation Map, individualised structure models (216 sheets, 238 MB): track beds of the above-ground Hong Kong lines; open data terms as above, attribution required.
 - Interstation heights in Hong Kong: the user's project generated-hk-twin-game (its sources: Lands, Highways, Transport Departments of the HKSAR via DATA.GOV.HK, MTR open data, OpenStreetMap ODbL).
 - Ground: `dem_30.tif`, `dem_hk5.tif`, `landcover_10.tif` of the terrain and ground modules (sources there).
 - Documented depths (`src/rail/depths.py`): Futian high-speed station 28.95 m (China News Service, world.huanqiu.com/article/9CaKrnJR2OP); Tianhe Park line 13 box about 27 m
@@ -65,6 +66,7 @@ Station ground in Hong Kong = surveyed exit nearest to the median (`ground_ref`)
 `position` of a station: osm, osm-place, interpolated, manual (the last two are approximate).
 
 `hkcheck.py` also measures every elevated span between two surveyed Hong Kong stations against the straight line between them and gives a reason for each deviation above 4 m.
+`tiledeck.py compare`: finished track against the measured track bed, every 20 m and per line. `steep.py`: gradients, steps and joins per system. `overlap.py`: tracks that lie above or in each other.
 `hkcompare.py`: Hong Kong heights against those of the user's project generated-hk-twin-game.
 
 ## Hong Kong heights between the stations
@@ -73,6 +75,76 @@ trams and Light Rail `data/rail_profiles.hk`: rail head). Its author marks these
 gradient limits still apply on top. On the double-deck bridges the rail follows the real road deck point by point, inside the girder: Tsing Ma and Kap Shui Mun 6.2 m below the official deck profile (`src/ground/official_decks.json`: 51 to 70 m and 47 to 51 m), Sai Van 6.4 m below the upper road deck of the ground module (29.6 m at mid-span); the drop is an estimate.
 Ground is `dem_hk5.tif` (bare ground without decks). Outside Hong Kong it is `dem_30.tif` (buildings and viaducts removed); under viaducts it is lowered to a plane through the low points around the track only where it still stands more than 3 m above them.
 River crossings outside Hong Kong take the deck level of the ground module (water level + flood reserve + ship clearance + girder; `src/ground/clearance.json`), matched by OSM way: the full level at documented bridges and on the West River, at most 22.5 m over other water of 90 m width or more, nothing on land or over canals (its interchange decks are stacked by rule); Jinhai Bridge 30.2 m, road and rail on one deck.
+
+### Track beds of the official 3D structure models
+`railsheets.py` reads only the structure models (ids beginning with I) of every sheet that an above-ground Hong Kong line touches into `data/raw/rail/lsd3d/`; `tiledeck.py` takes the upward faces of the model
+types 05 and 06, which proved to be the railway structures (own finding, the type list does not come with the data), and follows the lowest continuous surface under both rails, z msl = HKPD − 1.23. Tunnels are left out.
+Rail = track bed + 0.22 m (assumed; at 20 platforms where both sources agree within 0.5 m the result lies 0.12 m above the indoor level in the median). These points are fixed points of the solver between the stations, as far as the gradient from the platforms can reach them (metro 3.3 %, main line 2.5 %, light rail 5 %); where several decks lie above each other the platform level decides which one belongs to the track.
+A platform level is changed as a whole (all platforms of one level, one value) and only if track bed and indoor map differ by more than 0.5 m in the median, the tracks of the level lie within 0.3 m of each other, and the bed runs under at least 70 % of the platform, continues 100 m or more on both sides (or to the end of the track)
+without a step, stays under 3 % and leaves 5 m above every carriageway below. Platform floor = platform surface of the model where it has one, else rail + 1.1 m. The platform then has `z` (new), `z_indoor`, `z_src` and
+`qz` 0 (surface measured) or 1 (derived). All comparisons: `data/raw/rail/tilelevels.json`.
+Changed floors, m msl (indoor map in brackets): Kwun Tong 18.49 (15.57), Ngau Tau Kok 13.91 (10.07), Kowloon Bay 14.26 (15.85), Shek Mun 14.14 (13.37), Ma On Shan 23.71 (23.13), Wu Kai Sha 23.94 (23.17),
+Kowloon Tong East Rail 18.44 (17.87), Airport platform 1 16.87 (15.72); all derived, none measured at the platform itself.
+Different by more than 0.5 m but not changed: University (+1.1 m, model ends 20 to 50 m after the platforms), Sheung Shui (+0.8, bed under 30 % only), Fanling 1 (+0.7; platform 2 +0.3), Sunny Bay 3 (−0.5; the other two within 0.5).
+Not measurable in the models: AsiaWorld-Expo, Chai Wan, Heng Fa Chuen (platforms), Hung Hom, Kam Sheung Road, Lai King, Tai Po Market, Tai Shui Hang.
+A bed that does not come down to the ground or join a mapped bridge is a cover and is ignored (Olympic). The profile Choi Hung to Lam Tin follows the bed and is less even than the straight lines used before. `tiledeck.py compare` prints track minus track bed per line.
+
+Track minus track bed, m (5 % / median / 95 %):
+
+| line | before | now |
+|---|---|---|
+| AEL | -8.94 / 0.49 / 6.82 | -0.36 / -0.00 / 0.12 |
+| DRL | -0.31 / 0.24 / 0.62 | -0.11 / -0.00 / 0.40 |
+| EAL | -1.89 / 0.09 / 2.74 | -0.78 / -0.00 / 0.31 |
+| ISL | -3.75 / -1.69 / 3.21 | -0.17 / 0.00 / 0.15 |
+| KTL | -3.89 / -1.48 / 1.69 | -0.16 / -0.00 / 0.26 |
+| LR | -3.29 / -1.01 / 2.12 | -0.26 / -0.00 / 0.45 |
+| SIL | -13.27 / -1.91 / 4.58 | -4.85 / -0.00 / 0.24 |
+| SILW | -1.38 / -0.25 / 0.48 | -1.38 / -0.25 / 0.48 |
+| TCL | -14.95 / -0.68 / 3.50 | -2.76 / -0.01 / 1.37 |
+| TML | -11.16 / -0.61 / 6.14 | -0.31 / -0.00 / 0.26 |
+| TWL | -8.56 / -1.79 / 1.99 | -0.20 / -0.01 / 0.12 |
+
+## Gradients, curves and stacked tracks
+Limits in the solver: metro 3.4 %, main line 2.2 %, high speed 1.8 %, light rail 5.5 %, tram 7 %, monorail 6 %; the 160 km/h metro lines GZ18, GZ22, GH and GZ18S are mapped as `rail` and have an assumed limit of 3 %.
+Smallest vertical curve radius: metro 1500 m, main line 4000 m, light rail and monorail 700 m, tram 500 m (assumed). The Newton steps are damped place by place; afterwards gradient rows that are still broken get more
+weight in three rounds, always less than an official platform level.
+`steep.py` lists by system what is left: gradient over 50 m above 4 % (metro), 2.5 % (main line), 3 % (the 160 km/h metro lines), 6 % (light rail), 7 % (tram); steps over 0.5 m; joins of ways; dents → `data/raw/rail/steep.json`.
+
+Left after the last run (planned lines included):
+
+| system | track km | places over the limit | km | worst % | steps > 0.5 m |
+|---|---|---|---|---|---|
+| high speed | 3484 | 0 | 0.00 | 0.0 | 0 |
+| sidings, depots | 3098 | 42 | 3.20 | 4.3 | 5 |
+| main line without a service line | 2651 | 50 | 3.61 | 3.8 | 1 |
+| GZ metro | 2517 | 49 | 7.10 | 4.6 | 1 |
+| intercity | 2380 | 7 | 0.41 | 2.6 | 0 |
+| SZ metro | 1969 | 9 | 0.53 | 4.2 | 0 |
+| HK metro | 527 | 14 | 0.91 | 4.2 | 0 |
+| FS metro | 458 | 1 | 0.06 | 4.1 | 0 |
+| DG metro | 383 | 1 | 0.07 | 4.1 | 0 |
+| track without a line | 208 | 13 | 0.78 | 7.5 | 0 |
+| HZ metro | 128 | 0 | 0.00 | 0.0 | 0 |
+| GZ tram | 84 | 19 | 1.36 | 6.6 | 0 |
+| MO lrt | 64 | 5 | 0.35 | 6.3 | 0 |
+| HK lrt | 63 | 7 | 0.47 | 6.5 | 0 |
+| FS tram | 62 | 15 | 1.07 | 8.5 | 3 |
+| HK tram | 51 | 6 | 0.43 | 8.0 | 0 |
+| SZ tram | 39 | 6 | 0.46 | 6.6 | 0 |
+| QY tram | 15 | 6 | 0.54 | 7.1 | 0 |
+| ZH tram | 15 | 12 | 0.81 | 6.5 | 0 |
+| HK apm | 13 | 0 | 0.00 | 0.0 | 0 |
+| ZS metro | 10 | 2 | 0.14 | 6.3 | 0 |
+| DG tram | 8 | 4 | 0.28 | 6.8 | 0 |
+| GZ apm | 8 | 0 | 0.00 | 0.0 | 0 |
+| SZ apm | 4 | 0 | 0.00 | 0.0 | 0 |
+
+Two tracks of one or two lines that lie above each other outside Hong Kong are separated by at least 6 m (`overlap.py`, list with position, length and source in `data/raw/rail/stacked.json`). The order comes from the OSM layer;
+without it the line keeps the order of the neighbouring line or of its next section, and where nothing is known the first direction is put on top (`src` = default, marked, not a fact). Laojie: SZ3 has layers −2 and −3,
+the order of SZ1 is taken over from SZ3 and is estimated.
+`unstack.py`: where OSM has one way for both directions, the second direction gets its own track: SZ1 Laojie to Guomao, SZ3 Laojie and SZ2 Hubei (stacked), SZ6B near 中大 (side by side, 4.4 m, estimated) → `data/raw/rail/stack.json`.
+Closed ways tagged as platform, station or building are no longer read as tracks (56 outlines).
 
 ## Limits
 - Outside Hong Kong almost all depths are estimated: OSM gives underground levels or platform levels for some stations, two depths are documented, the rest follows the rule.
@@ -84,9 +156,13 @@ River crossings outside Hong Kong take the deck level of the ground module (wate
 - Estimated alignments (q 3), no track in OSM: GZ15, GZ19, GZ23, GZ26, SZ18, SZ21, HZ1, HQ1, Macau south and west lines (drawn as tunnel by assumption), HGZA, and the extensions
   FS2 west, SZ10 east, SZ11 north, SZ14E, SZ27 south and north, DG4 branch, SD east.
 - Racecourse station has surveyed platforms and tracks but is not in the station list.
+- Track still away from the measured bed: South Island Line bridge over Aberdeen Channel (up to about 5 m too low, the indoor level of Lei Tung allows no more), Airport Express and Tung Chung Line beside Tsing Yi
+  (both levels drawn on one line in OSM), Tung Chung Line near Tung Chung East, City One to Shek Mun (1 to 1.6 m).
+- Main line bridge over the West River near Jiangmen: 25.8 m, about 3 m below the deck level of the ground module.
+- 56 of 113 stacked runs outside Hong Kong have the default order. Not separated: tracks without a line beside or under a line track (yards, unbuilt links), listed in `data/raw/rail/overlap.txt`.
 - Steep spots left (over 40 m of track): 南海 tram 2 ramp near 里水 (10 %), a tunnel link under construction at x −39700, y 39126 (13.5 %), AEL just east of Tsing Yi (5.1 %).
 - 14 lines come from OpenStreetMap only and are not in the metro map network (`extra`): GZ8E, GZ24, FS13, FS3E, NZH, ZS1, THP2E, THP5, SZAPM, HKAPM, SSLT, SZBL, ZSL, GSHX. They have physical tracks but no line paths or stations.
 - GZ8 north extension: station order follows the mapped alignment.
 
 ## Blocked hosts
-None needed by this module.
+- zh.wikipedia.org (station pages with platform layouts); not replaced by another site.

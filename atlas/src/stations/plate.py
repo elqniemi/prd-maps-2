@@ -47,6 +47,11 @@ class Page:
 def hidden(S, V, p, l):
     """is a point on storey l covered by the remaining floor of a storey above?"""
     cot = V.E/np.tan(np.radians(V.phi)); return any(a['z'] > l['z']+2 and shapely.contains_xy(a.get('kept', Polygon()), *(p-V.fh[:2]*(a['z']-l['z'])*cot)) for a in S['levels'])
+def trad(t, reg):
+    """traditional characters on Hong Kong plates, also where the rail module keeps a mainland spelling"""
+    if reg != 'HK' or not t: return t
+    if not hasattr(trad, 'c'): from opencc import OpenCC; trad.c = OpenCC('s2hk')
+    return trad.c.convert(t)
 def leaving(S):
     """departures (line, bearing, terminus) of the rail module for this station"""
     R = rail_phys()
@@ -149,9 +154,9 @@ def anchors(S, V, rows, uv, X, gap, y0, y1, sgn=1):
         ys = spread([p[1] for p in P], gap)
     return list(zip(best[1], best[2]))
 def check(S, P, im):
-    """hits of the automatic check of a finished page: writing over writing or off the page, exits of the survey without a sign, holes in the block"""
+    """hits of the automatic check of a finished page: writing over writing or off the page, exits of the survey without a sign, holes in the block; from audit.py: platforms hidden by earth, walls or city, houses with missing walls"""
     from scipy import ndimage as nd
-    T = P.log; h = dict(slug=S['slug'], night=P.dark, overlap=[], page=[], exits=[], holes=[])
+    T = P.log; h = dict(slug=S['slug'], night=P.dark, overlap=[], page=[], exits=[], holes=[], floors=(S.get('audit') or ([], []))[0], walls=(S.get('audit') or ([], []))[1])
     for i, a in enumerate(T):
         if a[0] < 6 or a[1] < 6 or a[2] > P.w-6 or a[3] > P.h-6: h['page'].append(a[4])
         for b in T[:i]:
@@ -184,7 +189,7 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
     x0 = mx if cor[0] == 'l' else W-mr-W*.30; y0 = 62. if cor[1] == 't' else Hp-60-head+30; zt = 66.; P.text(x0-3, y0+zt*.82, S['zh'], zt, 'B'); y = y0+zt*.82+44; P.text(x0, y, S['en'], 31, 'M'); y += 24
     zref = float(I['zref']); out_, L = leaving(S); xx = x0
     for l in S['lines']:
-        q = L.get(l, {}); zh, en = (HK[l][0], HK[l][1]) if l in HK else (q.get('zh', l), q.get('en', '')); c = lcol(l, S); wz = P.tw(zh, 12.5, 'M'); we = P.tw(en, 9.5); w = max(wz, we)+18
+        q = L.get(l, {}); zh, en = (HK[l][0], HK[l][1]) if l in HK else (trad(q.get('zh', l), reg), q.get('en', '')); c = lcol(l, S); wz = P.tw(zh, 12.5, 'M'); we = P.tw(en, 9.5); w = max(wz, we)+18
         if xx+w > x0+W*.34: xx = x0; y += 42
         P.p.draw_rect(fitz.Rect(xx, y, xx+w, y+34), color=None, fill=rgb(c), radius=.10); tc = (1, 1, 1) if lum(c) < .66 else INK; P.text(xx+9, y+15, zh, 12.5, 'M', tc); P.text(xx+9, y+27.5, en, 9.5, 'R', tc); xx += w+7
     P.take(fitz.Rect(x0-10, y0-10, x0+W*.34, y+48))
@@ -234,7 +239,7 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
         if best is None: continue
         _, l, e, p, dd = best; key = (ln, q.get('term_zh') or q.get('term_en'), round(p[0]/14), round(p[1]/14))
         if key in seen: continue
-        seen.add(key); a = uv(*p, l['z'], 1.2); t = uv(*(p+dd*8), l['z'], 1.2)-a; t = t/max(np.linalg.norm(t), 1e-6); c = lcol(ln, S); zh, en = q.get('term_zh', ''), q.get('term_en', ''); s = '往'+zh if zh else ''; tc = (1, 1, 1) if lum(c) < .66 else INK; w = max(P.tw(s, 12, 'M'), P.tw(en, 9.5))+30; h = 32; rt = t[0] >= 0; ok = None
+        seen.add(key); a = uv(*p, l['z'], 1.2); t = uv(*(p+dd*8), l['z'], 1.2)-a; t = t/max(np.linalg.norm(t), 1e-6); c = lcol(ln, S); zh, en = trad(q.get('term_zh', ''), reg), q.get('term_en', ''); s = '往'+zh if zh else ''; tc = (1, 1, 1) if lum(c) < .66 else INK; w = max(P.tw(s, 12, 'M'), P.tw(en, 9.5))+30; h = 32; rt = t[0] >= 0; ok = None
         for off in (10, 22, 36, 52, 70, 90, 115, 145):
             for dy in (0, -12, 12, -26, 26, -42, 42, -60, 60, -84, 84):
                 X_ = a[0]+t[0]*off+(4 if rt else -4-w); Y_ = a[1]+t[1]*off+dy-h/2; r = fitz.Rect(X_, Y_, X_+w, Y_+h)

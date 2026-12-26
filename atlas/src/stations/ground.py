@@ -113,7 +113,7 @@ def bands(z0, z1, zref):
     k = [zref-5*i for i in range(-8, 40)]; q = [z0]+sorted(x for x in k if z0+.05 < x < z1-.05)+[z1]; return list(zip(q, q[1:]))
 def soil(M, line, z0, top, zref, obj, part=8, normal=None, wall=False):
     """vertical earth face along a polyline from z0 up to top (scalar or one value per vertex)"""
-    c = np.array(line.segmentize(3.5).coords)[:, :2]; top = np.broadcast_to(top(c) if callable(top) else top, len(c)); n = len(c); hi = float(top.max())
+    c = np.array(line.segmentize(1.2 if callable(top) else 3.5).coords)[:, :2]; top = np.broadcast_to(top(c)+.03 if callable(top) else top, len(c)); n = len(c); hi = float(top.max())
     for a, b in bands(z0, hi, zref):
         lo_, hi_ = np.minimum(np.full(n, a), top), np.minimum(np.full(n, b), top); d = min(max(int((zref-(a+b)/2)//5), 0), len(STRATA)-1)
         M.strip(np.c_[c, lo_, np.zeros(n)], np.c_[c, hi_, np.zeros(n)], tuple(getattr(M, 'dim', 1.)*v for v in STRATA[d]), mat=RETAIN if wall and zref-(a+b)/2 < 21 else SOIL, obj=obj+d % 2, part=part)
@@ -146,18 +146,30 @@ def sweep_ray(g, f, vf, cot, H, far=400.):
             q = Polygon([a, b, b-vf*(db+1.), a-vf*(da+1.)])
             if q.area > 1e-6: out.append(q if q.is_valid else q.convex_hull)
     return fill(shapely.union_all(out, grid_size=.005).buffer(1.5, join_style=2).buffer(-1.5, join_style=2), 120.)
-def excavate(M, F, H, vf, cot, block=None, zref=0.):
+def excavate(M, F, H, vf, cot, block=None, zref=0., bench=()):
     """cot: horizontal metres towards the camera per metre of height along the view ray; None = cut away up to the block front. Returns the opening at street level"""
     FAR = 3000.
     def op(z, k): return unary_union([sweep(F[j][1], vf, FAR if cot is None else max(z-F[j][0], 0)*cot) for j in range(k)]) if k else Polygon()
     clip = (lambda g: MultiPolygon(polys(g.intersection(block)))) if block is not None else (lambda g: MultiPolygon(polys(g)))
-    SW = None if cot is not None else [clip(sweep(g, vf, FAR)) for f, g in F]
+    SW = None if cot is not None else [clip(shapely.difference(sweep(g, vf, FAR), unary_union([b for i, b in bench if i > k]+[Polygon()]), grid_size=.005)) for k, (f, g) in enumerate(F)]
     def O(z, k): return clip(op(z, k)) if cot is not None else MultiPolygon(polys(shapely.union_all(SW[:k], grid_size=.005))) if k else MultiPolygon()
     inner = block.exterior.buffer(.03) if block is not None else Polygon(); regions = []
+    def floor(i):
+        """floor of a storey, and its thin rims that lie above the terrain: those stay street"""
+        f, g = F[i]; o = O(f, i+1); fl = MultiPolygon(polys(shapely.difference(o, O(f, i), grid_size=.005))); fl = MultiPolygon(polys(shapely.intersection(fl, MultiPolygon(polys(g)), grid_size=.005))) if cot is not None else fl
+        thin_ = [p for p in polys(fl.difference(fl.buffer(-.6).buffer(.65))) if float(H(np.array(p.exterior.segmentize(2.).coords)[:, :2]).mean()) < f+.05]; rim = unary_union(thin_+[Polygon()]); return o, MultiPolygon(polys(shapely.difference(fl, rim, grid_size=.005))), rim
+    FL = [floor(i) for i in range(len(F))]
+    for i in range(1, len(FL)):                                        # hair-thin strips of a floor beside a deeper one would stand as a wall in front of it: they belong to the deepest neighbour
+        o, fl, rim = FL[i]; hair = [p for p in polys(fl.difference(fl.buffer(-.15, join_style=2).buffer(.2, join_style=2))) if p.area > 1e-6]; gone = []
+        for p in hair:
+            j = next((j for j in range(i) if FL[j][1].distance(p) < .06 and FL[j][1].buffer(.4).intersection(p).area > .6*p.area), None)
+            if j is not None: FL[j] = (FL[j][0], MultiPolygon(polys(unary_union([FL[j][1], p.buffer(.03, join_style=2)]))), FL[j][2]); gone.append(p.buffer(.03, join_style=2))
+        if gone: FL[i] = (o, MultiPolygon(polys(shapely.difference(fl, unary_union(gone), grid_size=.005))), rim)
     for i, (f, g) in enumerate(F):
-        up = F[i+1][0] if i+1 < len(F) else None; o = O(f, i+1); below = O(f, i); obj = M.new(); M.obj += 3
-        fl = MultiPolygon(polys(shapely.difference(o, below, grid_size=.005))); fl = shapely.intersection(fl, MultiPolygon(polys(g)), grid_size=.005) if cot is not None else fl
+        up = F[i+1][0] if i+1 < len(F) else None; o, fl, _ = FL[i]; obj = M.new(); M.obj += 3
         M.flat(fl, f, 0., tuple(getattr(M, 'dim', 1.)*v for v in STRATA[min(max(int((zref-f)//5), 0), len(STRATA)-1)]), mat=SOIL, part=9); regions.append((f, fl))
+        after = FL[i+1][1].buffer(.1) if up is not None else Polygon(); shapely.prepare(after)
+        def nxt(q, after=after): d = np.gradient(q, axis=0); m = np.c_[d[:, 1], -d[:, 0]]/np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]*.12; return shapely.contains_xy(after, q[:, 0]+m[:, 0], q[:, 1]+m[:, 1])     # the next floor goes on behind this wall
         for p in polys(o):
             for r in [p.exterior, *p.interiors]:
                 c = np.array(r.coords)[:, :2]; c = c if (r.is_ccw) == (r.coords[:] == p.exterior.coords[:]) else c[::-1]; d = np.diff(c, axis=0); nb = np.c_[d[:, 1], -d[:, 0]]@vf/np.maximum(np.linalg.norm(d, axis=1), 1e-9); k = 0
@@ -166,11 +178,11 @@ def excavate(M, F, H, vf, cot, block=None, zref=0.):
                     j = k
                     while j < len(d) and nb[j] >= .012: j += 1
                     for t in lns(LineString(c[k:j+1]).difference(inner)):
-                        if t.length > .05: soil(M, t, f, (lambda q, up=up: H(q)) if up is None else (lambda q, up=up: np.minimum(H(q), up)), zref, obj, wall=True)
+                        if t.length > .05: soil(M, t, f, (lambda q, up=up: H(q)) if up is None else (lambda q, up=up: np.where(nxt(q), up, np.minimum(H(q), up))), zref, obj, wall=True)
                     k = j
     if cot is None: lip = O(0, len(F))
     else: lip = MultiPolygon(polys(unary_union([sweep_ray(g, f, vf, cot, H) for f, g in F]))) if F else MultiPolygon()
-    return lip, regions
+    rims = unary_union([q[2] for q in FL]+[Polygon()]); lip = lip if rims.is_empty else MultiPolygon(polys(shapely.difference(lip, rims, grid_size=.005))); return lip, regions
 def lip_edge(M, lip, H, block=None, ring=False):
     """cut edge of the street: slab of road construction with thickness"""
     M.part = 10; ex = block.exterior.buffer(.05) if block is not None else Polygon()

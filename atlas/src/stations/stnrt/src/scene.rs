@@ -47,6 +47,6 @@ impl Scene {
                 else { let (a, b, r) = Self::cells([p[0]*0.30, p[1]*0.30, 0.5]); let mut t = 0.95+0.08*r; if b-a < 0.014 { t *= 0.76; } let (c, _, q) = Self::cells([p[0]*2.3, p[1]*2.3, 0.5]); if q > 0.72 && c < 0.24 { t *= 0.86+0.7*(q-0.72); } t*(0.92+0.16*Self::noise(p, 0.9))*grain(0.14) },
             5 => 0.72+0.36*Self::noise(p, 2.4)+0.22*Self::noise(p, 7.0), 4 => grain(0.06), 8 | 0 => grain(0.025), _ => 1.0 } }
     pub fn glow(&self, i: u32, p: V, n: V) -> V { if !self.night { return [0.0; 3]; } let k = i as usize; let e = self.nt[k];
-        if (self.mat[k] == 8 || self.mat[k] == 11) && n[2].abs() < 0.5 { let (w, r, q) = Self::cell(p, n, self.obj[k]); if w == 1 && r < 0.42 { let s = 0.35+0.9*q; return if (r*97.0).fract() < 0.6 { [1.0*s, 0.78*s, 0.50*s] } else { [0.86*s, 0.92*s, 1.0*s] }; } } e }
+        if (self.mat[k] == 8 || self.mat[k] == 11) && n[2].abs() < 0.5 { let (w, r, q) = Self::cell(p, n, self.obj[k]); if w == 1 && r < 0.42 { let s = 0.35+0.9*q; return if (r*97.0).fract() < 0.6 { [1.0*s, 0.78*s, 0.50*s] } else { [0.86*s, 0.92*s, 1.0*s] }; } } if self.mat[k] == 11 && e[0]+e[1]+e[2] > 0.0 { if let Some(t) = self.texel(k, p) { return mm(e, mul(t, 2.2)); } } e }
     pub fn onb(n: V) -> (V, V) { let s = if n[2] >= 0.0 { 1.0 } else { -1.0 }; let a = -1.0/(s+n[2]); let b = n[0]*n[1]*a; ([1.0+s*n[0]*n[0]*a, s*b, -s*n[0]], [b, s+n[1]*n[1]*a, -n[1]]) }
 }

@@ -111,11 +111,14 @@ def build(st):
 SZ = '福田 前海湾 后海 老街 大剧院 华强北 岗厦北 布吉 车公庙 会展中心 大运 深圳北 福民 松岗'.split()        # the ten large interchanges, then the others with three or more lines in service
 FS = '魁奇路 东平 湾华 桂城 北滘公园 祖庙 佛山西 顺德学院'.split(); DG = ['市民中心']                    # interchanges and main stations with mapped platform areas
 @functools.lru_cache(None)
+def named(S, k):
+    if S: S['slug'] = k
+    return S
 def items():
     o = []
     for want, pre in ((SZ, ('SZ',)), (FS, ('FS', 'GF')), (DG, ('DG',))):
         for n in want:
-            s = next(s for s in rail()[0]['stations'] if s['zh'] == n and any(l['line'][:2] in pre and l.get('status', 'O') == 'O' for l in s['lines'])); o.append((slug(s['en'])+('-dongguan' if pre == ('DG',) else ''), (lambda s=s: build(s))))
+            s = next(s for s in rail()[0]['stations'] if s['zh'] == n and any(l['line'][:2] in pre and l.get('status', 'O') == 'O' for l in s['lines'])); k = slug(s['en'])+('-dongguan' if pre == ('DG',) else ''); o.append((k, (lambda s=s, k=k: named(build(s), k))))
     return o
 if __name__ == '__main__':
     for s in rail()[0]['stations']:

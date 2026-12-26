@@ -9,7 +9,7 @@ import argparse, json, os, sys, time, pickle, numpy as np
 A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/stations', A+'/src/common']
 from mesh import *; import build as Bd, view as vw, scene, plate
 from build import lcol
-OUT, REN = A+'/data/stations/', A+'/out/stations/'
+OUT, REN = os.environ.get('STN_DATA', A+'/data/stations/'), A+'/out/stations/'
 def rnd(c, n=2): return [[round(float(v), n) for v in p] for p in c]
 def pj(g): return [[rnd(r.coords) for r in [p.exterior, *p.interiors]] for p in polys(g)]
 def semantic(S, zg):
@@ -18,6 +18,7 @@ def semantic(S, zg):
     for l in S['levels']:
         q = dict(ordinal=l['ord'], short=l['short'], zh=l['zh'], en=l['en'], z=round(l['z'], 2), underground=bool(l.get('under')), outline=pj(l['poly']))
         if 'z_hkpd' in l: q['z_hkpd'] = l['z_hkpd']
+        if l.get('derived'): q.update(z_indoor_map=l['z_map'], q=l['qz'], z_source=l['derived'])
         q['units'] = [dict(k=u['k'], paid=bool(u['paid']), **({'name': u['occ'] or u['name']} if (u.get('occ') or u.get('name')) else {}), poly=pj(u['g'])) for u in l['units']]
         q['platforms'] = [dict(no=e['no'], line=e['line'], dest_zh=e['zh'], dest_en=e['en'], length=round(e['g'].length, 1), n_doors=len(e['doors']), edge=rnd(e['g'].coords), **({'track': rnd(e['track'].simplify(.05).coords), 'track_heading': round(float(np.degrees(np.arctan2(*(np.array(e['track'].coords[-1])-np.array(e['track'].coords[0]))[:2]))) % 360, 1)} if 'track' in e else {}), **({'train': e['train']} if 'train' in e else {})) for e in l['edges']]
         q['exits'] = [dict(no=x['no'], xy=rnd([x['xy']])[0]) for x in l['exits']]; q['shops'] = [dict(zh=x['zh'], en=x['en'], c=x['c'], xy=rnd([x['xy']])[0]) for x in l['shops']]; L.append(q)
@@ -31,12 +32,16 @@ def to_webp(im, p):
         try: return store(p, lambda q: im.save(q, quality=95, method=m))
         except ValueError: pass
     raise ValueError('webp')
+def geometry(S, M, V, I):
+    import audit
+    try: return audit.faults(audit.run(S, M, V, I))
+    except Exception as e: return [['test failed', repr(e)[:200]]], []
 def make(build, slug, ctx, a):
     t = time.time(); st = a.stage.split(','); [os.makedirs(d, exist_ok=True) for d in (OUT, REN+'raw', OUT+'plate')]; pk = OUT+f'plate/{slug}.pkl'; msg = []; img = {}; tk = [time.process_time()]; tick = lambda n: (tk.append(time.process_time()), msg.append(f'{n} {tk[-1]-tk[-2]:.1f}'))
-    if 'map' in st: S = build(); n, _ = scene.write_map(S); msg.append(f'map {n} tris')
+    if 'map' in st: S = build(); n, _ = scene.write_map(S, OUT+'mesh/'); msg.append(f'map {n} tris')
     if 'json' in st or 'plate' in st or 'night' in st:
         S = build(); h, phi, E = vw.auto_view(S); h, E = VIEWS.get(slug, (h, E)); h = a.heading if a.heading is not None else h; E = a.stretch or E; M, V, I = scene.plate(S, h, phi, E, ctx, cap=a.cap); d = semantic(S, I['zref']); d['view'] = dict(heading=h, phi=phi, stretch=E); msg.append(f'H{h} E{E} {len(M.f) and sum(map(len, M.f))} tris')
-        store(OUT+slug+'.json', lambda q: json.dump(d, open(q, 'w'), ensure_ascii=False, separators=(',', ':'))); I.pop('bld', None); tick('scene')
+        store(OUT+slug+'.json', lambda q: json.dump(d, open(q, 'w'), ensure_ascii=False, separators=(',', ':'))); S['audit'] = geometry(S, M, V, I); I.pop('bld', None); tick('scene')
         for night in [n for n, s in ((False, 'plate'), (True, 'night')) if s in st]:
             x = '_night' if night else ''; R, img[x] = vw.render(M, V, a.width, spp=a.spp, gspp=a.gspp*(2 if night else 1), threads=a.threads, night=night, margin=.004, div=3 if a.width >= 5000 else 2); to_webp(img[x], REN+f'raw/{slug}{x}.webp'); S.pop('_phys', None); tick('render files')
             store(pk, lambda q: pickle.dump(dict(S=S, V=(h, phi, E), R=R, I=I), open(q, 'wb')))

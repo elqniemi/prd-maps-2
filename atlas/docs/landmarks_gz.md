@@ -42,7 +42,7 @@ Procedural 3D models of real buildings. Code `src/landmarks_gz`, output `data/mo
 - Zhuhai Jinwan airport T1 (df409af8) is not modelled: the 2025 satellite mosaic shows its area apparently cleared, uncertain.
 - Kaiping: 14 named diaolou of Zili village; Ruishi Lou could not be identified in the footprints.
 - Night emission: Canton Tower lights are documented; all other extents and colours are assumptions.
-- Generic floodlight (`night.py`, modes wash, roof, pylon; 107 models): lamp colour x linear surface colour (60 % mixed towards its luminance; amounts and lamp colour set after a check in the path tracer), falling to 45 % from the foot of each building part to its top (at most 15 m; pylons: whole height), roofs 12 % of the walls. Bridge pylons: only parts that rise above the deck, with the legs below them; piers and abutments dark, so Mingzhu Bay Bridge has no floodlight. Zhuhai opera house keeps its brighter shells. One value per face, so a wall made of one tall rectangle is evenly lit.
+- Generic floodlight (`night.py`, modes wash, roof, pylon; 107 models): lamp colour x linear surface colour (60 % mixed towards its luminance; amounts and lamp colour set after a check in the path tracer), falling to 45 % from the foot of each building part to its top (at most 15 m; pylons: whole height), roofs 12 % of the walls. Bridge pylons: only parts that rise above the deck, with the legs below them; piers and abutments dark. Mingzhu Bay Bridge: modest light on the red arch; integrated LED lighting is reported (search extract of regional.chinadaily.com.cn, page not opened), colour and strength are assumed. Zhuhai opera house keeps its brighter shells. One value per face, so a wall made of one tall rectangle is evenly lit.
 - Not modelled: Pazhou, Foshan (old) stations, planning exhibition centre, Panda hotel, Guangzhou girder bridges, Chongxi pagoda (no footprint), Humen fort.
 
 ## Pylon positions measured from Sentinel-2 (10 m, about +-10 m)
@@ -91,8 +91,8 @@ Rail (`rail_phys`, which is what gets drawn) runs 6.0 to 6.4 m below the road de
 
 Not within the aim:
 - Axis: Kap Shui Mun road about 3 m beside the middle of the surveyed deck (outer edge up to 1.4 m over the deck edge), Ting Kau about 2.3 m (inside the deck). The mapped road lines and the official mesh disagree; not moved.
-- Haixin is curved, so the axis measure does not apply. At the outer ends of three surveyed Hong Kong meshes the road leaves the mesh surface over a short stretch: Stonecutters up to 20 m (1276 to 1300 m east of mid-span, where the mesh has only a lower surface), Kap Shui Mun up to 8.5 m (614 to 634 m), Ting Kau up to 3.9 m (from 509 m). Not refitted: the mesh is surveyed, only a road profile change could close them.
-- Sai Van, Hong Kong part of Shenzhen Bay and Kap Shui Mun leave the 0.35 m band locally near the ends (up to about 0.7 m), Ting Kau up to 2.2 m. Tsing Ma: axis within 0.3 m in the median, up to 2 m in places.
+- Haixin is curved, so the axis measure does not apply. Stonecutters: at 1276 to 1300 m east of mid-span the mesh has only a lower surface, so the comparison there shows 20 m; the road itself runs through at 67 to 69 m. The road profile faults next to Stonecutters (dip on the Tsing Yi side), Kap Shui Mun (single drop at 627 m) and Ting Kau (step at 575 m) are corrected in the ground layer (`src/ground/gradefix.py`).
+- Sai Van, Hong Kong part of Shenzhen Bay and Kap Shui Mun leave the 0.35 m band locally near the ends (up to about 0.7 m), Ting Kau up to 1.8 m. Tsing Ma: axis within 0.3 m in the median, up to 2 m in places.
 | bridge | model deck | road | road - deck, main span | whole model | rail - deck | axis median / 90 % |
 |---|---|---|---|---|---|---|
 | 东平大桥 | 25.2 | 25.5 | +0.25 (+0.25 ... +0.28) | +0.26 (+0.25 ... +0.36) | - | +0.0 / 0.5 |
@@ -122,16 +122,16 @@ Not within the aim:
 | 金海大桥 | 30.0 | 30.2 | +0.25 (+0.24 ... +0.25) | +0.25 (+0.22 ... +0.27) | +0.22 (+0.21 ... +0.26) | -0.0 / 0.2 |
 | 深中大桥（伶仃洋大桥） | 88.8 | 89.0 | +0.25 (+0.25 ... +0.26) | +0.25 (+0.22 ... +0.29) | - | +0.1 / 0.1 |
 | 中山大桥（深中通道） | 61.7 | 62.0 | +0.25 (+0.25 ... +0.27) | +0.25 (+0.23 ... +0.29) | - | -0.1 / 0.3 |
-| 汲水門大橋 | 57.2 | 57.0 | +0.14 (-0.09 ... +0.38) | +0.16 (-0.30 ... +0.51) | -6.22 (-6.40 ... -6.01) | -3.1 / 3.3 |
-| 昂船洲大橋 | 84.1 | 84.2 | +0.15 (-0.03 ... +0.29) | +0.15 (-0.36 ... +20.95) | - | +0.4 / 0.8 |
-| 汀九橋 | 71.7 | 71.9 | +0.15 (-0.03 ... +0.35) | +0.14 (-2.21 ... +0.44) | - | +2.3 / 2.5 |
+| 汲水門大橋 | 57.2 | 57.0 | +0.14 (-0.09 ... +0.38) | +0.16 (-0.28 ... +0.51) | -6.22 (-6.40 ... -6.01) | -3.1 / 3.3 |
+| 昂船洲大橋 | 84.1 | 84.2 | +0.15 (-0.03 ... +0.29) | +0.15 (-0.35 ... +20.80) | - | +0.4 / 0.8 |
+| 汀九橋 | 71.7 | 71.9 | +0.15 (-0.03 ... +0.35) | +0.14 (-1.77 ... +0.44) | - | +2.3 / 2.5 |
 | 青馬大橋 | 73.6 | 73.9 | +0.15 (+0.06 ... +0.23) | +0.15 (+0.05 ... +0.24) | -6.05 (-6.30 ... -6.00) | -0.2 / 2.0 |
 | 友誼大橋 | 33.7 | 33.9 | +0.25 (+0.25 ... +0.26) | +0.25 (+0.19 ... +0.33) | - | -0.0 / 0.1 |
 | 澳門大橋 | 35.7 | 36.0 | +0.25 (+0.25 ... +0.26) | +0.25 (+0.18 ... +0.45) | - | +0.0 / 0.0 |
 | 嘉樂庇總督大橋 | 24.5 | 24.7 | +0.21 (+0.18 ... +0.22) | +0.22 (+0.09 ... +0.34) | - | +0.0 / 0.0 |
 | 西灣大橋 | 35.7 | 36.0 | +0.25 (+0.23 ... +0.26) | +0.25 (+0.01 ... +0.51) | -6.37 (-6.39 ... -6.32) | -0.0 / 0.0 |
 | 狮子洋大桥主塔（在建） | - | - | - | - | - | - |
-| 深圳湾公路大桥·香港段主塔 | 41.7 | 42.0 | +0.30 (+0.30 ... +0.30) | +0.30 (-0.67 ... +0.30) | - | +0.1 / 0.1 |
+| 深圳湾公路大桥·香港段主塔 | 41.7 | 42.0 | +0.30 (+0.30 ... +0.30) | +0.30 (-0.39 ... +0.30) | - | +0.1 / 0.1 |
 | 深圳湾公路大桥·深圳段主塔 | 41.7 | 42.0 | +0.29 (+0.16 ... +0.30) | +0.29 (-0.31 ... +0.30) | - | +0.0 / 1.1 |
 
 ## Sources
@@ -146,6 +146,7 @@ Not within the aim:
 | structurae.net | Huangpu Bridge data sheet | https://structurae.net/en/structures/huangpu-bridge |
 | td.gd.gov.cn | Modaomen bridge clearance notice 2024/32 | https://td.gd.gov.cn/attachment/0/559/559281/4490527.pdf |
 | ptmc.tongji.edu.cn | Yajisha Bridge design paper | https://ptmc.tongji.edu.cn/yyljs/article/pdf/200006003 |
+| regional.chinadaily.com.cn | Mingzhu Bay Bridge lighting | https://regional.chinadaily.com.cn/guangzhou/nansha/2025-12/01/c_1144519.htm |
 | en.wikipedia.org | building articles | https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Guangzhou |
 | www.wikiwand.com | Poly Pazhou tower data | https://www.wikiwand.com/en/articles/Poly_Pazhou |
 
@@ -187,7 +188,7 @@ Not within the aim:
 | fs_xincheng_240 | 佛山新城240米大厦 / Foshan New City 240 m tower | 240.0 | 1 | 12868 | OSM footprint; 240 m, 50 F (OSM) |
 | fs_xiqiao_guanyin | 南海观音（西樵山） / Nanhai Guanyin, Xiqiao Mountain | 67.9 | 1 | 2456 | OSM footprint; seated bronze statue 61.9 m; terrace depth from Sentinel-2; stepped base estimated |
 | fs_xiutai | 保利秀台天珺7座 / Poly Xiutai Tianjun tower 7 | 270.8 | 1 | 12347 | OSM footprint; 270.75 m, 58 F (OSM) |
-| fs_zumiao | 佛山祖庙 / Foshan Ancestral Temple (Zumiao) | 17.5 | 1 | 6518 | OSM footprints of front hall, main hall, Qingzhen hall, Lingying archway line, Wanfu stage; heights estimated |
+| fs_zumiao | 佛山祖庙 / Foshan Ancestral Temple (Zumiao) | 15.3 | 1 | 93627 | OSM footprints of front hall, main hall, Qingzhen pavilion, three-gate building (Sanmen), Wanfu stage and one hall north-west of them; mapped Lingying archway, Jinxiang pond and squares. Published: Sanmen ridge 31.7 m long, 1.78 m high, three arched doors, eight columns; stage platform 2.07 m, 12 m wide; archway of three tiers (web search extracts). Other heights, gable form and wall colours estimated |
 | gz_agile_center | 雅居乐中心 / Agile Center | 198.0 | 2 | 9842 | OSM footprint; 39 F |
 | gz_aiqun_hotel | 爱群大厦 / Aiqun Hotel | 72.0 | 1 | 9272 | OSM footprints; 1937, 15 F, 64 m (OSM 65); 1960s wing with revolving restaurant 72 m |
 | gz_airport_t1 | 白云国际机场T1航站楼 / Baiyun International Airport Terminal 1 | 39.5 | 1 | 12599 | OSM footprints; 2004, Parsons/URS Greiner, arched main hall c. 40 m, membrane skylights |
@@ -211,7 +212,7 @@ Not within the aim:
 | gz_canton_fair_westin | 广交会大厦·威斯汀酒店 / Canton Fair Tower / The Westin Pazhou | 170.0 | 3 | 2273 | OSM footprint of the complex; 42 F tag, 170 m estimated; slab position on the podium estimated |
 | gz_canton_tower | 广州塔 / Canton Tower | 600.0 | 1 | 45600 | Overture/OSM parts; ellipses 60x80 m / 40.5x54 m turned 45deg, 24 columns, 46 rings, 454 m + mast 600 m (Arup/IBA papers) |
 | gz_ccb | 建银大厦 / CCB Tower Guangzhou | 185.0 | 1 | 7522 | OSM footprint; 185 m (OSM) |
-| gz_chen_clan | 陈家祠（陈氏书院） / Chen Clan Academy | 15.9 | 1 | 6098 | OSM footprints; 1894, 19 halls in three rows, grey tile roofs with coloured ceramic ridges, height c. 14 m estimated |
+| gz_chen_clan | 陈家祠（陈氏书院） / Chen Clan Academy | 15.3 | 1 | 132134 | OSM footprints of the three rows and two side wings; 1894, nine halls and six courtyards, ceramic, brick, stone and wood carving (web search extracts); split of each row into three halls, heights and gable form estimated |
 | gz_chengjian | 城建大厦 / City Development Plaza | 114.0 | 1 | 6751 | OSM footprint; 114 m (OSM) |
 | gz_childrens_palace | 广州市第二少年宫 / Guangzhou Second Children's Palace | 43.2 | 2 | 1309 | OSM footprint; looping ribbon building, c. 40 m (Steffian Bradley); height estimated |
 | gz_chimelong_circus | 长隆国际大马戏 / Chimelong International Circus | 62.0 | 1 | 1638 | OSM footprint, circular hall 128 m; height estimated |

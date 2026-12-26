@@ -133,6 +133,7 @@ def main():
     STR=SS['ST'];PL=SS['PL'];BX={}
     for i,p,t in SS['BX']: BX.setdefault(i,(p,t))
     HKs=collections.defaultdict(list)
+    import tiledeck; tiledeck.override(g.get('hk',[]))
     for h in g.get('hk',[]): h['node'] is not None and HKs[(h['line'],h['node'])].append(h)
     S=[np.r_[0,np.cumsum(np.hypot(*np.diff(p,axis=0).T))] for p in pos]
     byn=collections.defaultdict(list)
@@ -160,6 +161,7 @@ def main():
                 L['qz']=0; L['z_src']='LandsD 3D indoor map (platform level)'; L['qxy']=0; L['slug']=hp[0]['slug']
                 for h in hp: 
                     L['platforms'].append(dict(track_centre=[r1(p_) for p_ in np.array(shapely.simplify(LineString(h['tce']),.05).coords)],ref=h['no'],q=0,type='edge',edge=[r1(p) for p in h['edge']],length=h['len'],z=round(h['zp'],2),level=h['lev'],dir=h['rev'],doors=h['doors']))
+                    if 'zp_indoor' in h: L['platforms'][-1].update(z_indoor=round(h['zp_indoor'],2),z_src=h['fsrc'],qz=h['fq']); L['z_src']=h['fsrc']; L['qz']=h['fq']
                 L['z_rail']=round(float(np.mean([h['z'] for h in hp])),2); L['depth']=round(rec['ground']-L['z_rail'],2)
             for p in ([] if hp else r['plat']):
                 P=PL[p['i']]['poly']; zt=[]; ed=[]

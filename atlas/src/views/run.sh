@@ -10,9 +10,13 @@ import json,glob,os; d=json.load(open('default.json')); json.dump({'default':d,*
 # scene building (up to 2.7 GB) goes through slot.sh; pictures up to 1000 px are rendered without a slot (one at a time, 1 thread), larger ones with one; both wait until 3 GB of memory are free
 [ $W -le 1000 ] && SLOT="nice -n 10" || SLOT=$A/src/common/slot.sh
 mem(){ while [ $(free -m | awk '/^Mem/{print $7}') -lt 3000 ]; do sleep 5; done; }
+# camera key "crop_day" / "crop_night": [top, bottom] shares of the picture height that are cut off
+crop(){ python3 -c "
+import json,sys; from PIL import Image; Image.MAX_IMAGE_PIXELS=None; n,m,p=sys.argv[1:]; c=json.load(open('cams/'+n+'.json')).get('crop_'+m)
+if c: i=Image.open(p); i.load(); i.crop((0,round(i.height*c[0]),i.width,i.height-round(i.height*c[1]))).save(p,**{k:v for k,v in i.info.items() if k in('icc_profile','dpi')})" "$@"; }
 for N in "$@"; do S=$T/${N}_$W; T0=$(date +%s)
-  if [ -n "$RB" ] || [ ! -f $S/ok ]; then rm -rf $S ${S}_day ${S}_night; mkdir -p $S; for try in 1 2 3; do mem; until python3 -c "import ast; [ast.parse(open(p).read()) for p in('$A/src/lumen/build_scene.py','$A/src/lumen/meshes.py','rail_mesh.py')]" 2>/dev/null; do sleep 10; done; SLOT_MEM=2800 $A/src/common/slot.sh python3 $A/src/lumen/build_scene.py $T/views.json $N $S --w $W > $S.log 2>&1 && { touch $S/ok; break; }; echo "$N BUILD FAILED ($try)"; tail -2 $S.log | cut -c1-200; sleep 60; done; [ -f $S/ok ] || continue; fi
+  if [ -n "$RB" ] || [ ! -f $S/ok ]; then rm -rf $S ${S}_day ${S}_night; mkdir -p $S; for try in 1 2 3; do mem; until python3 -c "import ast; [ast.parse(open(p).read()) for p in('$A/src/lumen/build_scene.py','$A/src/lumen/meshes.py','rail_mesh.py')]" 2>/dev/null; do sleep 10; done; SLOT_SHORT=1 SLOT_MEM=2800 $A/src/common/slot.sh python3 $A/src/lumen/build_scene.py $T/views.json $N $S --w $W > $S.log 2>&1 && { touch $S/ok; break; }; echo "$N BUILD FAILED ($try)"; tail -2 $S.log | cut -c1-200; sleep 60; done; [ -f $S/ok ] || continue; fi
   T1=$(date +%s); F=
   for m in $L; do s=$([ $m = day ] && echo $SD || echo $SN)
-    mem; SLOT_MEM=1000 $SLOT $B render $S ${S}_$m --light $m --spp $s --threads ${LT:-1} >> $S.log 2>&1 && nice -n 10 $B resolve $S ${S}_$m $OUT/${N}_$m.png --light $m >> $S.log 2>&1 && rm -rf ${S}_$m || { echo "$N $m RENDER FAILED"; tail -3 $S.log; F=1; }; done
+    mem; SLOT_MEM=1000 $SLOT $B render $S ${S}_$m --light $m --spp $s --threads ${LT:-1} >> $S.log 2>&1 && nice -n 10 $B resolve $S ${S}_$m $OUT/${N}_$m.png --light $m >> $S.log 2>&1 && crop $N $m $OUT/${N}_$m.png && rm -rf ${S}_$m || { echo "$N $m RENDER FAILED"; tail -3 $S.log; F=1; }; done
   echo "$N build $((T1-T0)) s render $(( $(date +%s)-T1 )) s $(grep -o 'railways.*' $S.log | head -1)"; [ -z "$K$F" ] && rm -rf $S; done

@@ -10,6 +10,7 @@ from linecfg import *
 from depths import DEEP
 R='/home/user/prd-atlas/data/raw/rail/'; D='/home/user/prd-atlas/data/derived/'
 S_,T_,B_,E_=0,1,2,3                                                       # surface tunnel bridge/viaduct embankment|cutting
+EXPRESS={'GZ18','GZ22','GH','GZ18S'}        # 160 km/h metro lines mapped as rail: own gradient class, 3 % (assumed), solved with 2.8 %
 GRADE={'subway':.034,'rail':.022,'light_rail':.055,'tram':.07,'monorail':.06,'funicular':.55}
 class Raster:
     def __init__(s,f,win=None):
@@ -51,7 +52,7 @@ def structure(st,k,t,layer):
     if st!='O' and k=='rail' and t.get('highspeed')=='yes': return B_
     return S_
 def main():
-    t0=time.time(); g=pickle.load(open(R+'geom.pkl','rb')); WT=g['ways'];chains=g['chains'];pos=g['pos'];ew=g['ew'];used=g['used']
+    t0=time.time(); g=pickle.load(open(R+'geom.pkl','rb')); from overlap import stacked,GAP; STK=stacked(g); WT=g['ways'];chains=g['chains'];pos=g['pos'];ew=g['ew'];used=g['used']
     anch=pickle.load(open(R+'anchors.pkl','rb'))
     dem=Raster('dem_30.tif'); lc=Raster('landcover_10.tif')
     cnt=collections.Counter(a for ch in chains for a in ch)
@@ -120,6 +121,8 @@ def main():
     LNODE={n_ for e_,u_ in used.items() if u_ for n_ in e_}   # points on a line; service tracks must not pull the line down at the switch
     DKN={}                                                    # inside the girder of a double-deck bridge
     for c,j,h in anch.get('decknode',()): LIN.setdefault(c,np.full(len(CH[c]['s']),np.nan))[j]=h; DKN.setdefault(c,np.zeros(len(CH[c]['s']),bool))[j]=True
+    BED={}                                                    # trackbed of the official 3D city model (Hong Kong)
+    for c,j,h in anch.get('bednode',()): LIN.setdefault(c,np.full(len(CH[c]['s']),np.nan))[j]=h; BED.setdefault(c,np.zeros(len(CH[c]['s']),bool))[j]=True
     for c,(ch,q) in enumerate(zip(chains,CH)):
         s,ctl,ids=q['s'],q['ctl'],q['ids']; sc=s[ctl]; h=np.diff(sc); k=q['k']; m=len(ctl)
         # structure at control nodes: the edge after (last: before); boundary flag
@@ -145,6 +148,7 @@ def main():
         ln=LIN[c][ctl] if c in LIN else np.full(m,np.nan); fin=np.isfinite(ln); q['fin']=fin
         if c in DKN:
             i=np.where(DKN[c][ctl])[0]; targ(ids[i],ln[i],3.*L[i])
+        if c in BED: i=np.where(BED[c][ctl])[0]; targ(ids[i],ln[i],3.*L[i])
         # tunnels
         ramp=np.clip((dc-20)/330.,0,1)
         light=k in('light_rail','tram','monorail','funicular')
@@ -188,7 +192,9 @@ def main():
                 if len(i) and Dm>500: b[ids[i]]-=min(4.5,.0045*Dm)/3.2*8/Dm**2/45.*45*L[i]   # load on tension 1/45
         # grades
         gr=GRADE.get(k,.034); gr=.018 if q['hs'] else gr
+        if k=='rail' and any(EXPRESS&set(used.get((min(a,b_),max(a,b_)),())) for a,b_ in zip(ch,ch[1:])): gr=.028
         r=np.arange(m-1); gr=.013 if k=='rail' and line and not q['hs'] and not q['isl'].all() and False else gr; lim=gr*np.maximum(h,3.)
+        if s[-1]<1.: lim=lim+50.                              # helper way of no length between two points at one spot (Tsing Yi): ties nothing
         if c in DKN: ok_=DKN[c][ctl][1:]&DKN[c][ctl][:-1]; lim=np.where(ok_,np.maximum(lim,np.abs(np.diff(np.where(DKN[c][ctl],ln,0.)))+.002*h),lim)
         W=(1600. if line else 40. if yard else 500.)/np.maximum(h/45,.3)*.6
         GR.append(nc[0]); ineq([ids[1:],ids[:-1]],[1.,-1.],lim,W); ineq([ids[1:],ids[:-1]],[-1.,1.],lim,W); GR.append(nc[0])
@@ -214,8 +220,7 @@ def main():
             if q['s'][i1]-q['s'][i0]<500: continue
             m_=(q['s'][i0]+q['s'][i1])/2 if L_!='HSJ' else float(q['s'][np.argmin(abs(pos[chains.index(ch)][:,0]-750.))]); i=np.where(abs(q['sc']-m_)<250)[0]; targ(q['ids'][i],zd,8./max(len(i),1)); print('  deep point',L_,[round(float(v)) for v in pos[chains.index(ch)][np.searchsorted(q['s'],m_)]],'water span %.0f'%(q['s'][i1]-q['s'][i0]))
     # ----- twin tracks of a line at equal height
-    from overlap import stacked,GAP
-    STK=stacked(g); SKP=collections.defaultdict(list); SN={}
+    SKP=collections.defaultdict(list); SN={}
     def at(c,s):
         q=CH[c]; j=np.clip(np.searchsorted(q['sc'],s)-1,0,len(q['sc'])-2); u=(s-q['sc'][j])/np.maximum(q['sc'][j+1]-q['sc'][j],1e-6); return q['ids'][j],q['ids'][j+1],1-u,u
     for q in STK:
@@ -296,13 +301,7 @@ def main():
             if low>=3: break
             big=bad&(np.abs(d)>.05); mu=np.where(big,np.minimum(mu*(4 if al<.7 else 1.5),1e4),np.maximum(mu/3,1e-6))
         print('  newton its',t+1,'of',it,'gain last step %.3g'%gain,'max move %.2f'%np.abs(al*d).max(),'max viol %.2f'%max(r.max(),0),round(time.time()-t0,1),flush=True); return z
-    zw=None                                                       # warm start from the previous solution
-    if os.path.exists(R+'zwarm.pkl'):
-        old=pickle.load(open(R+'zwarm.pkl','rb')); zw=np.full(nv,np.nan)
-        for a_,i_ in var.items(): zw[i_]=old.get(a_,np.nan)
-        zw=zw if np.isnan(zw).mean()<.02 else None
-        if zw is not None: bad_=np.isnan(zw); zw[bad_]=0.; H_=(H0+sp.diags(np.where(bad_,0,1e3))).tocsc(); zw=splu(H_,permc_spec='MMD_AT_PLUS_A',diag_pivot_thresh=0.,options=dict(SymmetricMode=True)).solve(b+np.where(bad_,0,1e3)*zw); print('  warm start, new nodes',int(bad_.sum()))
-    z=solve(A,C,WW,None,14) if zw is None else zw
+    z=solve(A,C,WW,None,120)
     # order of crossings
     sgn=[];cl=[]; ov=[]
     dz=(z[XI[:,0]]*XU[:,0]+z[XI[:,1]]*XU[:,1])-(z[XI[:,2]]*XU[:,2]+z[XI[:,3]]*XU[:,3])
@@ -342,13 +341,12 @@ def main():
     print('  crossings ordered by known levels',nref); sgn=np.array(sgn);cl=np.array(cl); k=sgn!=0; m=k.sum(); r=np.arange(m)
     Ax=sp.csr_matrix((np.concatenate([-sgn[k]*XU[k,0],-sgn[k]*XU[k,1],sgn[k]*XU[k,2],sgn[k]*XU[k,3]]),(np.tile(r,4),XI[k].T.ravel())),shape=(m,nv))
     A2=sp.vstack([A,Ax]).tocsr(); C2=np.r_[C,-cl[k]]; W2=np.r_[WW,np.full(m,40.)]
-    keep=lambda:pickle.dump({a_:float(z[i_]) for a_,i_ in var.items()},open(R+'zwarm.pkl','wb'),4)
-    z=solve(A2,C2,W2,z,30); keep(); isg=np.zeros(A2.shape[0],bool)
+    z=solve(A2,C2,W2,z,170); isg=np.zeros(A2.shape[0],bool)
     for a_,b_ in zip(GR[::2],GR[1::2]): isg[a_:b_]=True
-    for t_ in range(2):                                       # gradient limits still broken get more weight (always less than the official platform levels, 3e4)
-        i=np.flatnonzero(isg&(A2@z-C2>.04)); W2[i]=np.minimum(W2[i]*12.,2e4); print('  gradient rules tightened',len(i)); z=solve(A2,C2,W2,z,12); keep()
+    for t_ in range(3):                                       # gradient limits still broken get more weight (always less than the official platform levels, 3e4)
+        i=np.flatnonzero(isg&(A2@z-C2>.04)); W2[i]=np.minimum(W2[i]*12.,2e4); print('  gradient rules tightened',len(i)); z=solve(A2,C2,W2,z,70)
     v=Ax@z+cl[k]; print('crossings short of clearance >1 m:',(v>1).sum(),'>3 m:',(v>3).sum(),'of',m)
-    r=A@z-C; worst=np.argsort(-r)[:3000]; vc={}
+    r=A@z-C; worst=np.argsort(-r[:A.shape[0]])[:3000]; vc={}
     for c,q in enumerate(CH):
         for i in q['ids']: vc.setdefault(i,c)
     cnt2=collections.Counter()

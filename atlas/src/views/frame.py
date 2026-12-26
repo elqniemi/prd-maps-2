@@ -66,7 +66,7 @@ def geometry(V,O,C,hv,T,R):
     for ip in sorted(glob.glob(A+'/data/models/index_*.json')):
         for e in json.load(open(ip)):
             x,y=map(float,ll2xy(e['lon'],e['lat'])); x-=O[0];y-=O[1]; p=A+'/data/models/'+e['slug']+'.npz'; have.add(e['slug'])
-            if not os.path.exists(p) or not vis(x,y,2500. if 'bridge' in e['slug'] else 200.): continue
+            if not os.path.exists(p) or not vis(x,y,2500. if 'bridge' in e['slug'] else float(np.hypot(*(np.array(e['bbox'])[[3,4]]-np.array(e['bbox'])[[0,1]])))/2+60 if 'bbox' in e else 200.): continue
             z=np.load(p); ro=np.radians(e.get('rot',0) or 0); v=z['v'].astype('f8'); zb=0. if str(e.get('zref','')).startswith(('abs','msl')) else e['z0'] if e.get('z0') is not None else float(zat(x,y)[0]); v=np.stack([v[:,0]*np.cos(ro)-v[:,1]*np.sin(ro)+x,v[:,0]*np.sin(ro)+v[:,1]*np.cos(ro)+y,v[:,2]+zb],1); yield v[z['f']],z['c']/255.
     skip=[lmid[s] for s in have if s in lmid]; BI=np.load(D+'bld_items.npy',mmap_mode='r'); BT=np.load(D+'bld_tiles.npy'); BR=np.load(D+'bld_rings.npy',mmap_mode='r'); BV=np.load(D+'bld_verts.npy',mmap_mode='r'); hide=[(*map(float,ll2xy(a[0],a[1])),a[2]) for a in V.get('hide',[])]; nbld=0
     for ty in range(120):

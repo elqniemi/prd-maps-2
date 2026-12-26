@@ -55,7 +55,7 @@ impl<'a> Tile<'a> {
                 let (a, b) = (q[k], q[k + 1]); let (dx, dy) = ((b[0] - a[0]) as f64, (b[1] - a[1]) as f64); let l = (dx * dx + dy * dy).sqrt(); let sc = s0; s0 += l; let t = at[p.v0 + k][0]; if t == 1 || l < 0.01 { continue }
                 if !hit(&[a[0].min(b[0]) - 8.0, a[1].min(b[1]) - 8.0, a[0].max(b[0]) + 8.0, a[1].max(b[1]) + 8.0], &cast) { continue }
                 let (ma, mb) = (mit(k), mit(k + 1)); let elev = t == 2 || t == 4; let m = if elev { 1 } else { (l / 15.0).ceil().max(1.0) as usize };
-                let pt = |f: f64| { let x = a[0] as f64 + dx * f; let y = a[1] as f64 + dy * f; let zg = self.ter.z(x, y).max(0.0) as f64; let zr = (a[2] + (b[2] - a[2]) * f as f32) as f64 * ve; let mut zb = bed(t, zr, zg); if elev && !w.nopier.is_empty() && w.hang(x, y, zr / ve).is_some() { if let Some(d) = w.bridges.iter().find_map(|b| b.z(x, y, (zr / ve) as f32)) { let d = d as f64 * ve; if (d - zr).abs() < 2.0 { zb = zb.max(d + 0.10 * ve) } } } // track on a bridge model
+                let pt = |f: f64| { let x = a[0] as f64 + dx * f; let y = a[1] as f64 + dy * f; let zg = self.ter.z(x, y).max(0.0) as f64; let zr = (a[2] + (b[2] - a[2]) * f as f32) as f64 * ve; let mut zb = bed(t, zr, zg); if elev && !w.nopier.is_empty() && w.hang(x, y, zr / ve).is_some() { if let Some(d) = w.bridges.iter().find_map(|b| b.z(x, y, (zr / ve) as f32, 2.0)) { let d = d as f64 * ve; if (d - zr).abs() < 2.0 { zb = zb.max(d + 0.10 * ve) } } } // track on a bridge model
                     ((x, y, zb), (ma.0 + (mb.0 - ma.0) * f, ma.1 + (mb.1 - ma.1) * f), (a[4] + (b[4] - a[4]) * f as f32) as f64, (a[5] + (b[5] - a[5]) * f as f32) as f64, zg) };
                 let sl = l / m as f64; let base = Seg { p: [(0.0, 0.0, 0.0); 4], x: 0.0, y: 0.0, dx: (dx / l) as f32, dy: (dy / l) as f32, s0: 0.0, w: 1.0, wl: 1.0, wr: 1.0, rail: 0, st: 9, cls: 0, cable: false };
                 for i in 0..m {
@@ -138,6 +138,17 @@ impl<'a> Tile<'a> {
         }
     }
 }
+/// cells of 32 m that a wake can touch
+pub struct WakeGrid { x0: f64, y0: f64, w: usize, h: usize, d: Vec<u8> }
+impl WakeGrid {
+    pub fn new(l: &[Wake]) -> Option<WakeGrid> { if l.is_empty() { return None } let c = 32.0; let box_ = |k: &Wake| { let (dx, dy) = (k.dx as f64, k.dy as f64); let (a0, a1, o) = (-16.0 * k.len as f64, 0.55 * k.len as f64, 4.6 * k.len as f64); [(a0, -o), (a0, o), (a1, -o), (a1, o)].map(|(a, o)| (k.x + a * dx - o * dy, k.y + a * dy + o * dx)) };
+        let b = l.iter().flat_map(|k| box_(k)).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]); let (w, h) = (((b[2] - b[0]) / c) as usize + 1, ((b[3] - b[1]) / c) as usize + 1); if w * h > 4_000_000 { return None } let mut d = vec![0u8; w * h];
+        for k in l { let q = box_(k); let r = |f: fn((f64, f64)) -> f64, o: f64, n: usize| { let (lo, hi) = q.iter().fold((f64::MAX, f64::MIN), |m, p| (m.0.min(f(*p)), m.1.max(f(*p)))); (((lo - o) / c).max(0.0) as usize)..(((hi - o) / c) as usize + 1).min(n) };
+            for i in r(|p| p.0, b[0], w) { for j in r(|p| p.1, b[1], h) { let (rx, ry) = (b[0] + (i as f64 + 0.5) * c - k.x, b[1] + (j as f64 + 0.5) * c - k.y); let (dx, dy, m) = (k.dx as f64, k.dy as f64, k.len as f64); let a = -(rx * dx + ry * dy); let o = (-rx * dy + ry * dx).abs(); if a > -m * 0.55 - 23.0 && a < m * 16.0 + 23.0 && o < m * 4.6 + 23.0 { d[i * h + j] = 1 } } } }
+        Some(WakeGrid { x0: b[0], y0: b[1], w, h, d }) }
+    #[inline(always)] pub fn near(&self, x: f64, y: f64) -> bool { let (a, b) = ((x - self.x0) * (1.0 / 32.0), (y - self.y0) * (1.0 / 32.0)); a >= 0.0 && b >= 0.0 && (a as usize) < self.w && (b as usize) < self.h && self.d[a as usize * self.h + b as usize] != 0 }
+}
+impl<'a> Tile<'a> { #[inline] pub fn foam(&self, x: f64, y: f64) -> f32 { match &self.wakeg { Some(g) if !g.near(x, y) => 0.0, _ => foam(&self.wakes, x, y) } } }
 /// foam of moving vessels at a water point: 0..1
 pub fn foam(w: &[Wake], x: f64, y: f64) -> f32 {
     let mut m = 0f32;

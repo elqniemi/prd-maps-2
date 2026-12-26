@@ -2,22 +2,37 @@
 python3 snapshot.py [target]   copies changed files only. Files that belong together (all bld_*, all ln_*, ...) are
 copied as a group and repeated until none of them changed during the copy.
 File times are kept, so tile fingerprints stay valid. Scenes use it with data = dict(dir=<target>/derived, models=<target>/models,
-stations=<target>/mesh, cache=<target>/cache)."""
+stations=<target>/mesh, cache=<target>/cache).
+python3 snapshot.py --list     prints every input file with size and time (UTC) and copies nothing."""
 import glob, os, shutil, subprocess, sys, time
-A = "/home/user/prd-atlas"; S = sys.argv[1] if len(sys.argv) > 1 else A + "/data/tmp_renderer/snap"
+A = "/home/user/prd-atlas"; LIST = "--list" in sys.argv; S = sys.argv[1] if len(sys.argv) > 1 and not LIST else A + "/data/tmp_renderer/snap"
 D, M, H = A + "/data/derived/", A + "/data/models/", A + "/data/stations/mesh/"
-GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "rail*"], [D + "lights*"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_30.tif"],
+GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "rail*"], [D + "lights*"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
     [D + "landcover_10.tif", D + "land_mask_10.tif"], [D + "canopy_4.tif"], [D + "albedo_10.tif"], [D + "night_30.tif"], [M + "*"], [H + "*"]]
 def key(f): s = os.stat(f); return s.st_size, s.st_mtime_ns
 def state(g): return {f: key(f) for p in g for f in sorted(glob.glob(p)) if os.path.isfile(f) and not f.endswith((".part", ".tmp", ".new"))}
 def dst(f): return S + ("/derived/" if f.startswith(D) else "/models/" if f.startswith(M) else "/mesh/") + os.path.basename(f)
-def copy(f, t): shutil.copy2(f, t + ".new"); os.replace(t + ".new", t)
+def copy(f, t):
+    """Station meshes and the Hong Kong and Macau models are replaced whole by their modules, so a hard link is safe and costs no space.
+    Everything else may be rewritten in place and is copied."""
+    if os.path.exists(t + ".new"): os.remove(t + ".new")
+    if f.startswith((H, M + "hk_", M + "mo_")):
+        try: os.link(f, t + ".new"); os.replace(t + ".new", t); return
+        except OSError: pass
+    shutil.copy2(f, t + ".new"); os.replace(t + ".new", t)
+if LIST:
+    tot = 0
+    for g in GROUPS:
+        a = state(g); tot += sum(v[0] for v in a.values()); print(f"# {os.path.relpath(g[0], A)}: {len(a)} files, {sum(v[0] for v in a.values()) / 1e6:.0f} MB, newest {time.strftime('%d %b %H:%M:%S', time.gmtime(max([v[1] for v in a.values()] or [0]) / 1e9))} UTC")
+        for f, (n, t) in a.items(): print(f"{n:>12} {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t / 1e9))} {os.path.relpath(f, A)}")
+    print(f"# total {tot / 1e9:.2f} GB"); sys.exit()
 for d in ("derived", "models", "mesh", "cache"): os.makedirs(f"{S}/{d}", exist_ok=True)
 keep = set(); bad = 0
 for g in GROUPS:
     for k in range(20):
         try:
             a = state(g); n = 0
+            if any("signs" in p for p in g) and os.path.getmtime(D + "signs_text.npy") < os.path.getmtime(D + "signs.npy"): subprocess.run([sys.executable, A + "/src/renderer/signtext.py"], check=True, capture_output=True)
             if any("bld_" in p for p in g): subprocess.run([sys.executable, A + "/src/renderer/prep.py"], check=True, capture_output=True); copy(A + "/data/tmp_renderer/bld_ids.npy", S + "/cache/bld_ids.npy")
             for f in a:
                 if not os.path.exists(dst(f)) or key(dst(f)) != a[f]: copy(f, dst(f)); n += 1

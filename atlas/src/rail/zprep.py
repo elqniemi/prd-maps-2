@@ -17,10 +17,23 @@ def main():
             z=ground_-r['depth']; w={0:30.,1:3.,2:.6}[r['qz']]
         Z.append((c,s0,s1,z,w))
     # Hong Kong: surveyed platform levels replace the estimates
-    H=g.get('hk',[]); hk_c={}
+    import tiledeck; H=tiledeck.override(g.get('hk',[])); hk_c={}   # platforms whose indoor level the official 3D model of the viaduct contradicts
     import hk
     for h in H:
         P=g['pos'][h['chain']]; pr=hk.proj(P,h['tce'][[0,-1]]); s0,s1=sorted(pr[:,0]); hk_c.setdefault(h['chain'],[]).append((s0,s1,h['z']))
+    # other tracks that run along a surveyed platform (OSM often ends the running track there and goes on as a siding)
+    from scipy.spatial import cKDTree as KT; n_=0
+    for h in H:
+        Q=np.asarray(h['tce']); Q=np.column_stack([np.interp(np.arange(0,h['len'],5.),np.r_[0,np.cumsum(np.hypot(*np.diff(Q,axis=0).T))],Q[:,i]) for i in(0,1)]); lo,hi=Q.min(0)-20,Q.max(0)+20
+        for c,P in enumerate(g['pos']):
+            if g['kind'][c] not in('rail','subway') or any(abs(q[2]-h['z'])<.01 and q[1]-q[0]>40 for q in hk_c.get(c,[])) or P[:,0].max()<lo[0] or P[:,0].min()>hi[0] or P[:,1].max()<lo[1] or P[:,1].min()>hi[1]: continue
+            sv=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; pr=hk.proj(P,Q); k=pr[:,1]<1.2
+            ed=[g['ways'][g['ew'][(min(q,v),max(q,v))]] for q,v in zip(g['chains'][c],g['chains'][c][1:])]
+            if k.sum()*5<60 or ed[int(np.clip(np.searchsorted(sv,np.median(pr[k,0]))-1,0,len(ed)-1))][0]!='O': continue
+            und=any(e[2].get('tunnel','no')!='no' for e in ed); wt=any(o is not h and o['slug']==h['slug'] and abs(o['z']-h['z'])>2.5 for o in H)
+            if wt: continue                                    # two levels above each other: position alone does not decide
+            hk_c.setdefault(c,[]).append((float(pr[k,0].min()),float(pr[k,0].max()),h['z'])); n_+=1
+    print('  further tracks bound to a surveyed platform',n_)
     if H:
         # line-stations that have at least one official platform: drop the estimate on the matched chains, copy it to unmatched ones
         zs={}
@@ -70,6 +83,25 @@ def main():
             s=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))]; dk[c].append((s[k].min(),s[k].max(),zr)); n_+=1
         print('  rail deck',en,zr,'tracks',n_)
     Z+=[(c,s0,s1,z,300.) for c,v in dk.items() for s0,s1,z in v]
+    # trackbed of the official 3D structure models: fixed points between the stations as far as the gradient from the platforms allows
+    a['bednode']=[]; far=0
+    if os.path.exists(R+'tiledeck.pkl'):
+        for c,s,z in pickle.load(open(R+'tiledeck.pkl','rb')):
+            sv=np.r_[0,np.cumsum(np.hypot(*np.diff(g['pos'][c],axis=0).T))]; ok=np.ones(len(s),bool); r=z+tiledeck.RAIL
+            for s0,s1,zp in hk_c.get(c,[]):
+                d=np.maximum(np.maximum(s0-6-s,s-s1-6),0); ok&=(d>0)&(abs(r-zp)<=tiledeck.REACH.get(g['kind'][c],.033)*np.maximum(d-10,0)+.05)
+            j=np.abs(sv[:,None]-s[None]).argmin(1); k=np.flatnonzero(np.abs(sv-s[j])<=4); k=np.array([i for i in k if ok[j[i]] and (c,int(i)) not in dn],int); rs=np.array([np.median(r[np.abs(s-t)<=12]) for t in s]); a['bednode']+=[(c,int(i),float(np.interp(sv[i],s,rs))) for i in k]; far+=int((~ok).sum())*5
+    # a crossover or siding whose bed differs from that of the line beside it was read from a cover or another deck: the line decides
+    ln_=lambda c: any((min(q,v),max(q,v)) in g['used'] for q,v in zip(g['chains'][c],g['chains'][c][1:]))
+    isl={c:ln_(c) for c in {q[0] for q in a['bednode']}}; M=[q for q in a['bednode'] if isl[q[0]]]
+    if M:
+        TM=cKDTree([g['pos'][c][i] for c,i,_ in M]); zm=np.array([q[2] for q in M]); bad=set()
+        for c,i,z in a['bednode']:
+            if not isl[c]:
+                nb=TM.query_ball_point(g['pos'][c][i],7.)
+                if nb and np.min(abs(zm[nb]-z))>1.: bad.add(c)
+        a['bednode']=[q for q in a['bednode'] if q[0] not in bad]; print('  side tracks with a foreign deck left out',len(bad))
+    print('  trackbed of the official model: nodes',len(a['bednode']),', left out at platforms or out of reach %.0f m'%far)
     # route spans between points of known level in Hong Kong: the viaducts there run straight from one to the next
     import hkcompare
     REF={}; nr=[0,0]
@@ -142,7 +174,9 @@ def main():
             if h-gd[j]>8: riv.append((c,j,h)); nw.add(q); nn+=1; hi=max(hi,h)          # deck raised for ships
     print('  river decks from the ground module: ways',len(nw),'nodes',nn,'highest %.1f'%hi)
     a['river']=riv; a['span']=sp; print('  spans between known levels',sum(not q[2] for q in sp),'; heights taken over: MTR nodes',nr[0],'of',nr[1],', tram and Light Rail',nl)
-    a['stacked']=[(tuple(h['tce'].mean(0)),260.,h['line']) for h in H]
+    LVL=collections.defaultdict(set)
+    for h in H: LVL[(h['slug'],h['line'])].add(round(h['z'],1))
+    a['stacked']=[(tuple(h['tce'].mean(0)),650. if max(LVL[(h['slug'],h['line'])])-min(LVL[(h['slug'],h['line'])])>2.5 else 260.,h['line']) for h in H]      # directions on two levels: no equal height for longer
     a['zone']=Z; pickle.dump(a,open(R+'anchors.pkl','wb'),4)
     S=pickle.load(open(R+'stn.pkl','rb'))
     for k,v in zz.items(): S['ST'][k]['ground']=v
