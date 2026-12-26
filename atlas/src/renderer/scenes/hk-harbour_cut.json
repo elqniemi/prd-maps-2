@@ -21,7 +21,10 @@
    "planned",
    "ghost",
    "ghost_uc",
-   "ghost_planned"
+   "ghost_planned",
+   "bare",
+   "bare_uc",
+   "bare_planned"
   ],
   "id": false,
   "tiles": "/home/user/prd-atlas/src/carto/products/tiles.json",
@@ -36,7 +39,8 @@
   "light": [
    "day",
    "night"
-  ]
+  ],
+  "city": 1.0
  },
  "data": {
   "dir": "/home/user/prd-atlas/data/tmp_renderer/snap/derived",

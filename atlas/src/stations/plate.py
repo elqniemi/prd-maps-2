@@ -25,7 +25,7 @@ def rgb(c): return tuple(int(c.lstrip('#')[i:i+2], 16)/255 for i in (0, 2, 4))
 def lum(c): r, g, b = rgb(c); return .299*r+.587*g+.114*b
 class Page:
     def __init__(s, w, h, reg='HK', dark=False, sub=None):
-        s.chars = {}; s.sub = sub; s.doc = fitz.open(); s.p = s.doc.new_page(width=w, height=h); s.w, s.h = w, h; s.F = fonts(); s.reg = reg; s.occ = []; s.box = []; s.log = []; s.exits = set(); s.plats = set(); s.dark = dark; s.used = set(); s.ink = (.93, .94, .95) if dark else INK; s.soft = (.68, .71, .75) if dark else SOFT; s.hair = (.50, .54, .60) if dark else HAIR
+        s.chars = {}; s.sub = sub; s.doc = fitz.open(); s.p = s.doc.new_page(width=w, height=h); s.w, s.h = w, h; s.F = fonts(); s.reg = reg; s.occ = []; s.cross = []; s.box = []; s.log = []; s.exits = set(); s.plats = set(); s.dark = dark; s.used = set(); s.ink = (.93, .94, .95) if dark else INK; s.soft = (.68, .71, .75) if dark else SOFT; s.hair = (.50, .54, .60) if dark else HAIR
         if dark: s.p.draw_rect(s.p.rect, color=None, fill=(.030, .038, .055))
     def fn(s, w):
         n = f'{s.reg}{w}'
@@ -123,7 +123,9 @@ def storeys(S, zref):
     for l in L:
         if l.get('step'): continue                                     # part of a storey at another height, no name of its own
         zh, en = zhn(cl(l['zh'])), cl(l['en'])
-        if l['poly'].area < 100 and not l['edges'] and not l['exits']: continue
+        if l['poly'].area < 100 and not l['edges'] and not l['exits']:
+            if re.match(r'^Exit.*Ground Level$', en) and gr and gr[-1][-1]['z']-l['z'] < 1.2 and gr[-1][0]['z']-l['z'] < 2.6: gr[-1].append(l)
+            continue
         if re.fullmatch('Platform( Level)?', en) and l['poly'].area < 150 and not l['edges'] and any(m['edges'] for m in S['levels']): continue      # landings that the survey files under the name of the platform
         if re.match(r'^Exit.*Ground Level$', en):
             if gr and gr[-1][-1]['z']-l['z'] < 1.2 and gr[-1][0]['z']-l['z'] < 2.6: gr[-1].append(l)
@@ -135,6 +137,14 @@ def storeys(S, zref):
     for g in gr:
         no = [n for l in g for n in ([x['no'] for x in l['exits']] or re.findall(r'\b[A-Z][0-9]?\b', l['en'].replace('Exit', '').replace('Ground Level', '')))]; no = sorted(dict.fromkeys(no)); k = bool(no) and len(no) <= 3 or len(gr) > 1 and len(no) <= 4
         out.append([g, ('、'.join(no)+'出口 地面') if k else '地面', (f"Exit {no[0]}" if len(no) == 1 else 'Exits '+', '.join(no))+' Ground Level' if k else 'Ground Level'])
+    ed = lambda r: any(l['edges'] for l in r[0])
+    for r in list(out):                                                # storeys that share a name in the survey: the platform keeps it, two platforms get their number, halls share a row
+        T = [q for q in out if q is not r and q[1:] == r[1:]]
+        if not T or not any(q is r for q in out): continue
+        if ed(r) and re.search('latform', r[2]) and all(ed(q) for q in T):
+            for q in [r]+T: n = '、'.join(sorted({str(e['no']) for l in q[0] for e in l['edges'] if e['no']})); q[1] += f' {n}號' if n else ''; q[2] += f' {n}' if n else ''
+        elif re.search('latform', r[2]) and (ed(r) or any(ed(q) for q in T)): out = [q for q in out if q[1:] != r[1:] or ed(q)]
+        elif not ed(r): r[0] = sorted(sum([q[0] for q in T], r[0]), key=lambda l: -l['z']); out = [q for q in out if q is r or not any(q is t for t in T)]
     out.sort(key=lambda r: -r[0][0]['z']); res = []
     for g, zh, en in out:
         a, b = g[0]['z']-zref, g[-1]['z']-zref; pn = sorted({str(e['no']) for l in g for e in l['edges'] if e['no']}) if not re.search('latform', en) else []; res.append((g, wrap(zh, 13)+(['、'.join(pn)+'號月台'] if pn else []), wrap(en, 34)+([('Platforms ' if len(pn) > 1 else 'Platform ')+', '.join(pn)] if pn else []), fmt(a) if a-b < .35 else f'{b:+.1f} … {a:+.1f} m'.replace('-', '−'), *([1] if any(g is x for x in gr) else [])))
@@ -152,21 +162,54 @@ def spread(y, gap):
 def cross(a, b, c, d): f = lambda p, q, r: (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]); return f(a, b, c)*f(a, b, d) < 0 and f(c, d, a)*f(c, d, b) < 0
 def spots(S, V, l, uv, n):
     """visible points along the edge of a storey, as page points"""
-    g = l.get('kept') if l.get('kept') is not None and not l['kept'].is_empty else l['poly']; f = unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] == 'platform' or u['k'] in ('walk', 'other') and not (l['edges'] and any(x['k'] == 'platform' for x in l['units']))]+[Polygon()]).intersection(g); g = MultiPolygon(polys(f)) if f.area > 60 else g; P = polys(g)      # leaders end on the slab, not in the track or on a closed room
-    if not P: return [uv(*l['exits'][0]['xy'], l['z'])] if l['exits'] else []
+    c_ = SEEN_.setdefault(id(S), {}); k_ = id(l), n
+    if k_ not in c_: c_[k_] = spots_(S, V, l, n)
+    return [uv(*p, z) for p, z in c_[k_]]
+SEEN_ = {}
+def spots_(S, V, l, n):
+    g = l.get('kept') if l.get('kept') is not None and not l['kept'].is_empty else l['poly']; f = unary_union([u['g'].buffer(0) for u in l['units'] if u['k'] == 'platform' or u['k'] in ('walk', 'other') and not (l['edges'] and any(x['k'] == 'platform' for x in l['units']))]+[Polygon()]).intersection(g); g = MultiPolygon(polys(f)) if f.area > 60 else g; e_ = unary_union([e['g'] for e in l['edges']]) if l['edges'] else None; n_ = g.intersection(e_.buffer(13)) if e_ is not None and not e_.is_empty else g; g = MultiPolygon(polys(n_)) if n_.area > 60 else g; P = polys(g)      # leaders end on the slab, those of a platform storey beside its platforms, not in the track or on a closed room
+    if not P: return [(l['exits'][0]['xy'], l['z'])] if l['exits'] else []
     pts = np.concatenate([np.array(LineString(p.exterior.coords).segmentize(5).coords)[:, :2] for p in P]); cen = np.array(g.centroid.coords[0]); pts = pts+(cen-pts)*np.minimum(1.2/np.maximum(np.linalg.norm(cen-pts, axis=1), 1e-6), 1)[:, None]; pts = pts[np.argsort(-(pts@V.r[:2]))]; k = max(1, len(pts)//90); v = [p for p in pts[::k] if not hidden(S, V, p, l)]; v = [p for p in v if not behind(S, V, p, l)] or v; v = v[::max(1, len(v)//n)] if v else [pts[0], pts[-1]]
-    return [uv(*p, l['z']) for p in v]
+    return [(p, l['z']) for p in v]
+def crossings(P, X):
+    """pairs of leaders (point, label y) to one column that cut each other"""
+    return [(i, j) for i in range(len(P)) for j in range(i) if cross(P[i][0], (X, P[i][1]), P[j][0], (X, P[j][1]))]
+def sides(S, V, rows, uv0, W, H, lft, mids):
+    """left column, middle or right column for every storey, changed only where leaders would cross. -> (left, middle)"""
+    n = len(rows); a = [(-1 if any(r is q for q in lft) else 0 if any(r is q for q in mids) else 1) for r in rows]; memo = {}
+    def one(sgn, ix):
+        if (sgn, ix) not in memo: Q = [rows[i] for i in ix]; X = W+30. if sgn > 0 else -30.; P = anchors(S, V, Q, uv0, X, 38., 40., H+40., sgn); memo[sgn, ix] = len(crossings(P, X)), sum(abs(X-p[0]) for p, _ in P)/W, P
+        return memo[sgn, ix]
+    def cost(a):
+        t = 0.
+        for sgn in (1, -1):
+            ix = tuple(i for i in range(n) if a[i] == sgn)
+            if ix: c, d, _ = one(sgn, ix); t += 100*c+d
+        return t+.9*sum(v == 0 for v in a)+(50 if not any(v > 0 for v in a) else 0)
+    def bad(a): return any(one(s_, ix)[0] for s_ in (1, -1) for ix in [tuple(i for i in range(n) if a[i] == s_)] if ix)
+    if not bad(a): return lft, mids
+    best = cost(a)
+    for _ in range(2*n):
+        T = [(cost(b), b) for i in range(n) for v in (-1, 0, 1) if v != a[i] for b in [a[:i]+[v]+a[i+1:]]]
+        c, b = min(T, key=lambda t: t[0])
+        if c >= best-1e-6: break
+        best, a = c, b
+    return [r for r, v in zip(rows, a) if v < 0], [r for r, v in zip(rows, a) if v == 0]
 def anchors(S, V, rows, uv, X, gap, y0, y1, sgn=1):
     """one visible point on every storey such that the leaders to the column at X keep their order. -> [(point, label y)]"""
     C = []
     for G, *_ in rows: C.append(sorted([q for l in G for q in spots(S, V, l, uv, max(4, 40//len(G)))], key=lambda p: -p[0]) if sgn > 0 else sorted([q for l in G for q in spots(S, V, l, uv, max(4, 40//len(G)))], key=lambda p: p[0]))
+    def close_(q, yq, p, yp):
+        """two leaders that end close together, or run close beside an end point, cannot be told apart"""
+        f = lambda a, ya, b: abs(a[1]+(ya-a[1])*((b[0]-a[0])/(X-a[0]) if abs(X-a[0]) > 1 else 0)-b[1]) if (b[0]-a[0])*(X-a[0]) > 0 else 99.
+        return 9.*max(0., 34-np.hypot(q[0]-p[0], q[1]-p[1]))+18.*max(0., 24-f(q, yq, p))+18.*max(0., 24-f(p, yp, q))
     ys = spread([c[0][1] for c in C], gap); best = None
     for _ in range(6):
         ys = [min(max(y, y0+i*gap), y1-(len(ys)-1-i)*gap) for i, y in enumerate(ys)]; cost = [[abs(p[1]-ys[0])+.45*abs(X-p[0]) for p in C[0]]]; back = []
         for i in range(1, len(C)):
             r, b = [], []
             for p in C[i]:
-                k = [cost[-1][j]+(4000 if cross(q, (X, ys[i-1]), p, (X, ys[i])) else 0)+(60 if q[1] > p[1] else 0) for j, q in enumerate(C[i-1])]; j = int(np.argmin(k)); b.append(j); r.append(k[j]+abs(p[1]-ys[i])+.45*abs(X-p[0]))
+                k = [cost[-1][j]+(4000 if cross(q, (X, ys[i-1]), p, (X, ys[i])) else 0)+(60 if q[1] > p[1] else 0)+close_(q, ys[i-1], p, ys[i]) for j, q in enumerate(C[i-1])]; j = int(np.argmin(k)); b.append(j); r.append(k[j]+abs(p[1]-ys[i])+.45*abs(X-p[0]))
             cost.append(r); back.append(b)
         j = int(np.argmin(cost[-1])); pick = [j]
         for b in back[::-1]: j = b[j]; pick.append(j)
@@ -177,7 +220,7 @@ def anchors(S, V, rows, uv, X, gap, y0, y1, sgn=1):
 def check(S, P, im):
     """hits of the automatic check of a finished page: writing over writing or off the page, exits of the survey without a sign, holes in the block; from audit.py: platforms hidden by earth, walls or city, houses with missing walls"""
     from scipy import ndimage as nd
-    T = P.log; h = dict(slug=S['slug'], night=P.dark, overlap=[], page=[], exits=[], holes=[], floors=(S.get('audit') or ([], []))[0], walls=(S.get('audit') or ([], []))[1])
+    T = P.log; h = dict(slug=S['slug'], night=P.dark, cross=len(P.cross), overlap=[], page=[], exits=[], holes=[], floors=(S.get('audit') or ([], []))[0], walls=(S.get('audit') or ([], []))[1])
     for i, a in enumerate(T):
         if a[0] < 6 or a[1] < 6 or a[2] > P.w-6 or a[3] > P.h-6: h['page'].append(a[4])
         for b in T[:i]:
@@ -198,7 +241,7 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
     """img: RGBA file of the render; R: page mapping of the render; I: scene description"""
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None; im = img if isinstance(img, Image.Image) else Image.open(img).convert('RGBA'); rows = storeys(S, float(I['zref'])) if S['q'] < 2 else []; rows = rows if S['q'] < 1 else [(r[0], r[1], r[2], '', *r[4:]) for r in rows if any(r[1])]; Q0 = Page(100, 100, reg); wid = lambda Q: max([max([Q0.tw(z[-1], 12.5, 'M')+10+Q0.tw(t, 11.5)]+[Q0.tw(v, 12.5, 'M') for v in z]+[Q0.tw(v, 10.) for v in e]) for _, z, e, t, *_ in Q] or [0])
-    fx = lambda x, y, zb, zl=0.: (lambda q: np.array([(q[0]-R['u0'])/R['px']/im.width, (R['v0']-q[1])/R['px']/im.width]))(V.uv(V.world(np.array([[x, y, zb, zl]], float)))[0]); far = [max([p[0] for l in r[0] for p in spots(S, V, l, fx, 40)] or [1.]) for r in rows]; isx = lambda r: len(r) > 4; multi = sum(isx(r) for r in rows) > 1; keep = [not (multi and isx(r)) for r in rows]; far = [f for f, u in zip(far, keep) if u]; rows = [r for r, u in zip(rows, keep) if u]; lft = [r for r, f in zip(rows, far) if f < .43]; lft = lft if len(lft) < len(rows) else []; mids = [r for r, f in zip(rows, far) if .43 <= f < .62 and len(rows) > 3]; mids = mids if len(mids) < len(rows)-len(lft) else []; rgt_ = [r for r in rows if not any(r is q for q in lft+mids)]; xh = multi; wl = wid(rgt_); wL = wid(lft); mx, mr, top = (wL+44+96 if lft else 128.), wl+44+40, 58.; k = (W-mx-mr)/im.width; small = np.asarray(im.resize((im.width//16, im.height//16)))[..., 3] > 20; hh, ww = small.shape
+    fx = lambda x, y, zb, zl=0.: (lambda q: np.array([(q[0]-R['u0'])/R['px']/im.width, (R['v0']-q[1])/R['px']/im.width]))(V.uv(V.world(np.array([[x, y, zb, zl]], float)))[0]); far = [max([p[0] for l in r[0] for p in spots(S, V, l, fx, 40)] or [1.]) for r in rows]; isx = lambda r: len(r) > 4; multi = sum(isx(r) for r in rows) > 1; keep = [not (multi and isx(r)) for r in rows]; far = [f for f, u in zip(far, keep) if u]; rows = [r for r, u in zip(rows, keep) if u]; lft = [r for r, f in zip(rows, far) if f < .43]; lft = lft if len(lft) < len(rows) else []; mids = [r for r, f in zip(rows, far) if .43 <= f < .62 and len(rows) > 3]; mids = mids if len(mids) < len(rows)-len(lft) else []; w0 = W-420.; lft, mids = sides(S, V, rows, lambda *q: fx(*q)*w0, w0, w0*im.height/im.width, lft, mids) if rows else (lft, mids); rgt_ = [r for r in rows if not any(r is q for q in lft+mids)]; xh = multi; wl = wid(rgt_); wL = wid(lft); mx, mr, top = (wL+44+96 if lft else 128.), wl+44+(66 if lft else 40), 58.; k = (W-mx-mr)/im.width; small = np.asarray(im.resize((im.width//16, im.height//16)))[..., 3] > 20; hh, ww = small.shape
     free = {('l', 't'): 0, ('r', 't'): 0, ('l', 'b'): 0, ('r', 'b'): 0}; bw = int(ww*.33)
     for (a, b) in free:                                                # how deep is the empty corner for a title block a third of the page wide
         q = small[:, :bw] if a == 'l' else small[:, -bw:]; q = q if b == 't' else q[::-1]; r = np.flatnonzero(q.any(1)); free[a, b] = (r[0] if len(r) else hh)*16*k
@@ -208,7 +251,9 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
     uv = lambda x, y, zb, zl=0.: (lambda q: np.array([mx+(q[0]-R['u0'])/R['px']*k, top+(R['v0']-q[1])/R['px']*k]))(V.uv(V.world(np.array([[x, y, zb, zl]], float)))[0]); H = S['H']; ph = lambda z: 1/R['px']*k*z     # points per metre
     sm = lambda x, y: 0 <= int((y-top)/k/16) < hh and 0 <= int((x-mx)/k/16) < ww and small[int((y-top)/k/16), int((x-mx)/k/16)]
     # ---- title block
-    x0 = mx if cor[0] == 'l' else W-mr-W*.30; y0 = 62. if cor[1] == 't' else Hp-60-head+30; zt = 66.; P.text(x0-3, y0+zt*.82, S['zh'], zt, 'B'); y = y0+zt*.82+44; P.text(x0, y, S['en'], 31, 'M'); y += 24
+    nm_ = lambda l, L={}: (HK[l][0], HK[l][1]) if l in HK else (l, l); tw_ = 0.
+    for l in S['lines']: tw_ += max(P.tw(nm_(l)[0], 12.5, 'M'), P.tw(nm_(l)[1], 9.5))+25
+    tw_ = max(P.tw(S['zh'], 66., 'B'), P.tw(S['en'], 31, 'M'), min(tw_, W*.34)); x0 = mx if cor[0] == 'l' else max(W-mr-W*.30, W-60-tw_) if cor[1] == 't' or not rgt_ else W-mr-W*.30; y0 = 62. if cor[1] == 't' else Hp-60-head+30; zt = 66.; P.text(x0-3, y0+zt*.82, S['zh'], zt, 'B'); y = y0+zt*.82+44; P.text(x0, y, S['en'], 31, 'M'); y += 24
     zref = float(I['zref']); out_, L = leaving(S); xx = x0
     for l in S['lines']:
         q = L.get(l, {}); zh, en = (HK[l][0], HK[l][1]) if l in HK else (trad(q.get('zh', l), reg), q.get('en', '')); c = lcol(l, S); wz = P.tw(zh, 12.5, 'M'); we = P.tw(en, 9.5); w = max(wz, we)+18
@@ -218,9 +263,9 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
     # ---- storeys: one column beside the block, highest first
     for sgn, Q in ((1, rgt_), (-1, lft)):
         if not Q: continue
-        X = W-44-wl if sgn > 0 else 44+wL; gap = 14.+max(13.5*(len(z)-1)+11.5*len(e)+13 for _, z, e, *_ in Q); free_top = y+60 if cor == ('r' if sgn > 0 else 'l', 't') else 60.; al = 0 if sgn > 0 else 2
-        for (l, zh, en, dt, *_), (p, yl) in zip(Q, anchors(S, V, Q, uv, X-sgn*8, gap, free_top, Hp-90, sgn)):
-            P.p.draw_polyline([(X-sgn*7, yl), (X-sgn*17, yl), tuple(p)], color=P.hair, width=.85); P.p.draw_circle(tuple(p), 3., color=(1, 1, 1) if not dark else (.1, .1, .1), width=.9, fill=P.ink)
+        X = W-44-wl if sgn > 0 else 44+wL; gap = 14.+max(13.5*(len(z)-1)+11.5*len(e)+13 for _, z, e, *_ in Q); free_top = y+60 if cor == ('r' if sgn > 0 else 'l', 't') else 60.; al = 0 if sgn > 0 else 2; P_ = anchors(S, V, Q, uv, X-sgn*17, gap, free_top, Hp-90, sgn); P.cross = P.cross+crossings(P_, X-sgn*17)
+        for (l, zh, en, dt, *_), (p, yl) in zip(Q, P_):
+            cs_ = (1, 1, 1) if not dark else (.06, .07, .09); P.p.draw_polyline([(X-sgn*17, yl), tuple(p)], color=cs_, width=2.8, stroke_opacity=.75); P.p.draw_polyline([(X-sgn*7, yl), (X-sgn*17, yl), tuple(p)], color=P.hair, width=.85); P.p.draw_circle(tuple(p), 5.6, color=cs_, width=2.6, stroke_opacity=.9); P.p.draw_circle(tuple(p), 4., color=P.ink, width=1.1, fill=cs_); P.p.draw_circle(tuple(p), 1.7, color=None, fill=P.ink)
             y_ = yl+2.5; wt = P.tw(dt, 11.5)
             for i, v in enumerate(zh): P.text(X-(wt+10 if sgn < 0 and i == len(zh)-1 else 0), y_, v, 12.5, 'M', al=al); y_ += 13.5
             P.text(X+(P.tw(zh[-1], 12.5, 'M')+10 if zh[-1] else 0) if sgn > 0 else X, y_-13.5, dt, 11.5, 'R', P.soft, al)
@@ -230,9 +275,10 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
     zref = float(I['zref'])
     # ---- streets, on the ground plane
     for nm, mid, d, mm, Lm, major in S.get('slab', []):
-        z = 10.; n = np.array([-d[1], d[0]]); k_ = Lm/max(P.tw(nm, z, 'M'), 1e-6); zz = float(H(mid[None])[0]); o = mid-d*Lm/2-n*mm*.36; p0 = uv(*o, zz, .2); ex = (uv(*(o+d), zz, .2)-p0)*k_; ey = (uv(*(o+n), zz, .2)-p0)*k_; p1 = uv(*(o+d*Lm), zz); r = fitz.Rect(*np.minimum(p0, p1), *np.maximum(p0, p1))+(-1, -2, 1, 2)
+        z = 10.; n = np.array([-d[1], d[0]]); k_ = Lm/max(P.tw(nm, z, 'M'), 1e-6); o = mid-d*Lm/2-n*mm*.36; hz = lambda p: float(H(np.asarray(p)[None])[0]); u_ = lambda p: uv(*p, hz(p), .2); p0 = u_(o); p1 = u_(o+d*Lm); ex = (p1-p0)/Lm*k_; q0, q1 = u_(mid-n*mm*.36), u_(mid+n*mm*.64); ey = (q1-q0)/mm*k_; r = fitz.Rect(*np.minimum(p0, p1), *np.maximum(p0, p1))+(-1, -2, 1, 2)
         P.chars.setdefault('M', set()).update(nm); P.p.insert_text(tuple(p0), nm, fontsize=z, fontname=P.fn('M'), color=(.93, .94, .95) if dark else (.13, .15, .17), morph=(fitz.Point(*p0), fitz.Matrix(ex[0], -ex[1], ey[0], -ey[1], 0, 0)))
-        for f in np.linspace(0, 1, 9): c = p0*(1-f)+p1*f; P.take(fitz.Rect(c[0]-8, c[1]-8, c[0]+8, c[1]+4))
+        for f in np.linspace(0, 1, max(9, int(np.linalg.norm(p1-p0)//7))):
+            c = p0*(1-f)+p1*f+(q1-q0)*.38; e_ = max(3., abs((q1-q0)[1])*.5+1); g_ = max(5., abs((q1-q0)[0])*.5+2); P.take(fitz.Rect(c[0]-g_, c[1]-e_, c[0]+g_, c[1]+e_))
     # ---- platforms: number discs at both ends of the edge
     for l, e in S['tracks']:
         c = lcol(e['line'], S); g = e['g']; q = np.array(g.coords)[:, :2]; nn = normals(q)
@@ -292,7 +338,14 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
             P.take(r); break
     # ---- street exits
     allno = {x['no'] for l in S['levels'] for x in l['exits'] if x['no'] and len(x['no']) <= 3}
-    tagged = []
+    tagged = []; FR = [(c, shapely.MultiPoint(np.array([uv(*q, z, v) for q in c for v in (0., h)])).convex_hull) for c, z, h in S.get('front', [])]
+    def before(xy, p):
+        """outline on the page of the houses that stand between an exit and the viewer"""
+        v = V.fh[:2]; return unary_union([g for c, g in FR if g.contains(Point(p)) and LineString([xy, np.asarray(xy)-v*400]).intersects(Polygon(c)) and not Polygon(c).buffer(-1.).contains(Point(xy))]+[Polygon()])
+    def clear(a, b, end=0.):
+        """does a short line run clear of everything that is lettered already?"""
+        a, b = np.asarray(a, float), np.asarray(b, float); L = max(np.linalg.norm(b-a), 1e-6)
+        return all(P.free(fitz.Rect(*(a+(b-a)*f-1), *(a+(b-a)*f+1)), 1.2) for f in np.arange(0, max(L-end, 1), 2.5)/L)
     for l in S['levels'][::-1]:
         for x in l['exits']:
             if any(n == x['no'] and np.hypot(*(np.array(x['xy'][:2])-c)) < 30 for n, c in tagged): continue      # two openings of one exit: one sign
@@ -301,12 +354,24 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
             if 'street' not in x and any('street' in o for o, _ in twin) or 'street' not in x and any((abs(m['z']-float(H(np.array(o['xy'])[None])[0])), id(o)) < (abs(l['z']-float(H(np.array(x['xy'])[None])[0])), id(x)) for o, m in twin): continue
             if S['q'] and not I['block'].buffer(1.).contains(Point(x['xy'])): continue      # mapped exit outside the block, nothing joins it to the station
             if S['q'] and not I['ground'].buffer(2.).contains(Point(x['xy'])) and not any(m['poly'].distance(Point(x['xy'])) < 1. and abs(m['z']-float(H(np.array(x['xy'])[None])[0])) < 9 for m in S['levels']): continue      # stands over the opening, where nothing of it is drawn
-            zz = x.get('street', l['z']); p = uv(*x['xy'], zz, 4.4 if 'street' in x else 2.4); w = max(P.tw(x['no'], 10.5, 'B')+8, 15); q = None
-            for dx, dy in ((0, -13), (0, -24), (14, -16), (-14, -16), (0, -38), (22, -28), (-22, -28), (0, -52), (34, -18), (-34, -18), (34, -40), (-34, -40), (26, 6), (-26, 6), (0, 20)):
+            zz = x.get('street', l['z']); p = uv(*x['xy'], zz, 4.4 if 'street' in x else 2.4); w = max(P.tw(x['no'], 10.5, 'B')+8, 15); q = None; hid = before(x['xy'][:2], p)
+            if not hid.is_empty:                                       # nearest free place off that front, joined by a short line
+                best = None
+                for off in range(8, 340, 6):
+                    if best is not None and off > best[0]: break
+                    for an in np.radians((90, 60, 120, 30, 150, 0, 180, -30, 210, -60, 240, -90)):
+                        c_ = p+np.array([np.cos(an), -np.sin(an)])*off; r = fitz.Rect(c_[0]-w/2, c_[1]-7.5, c_[0]+w/2, c_[1]+7.5)
+                        if not P.free(r, .6) or hid.distance(box(*r)) <= 1.5: continue
+                        k_ = off+(0 if clear(p, c_, 14) else 70)     # a longer line rather than one across other lettering
+                        if best is None or k_ < best[0]: best = (k_, r)
+                q = best[1] if best else None
+                if q is not None:
+                    e_ = (float(np.clip(p[0], q.x0, q.x1)), float(np.clip(p[1], q.y0, q.y1))); P.p.draw_line(tuple(p), e_, color=(1, 1, 1) if not dark else (.1, .1, .1), width=2.4, stroke_opacity=.7); P.p.draw_circle(tuple(p), 2.4, color=(1, 1, 1), width=.8, fill=(.15, .17, .19)); own = [fitz.Rect(p[0]*(1-f)+e_[0]*f-1.6, p[1]*(1-f)+e_[1]*f-1.6, p[0]*(1-f)+e_[0]*f+1.6, p[1]*(1-f)+e_[1]*f+1.6) for f in np.linspace(0, .9, 12)]; [P.take(v) for v in own]
+            for dx, dy in () if q is not None else ((0, -13), (0, -24), (14, -16), (-14, -16), (0, -38), (22, -28), (-22, -28), (0, -52), (34, -18), (-34, -18), (34, -40), (-34, -40), (26, 6), (-26, 6), (0, 20)):
                 r = fitz.Rect(p[0]+dx-w/2, p[1]+dy-7.5, p[0]+dx+w/2, p[1]+dy+7.5)
                 if P.free(r, .6): q = r; break
             if q is None: print('NOSIGN',x['no'],p,[b for b in P.occ if b.intersects(fitz.Rect(p[0]-30,p[1]-50,p[0]+30,p[1]+5))][:9]) if DBG else None; continue
-            P.p.draw_line(tuple(p), ((q.x0+q.x1)/2, q.y1), color=P.ink, width=.7); P.p.draw_rect(q, color=(1, 1, 1), width=.8, fill=(.15, .17, .19), radius=.16); P.text((q.x0+q.x1)/2, q.y1-3.8, x['no'], 10.5, 'B', (1, 1, 1), 1); P.take(q); P.exits.add(x['no']); tagged.append((x['no'], np.array(x['xy'][:2])))
+            P.p.draw_line(tuple(p), (float(np.clip(p[0], q.x0, q.x1)), float(np.clip(p[1], q.y0, q.y1))) if not hid.is_empty else ((q.x0+q.x1)/2, q.y1), color=P.ink, width=.7); P.p.draw_rect(q, color=(1, 1, 1), width=.8, fill=(.15, .17, .19), radius=.16); P.text((q.x0+q.x1)/2, q.y1-3.8, x['no'], 10.5, 'B', (1, 1, 1), 1); P.take(q); P.exits.add(x['no']); tagged.append((x['no'], np.array(x['xy'][:2])))
     # ---- storeys in the middle of the picture: name beside the slab
     for l, zh, en, dt, *t_ in mids:
         if t_: continue
@@ -314,16 +379,18 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
         for p in [p for v in l for p in spots(S, V, v, uv, 16)]:
             for dx, dy in ((14, -h/2), (-14-w, -h/2), (10, 8), (10, -8-h), (-10-w, 8), (-10-w, -8-h), (30, 24), (30, -24-h), (-30-w, 24), (-30-w, -24-h), (60, -h/2), (-60-w, -h/2)):
                 r = fitz.Rect(p[0]+dx, p[1]+dy, p[0]+dx+w, p[1]+dy+h)
-                if P.free(r, 3) and (best is None or abs(dx)+abs(dy) < best[0]): best = (abs(dx)+abs(dy), r, p)
+                c_ = abs(dx)+abs(dy)+(0 if clear(p, (np.clip(p[0], r.x0, r.x1), np.clip(p[1], r.y0, r.y1))) else 400)
+                if P.free(r, 3) and (best is None or c_ < best[0]): best = (c_, r, p)
         if best is None: continue
         _, r, p = best; P.p.draw_line(tuple(p), (float(np.clip(p[0], r.x0, r.x1)), float(np.clip(p[1], r.y0, r.y1))), color=P.ink, width=.7); P.p.draw_circle(tuple(p), 3., color=(1, 1, 1) if not dark else (.1, .1, .1), width=.9, fill=P.ink); P.p.draw_rect(r, color=None, fill=(1, 1, 1) if not dark else (.05, .06, .08), fill_opacity=.82, radius=.12); P.text(r.x0+5, r.y0+12, zh, 11, 'M'); P.text(r.x0+5+w1+8, r.y0+12, dt, 10, 'R', P.soft); P.text(r.x0+5, r.y0+22.5, en, 9.); P.take(r)
     # ---- buildings by name
-    for nm_zh, nm_en, xy, zg, h in S.get('bnames', []):
+    for nm_zh, nm_en, xy, zg, h, *full in S.get('bnames', []):
+        nm_en = {'CCB': 'CCB Tower'}.get(nm_en, nm_en)                 # short in the source
         p = uv(*xy, zg, h); z1, z2 = 9.6, 7.9
         for _ in range(80):
             if sm(*p): break
             p = p+(0, 2.5)
-        w = max(P.tw(nm_zh, z1, 'M'), P.tw(nm_en, z2))+8; hh_ = (12.4 if nm_zh else 3)+(9.6 if nm_en else 0)
+        w = max(P.tw(nm_zh, z1, 'M'), P.tw(nm_en, z2))+8; full = f'{full[0]} m' if full and full[0] else ''; hh_ = (12.4 if nm_zh else 3)+(9.6 if nm_en else 0)+(9. if full else 0)
         for dy in (0, -14, 14, -30, 30):
             r = fitz.Rect(p[0]-w/2, p[1]-hh_/2+dy, p[0]+w/2, p[1]+hh_/2+dy)
             if P.free(r, 2): break
@@ -331,7 +398,8 @@ def page(S, V, R, I, img, out, dark=False, reg='HK', W=2384., png=None, sub=None
         q = np.asarray(im.crop([int(v) for v in ((r.x0-mx)/k, (r.y0-top)/k, (r.x1-mx)/k, (r.y1-top)/k)]).convert('RGBA'), float); L_ = (q[..., :3]@(.299, .587, .114))*q[..., 3]/255+(255-q[..., 3])*(0 if dark else 1); calm = np.percentile(L_, 4) > 150 if not dark else np.percentile(L_, 96) < 90      # plain roof: no plate behind the name
         if not calm: P.p.draw_rect(r, color=None, fill=(1, 1, 1) if not dark else (.05, .06, .08), fill_opacity=.80, radius=.14)
         if nm_zh: P.text(p[0], r.y0+10., nm_zh, z1, 'M', None, 1)
-        if nm_en: P.text(p[0], r.y1-2.9, nm_en, z2, 'R', None, 1)
+        if nm_en: P.text(p[0], r.y1-2.9-(9. if full else 0), nm_en, z2, 'R', None, 1)
+        if full: P.text(p[0], r.y1-2.9, full, 7.4, 'R', P.soft, 1)
         P.take(r)
     # ---- scale, north, source line
     y = Hp-34; m = 50 if ph(50) < 420 else 20; xs = W-mr-ph(m) if cor != ('r', 'b') else mx; P.p.draw_line((xs, y-14), (xs+ph(m), y-14), color=P.ink, width=1.6)

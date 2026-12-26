@@ -86,7 +86,7 @@ def complete(S):
         q = p[j]
         if min(abs(q[2]-l['z']) for l in Ls) < .75: continue
         B = [(np.linalg.norm(o[k][:2]-q[:2]), m) for m, (e, o, k) in enumerate(E_) if e is not c and abs(o[k][2]-q[2]) < .3 and (o[0][2]+o[-1][2]-2*q[2])*(p[0][2]+p[-1][2]-2*q[2]) < 0]
-        if not B or min(B)[0] > 7. or min(B)[0] < .4: continue
+        if not B or min(B)[0] > 8.8 or min(B)[0] < .4: continue
         m = min(B)[1]; key = tuple(sorted((i, m)))
         if key not in got: got.add(key); o, k = E_[m][1:]; d = (o[k][:2]-q[:2])/min(B)[0]; out.append(dict(k='ramp', p=np.array([np.r_[q[:2]-d*.25, q[2]], np.r_[o[k][:2]+d*.25, o[k][2]]]), q=2, w=2.6))
     return out
@@ -139,6 +139,17 @@ def loose_ends(S, H):
             if n < .2 or any(abs(float(height(l, a[None, :2])[0])-a[2]) <= .35 and g.distance(pt) < 1. for l, g in F) or any(j != i and np.linalg.norm(q-a) < 3.6 and abs(q[2]-a[2]) < .6 for q, j in E) or abs(float(H(a[None, :2])[0])-a[2]) < 1.3: continue
             R.append((a, d/n, c['w']))
     return R
+def ramps_down(S, H):
+    """a ramp recorded far too steep that ends in the air above a street, and would be a normal ramp if it ended there: it ends at the street"""
+    if S.get('q', 0): return
+    for a, d, w in loose_ends(S, H):
+        for c in S['conn']:
+            if c['k'] != 'ramp': continue
+            p = np.asarray(c['p'], float); i = 0 if np.allclose(p[0], a) else len(p)-1 if np.allclose(p[-1], a) else None
+            if i is None: continue
+            s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1))]; g = float(H(p[i:i+1, :2])[0]); o = p[-1 if i == 0 else 0, 2]
+            if s_[-1] < 4 or p[i, 2]-g < 2 or abs(p[i, 2]-o)/s_[-1] < .20 or abs(g-o)/s_[-1] > .125: continue
+            f = s_/s_[-1] if i else 1-s_/s_[-1]; p = p.copy(); p[:, 2] = o+(g+.03-o)*f; S.setdefault('ramps', []).append((np.round(a, 1).tolist(), round(g, 1), round(abs(g-o)/s_[-1], 3))); c['p'] = p
 def add_connector(M, c):
     a, b = c['p'][0], c['p'][-1]; w = c['w']/2; t = (b[:2]-a[:2]); run = np.linalg.norm(t); t /= run; n = np.array([-t[1], t[0]]); dz = b[2]-a[2]; o = M.new()
     esc = c['k'] in ('escalator', 'travelator')
@@ -185,7 +196,7 @@ def peel(S, vf, E, phi):
 THIRD, OHL = {'GZ4', 'GZ5', 'GZ6', 'SZ3'}, set(HK) | {'GZ1', 'GZ2', 'GZ3', 'GZ8', 'SZ1', 'SZ2', 'SZ4', 'SZ5', 'SZ6', 'SZ7', 'SZ9', 'SZ10', 'SZ11', 'GZ18', 'GZ22', 'XRL'}
 def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
     """S from hk_official.build / osm_station.build; vf = unit horizontal view direction (2,); l['under'] and S['H'] (street surface) must be set"""
-    M = Mesh(); M.roof = .32 if text else 1.05; vf = np.asarray(vf, float); prepare(S) if 'conn' not in S else None; S['tracks'] = []; Ls = S['levels']; RM = peel(S, vf, E, phi) if S.get('q', 0) < 2 else {}; rng = np.random.default_rng(seed); H = S['H']; org = None
+    M = Mesh(); M.roof = .32 if text else 1.05; vf = np.asarray(vf, float); prepare(S) if 'conn' not in S else None; S['tracks'] = []; Ls = S['levels']; RM = peel(S, vf, E, phi) if S.get('q', 0) < 2 else {}; rng = np.random.default_rng(seed); H = S['H']; ramps_down(S, H); org = None
     reg = 'HK' if S.get('op') == 'mtr' or S.get('reg') == 'HK' else 'SC'; hue = HUE.get(S['slug']) if S.get('op') == 'mtr' else None; hue = tuple(.52*np.array(hx(hue))+.48*np.array(hx('#DCDAD4'))) if hue else hx('#D3D1CB')
     base = max(Ls, key=lambda l: sum(e['g'].length for e in l['edges'])); d0 = D.axis_of(base); M.ang = float(np.arctan2(d0[1], d0[0])); o0 = np.array(core_of(base).centroid.coords[0]) if not core_of(base).is_empty else np.zeros(2)
     for li, l in enumerate(Ls):

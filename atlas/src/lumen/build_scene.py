@@ -347,14 +347,14 @@ def stepped(t,ids,fl=2.95):
                 p0,p1,u0,u1=P[j],P[(j+1)%len(P)],U[j],U[(j+1)%len(P)]; out+=[[p0,u1,u0],[p0,p1,u1]]
         T_.append(np.array(out,'f4').reshape(-1,3,3)); I_.append(np.full(len(out),i,ids.dtype)); NSTEP[0]+=1
     T_=np.concatenate(T_).astype(t.dtype); I_=np.concatenate(I_); g=np.linalg.norm(np.cross(T_[:,1]-T_[:,0],T_[:,2]-T_[:,0]),axis=1)>1e-4; return T_[g],I_[g]
-def homes_at(t):
+def homes_at(t,every=False):
     """number of the home (building class 1, or a slender tower of the classes trade and public: flats or a hotel) that each triangle belongs to, -1 for all others: the nearest outline within 6 m of the point half a metre behind the wall"""
     I_=np.load(D+'bld_items.npy',mmap_mode='r'); c_=t.mean(1); n_=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); l_=np.maximum(np.hypot(n_[:,0],n_[:,1]),1e-9); X_=c_[:,0]-n_[:,0]/l_*.5+O[0]; Y_=c_[:,1]-n_[:,1]/l_*.5+O[1]; o_=np.full(len(t),-1,'i8')
     k_=np.nonzero((I_['x1']>X_.min()-2)&(I_['x0']<X_.max()+2)&(I_['y1']>Y_.min()-2)&(I_['y0']<Y_.max()+2)&(I_['h']>12))[0]
     if not len(k_): return o_
     R_=np.load(D+'bld_rings.npy',mmap_mode='r'); V_=np.load(D+'bld_verts.npy',mmap_mode='r'); g_=[]
     for i_ in k_: s_,n2_=int(R_[I_['ring0'][i_],0]),int(R_[I_['ring0'][i_],1]); g_.append(shapely.Polygon(np.asarray(V_[s_:s_+n2_]).astype('f8')))
-    q_=I_[k_]; ar_=shapely.area(np.array(g_)); ho_=(q_['cls']==1)|((q_['cls']==0)&(q_['h']>60))|(np.isin(q_['cls'],(5,8,9))&(q_['h']>55)&(ar_<1000))
+    q_=I_[k_]; ar_=shapely.area(np.array(g_)); ho_=(q_['cls']==1)|((q_['cls']==0)&(q_['h']>60))|(np.isin(q_['cls'],(5,8,9))&(q_['h']>55)&(ar_<1000))|every
     pt_=shapely.points(X_,Y_); a_,b_=shapely.STRtree(g_).query(pt_,predicate='dwithin',distance=5.)
     if not len(a_): return o_
     ds_=shapely.distance(pt_[a_],np.array(g_)[b_]); top_=t[:,:,2].max(1)-zat(X_-O[0],Y_-O[1]); ds_=ds_+np.where(np.asarray(q_['h'])[b_]<top_[a_]-12,50.,0.)+np.where(q_['h'][b_]>top_[a_]*3+20,1.5,0.)   # a tower on its podium: the wall belongs to the outline that is tall enough
@@ -400,6 +400,24 @@ for ip in sorted(glob.glob(MD+'index*.json')):
             q_=np.nonzero(m==7)[0]; h_o=homes_at(t[q_]); k_=h_o>=0; m=np.asarray(m).copy(); m[q_[k_]]=6; cl=cl.copy(); cl[q_[k_]]=HWC[h_o[k_]%len(HWC)]*np.where((h_o[k_]*7919%97)/97.<.50,.70+.30*((h_o[k_]*104729%89)/89.),.20+.25*((h_o[k_]*104729%89)/89.))[:,None]; NHOME[0]+=int(k_.sum())
         for a_ in V.get('dark_at',()): # buildings seen without light: plain dark walls
             if tile: q_=np.hypot(*(t.mean(1)[:,:2]+O[:2]-np.array(ll2xy(*a_[:2]))).T)<a_[2]; m=np.where(q_&((m==6)|(m==7)),0,m); cl=np.where(q_[:,None],np.minimum(cl,.10),cl); em=np.where(q_[:,None],0,em).astype('f4')
+        if tile and V.get('onewall') and d<V['onewall']+200: # one house, one paint from the pavement to the roof
+            q_=np.nonzero((m==6)&(np.hypot(*(t.mean(1)[:,:2]-C).T)<V['onewall']))[0]
+            if len(q_):
+                h_o=homes_at(t[q_],True); ar_=np.linalg.norm(np.cross(t[q_][:,1]-t[q_][:,0],t[q_][:,2]-t[q_][:,0]),axis=1); cl=cl.copy()
+                # outlines that stand on each other in one flat wall (podium and tower) are one house
+                nq=np.cross(t[q_][:,1]-t[q_][:,0],t[q_][:,2]-t[q_][:,0]); nq/=np.maximum(np.linalg.norm(nq,axis=1),1e-9)[:,None]; k_=(np.abs(nq[:,2])<.2)&(h_o>=0); IV={}
+                for i_ in np.flatnonzero(k_):
+                    an=np.arctan2(nq[i_,1],nq[i_,0]); ca,sa=np.cos(np.round(np.degrees(an)/3)*np.radians(3)),np.sin(np.round(np.degrees(an)/3)*np.radians(3)); w_=t[q_[i_]].astype(float); al=-w_[:,0]*sa+w_[:,1]*ca; of=(w_[:,0]*nq[i_,0]+w_[:,1]*nq[i_,1]).mean(); e_=IV.setdefault((int(np.round(np.degrees(an)/3))%120,int(np.round(of/.7))),{}).setdefault(int(h_o[i_]),[9e9,-9e9]); e_[0]=min(e_[0],al.min()); e_[1]=max(e_[1],al.max())
+                UN={}
+                def root(b):
+                    while UN.get(b,b)!=b: b=UN[b]
+                    return b
+                for e_ in IV.values():
+                    l_=list(e_.items())
+                    for i_ in range(len(l_)):
+                        for j_ in range(i_): (a_,(a0,a1)),(b_,(b0,b1))=l_[i_],l_[j_]; (min(a1,b1)-max(a0,b0)>.6*max(min(a1-a0,b1-b0),2.)) and UN.__setitem__(root(a_),root(b_))
+                h_o=np.array([root(b) if b>=0 else -1 for b in h_o.tolist()])
+                for b_ in np.unique(h_o[h_o>=0]): j_=h_o==b_; c_=cl[q_[j_]]; o_=np.argsort(c_.sum(1)); w_=np.cumsum(ar_[j_][o_]); cl[q_[j_]]=c_[o_[min(np.searchsorted(w_,w_[-1]/2),len(o_)-1)]]
         kind=np.where((m==6)|(m==7)|((m==1)&(not tile)),6,0); mm=m.astype(int); 
         if tile: # painted walls of the official meshes: weathered, so never fully saturated
             v_=cl.max(1); sa=np.where(v_>0,(v_-cl.min(1))/np.maximum(v_,1e-6),0); f__=np.where((kind==6)&(sa>.42),.42/np.maximum(sa,1e-6),1.); cl=v_[:,None]-(v_[:,None]-cl)*f__[:,None]
@@ -487,6 +505,45 @@ SG=np.load(D+'signs.npy',mmap_mode='r'); SR=V.get('signs',2600.); k=infr(np.asar
 import fronts   # boards of the sign data right beside a light front from own observation give way to it
 q_=[r_['c'][:2]+[r_['w']] for d_,r_ in fronts.load(sys.argv[2],C,O)[0]] if V.get('fronts',1) else []
 if q_: from scipy.spatial import cKDTree; d_,_=cKDTree(np.array(q_)[:,:2]).query(np.c_[SG['x'],SG['y']]); k_=(d_<70)&(SG['w']*SG['h']>25); log('large boards replaced by observed fronts',int(k_.sum())); SG=SG[~k_]
+if V.get('adverts') and len(SG): # wide display surfaces near the camera: a lit board with the real name between single advertising panels in a common frame
+    d_=np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1]); import pyarrow.parquet as pq; txt=pq.read_table(D+'signs.parquet').to_pydict(); k_=np.flatnonzero((SG['kind']==3)&(d_<V['adverts'])&(SG['w']>6)); add_=[]
+    BT={}   # names of the tenants of each building, for the lower band of its panels
+    for a_,b_ in zip(SG['bld'].tolist(),SG['tid'].tolist()):
+        if b_>=0: BT.setdefault(a_,[]).append(b_)
+    for i_ in k_:
+        s_=SG[i_].copy(); lo_=V.get('adverts_from',0); b0_=float(s_['z']-s_['h']/2); g0_=float(zat(np.array([s_['x']-O[0]]),np.array([s_['y']-O[1]]))[0])+lo_; t0_=float(s_['z']+s_['h']/2)
+        if lo_ and b0_<g0_<t0_-2: s_['h']=t0_-g0_; s_['z']=(t0_+g0_)/2   # the lower part lies behind the canopy over the pavement
+        w_,h__=float(s_['w']),float(s_['h']); t_=int(s_['tid']); nm_=0.
+        if V.get('tenantboards'): # few boards of tenants with their whole name, evenly lit from behind; the wall between them stays
+            te_=sorted(set(BT.get(int(s_['bld']),[])),key=lambda q:-len((txt['zh'][q] or '')+(txt['en'][q] or ''))); r_=np.random.default_rng(int(abs(s_['x']*7+s_['y']*3))); n_=min(len(te_),max(1,int(w_/11)),5); ax_=np.array([-s_['ny'],s_['nx']]); te_=[te_[int(q)] for q in r_.permutation(len(te_))[:n_]]
+            for j_,q_ in enumerate(te_):
+                q=s_.copy(); m_=(-.5+(j_+.5)/n_)*w_; q['x'],q['y']=s_['x']+ax_[0]*m_,s_['y']+ax_[1]*m_; ln_=max(1.6*len(txt['zh'][q_] or ''),.75*len(txt['en'][q_] or ''),3.); q['h']=min(1.7,h__*.4); q['w']=min(max(ln_*.75,2.6),w_/n_*.72,8.); q['z']=b0_+max(g0_-b0_,0)*bool(lo_)+q['h']/2+.5+r_.uniform(0,max(h__-2.6,0)*.6)
+                q['tid']=q_; q['kind']=0; q['flags']=0; p_=[((246,243,234),(30,60,120)),((244,240,228),(150,30,30)),((28,62,112),(250,250,244)),((150,32,34),(252,246,230)),((30,96,74),(250,250,240)),((238,196,70),(60,34,20))][int(r_.integers(6))]; q['bg'],q['fg']=p_; q['lb']=.55; q['lf']=.9 if p_[1][0]>200 else .05; add_.append(q)
+            continue
+# no large name: whose surface it is, is not known
+        r_=np.random.default_rng(int(abs(s_['x']*7+s_['y']*3))); nl_=max(1,int(round((w_-nm_)/(h__*r_.uniform(1.1,1.7))))); a_=r_.uniform(.7,1.5,nl_); a_=a_/a_.sum()*(w_-nm_); c_=list(zip(a_,['ad']*nl_))
+        if nm_>0: c_.insert(len(c_)//2 if len(c_)>1 else int(r_.integers(0,2)),(nm_,'name'))
+        x_=-w_/2; ax_=np.array([-s_['ny'],s_['nx']])
+        for b_,kd_ in c_:
+            q=s_.copy(); m_=x_+b_/2; x_+=b_; q['x'],q['y']=s_['x']+ax_[0]*m_,s_['y']+ax_[1]*m_; q['w']=b_-.35; q['h']=h__-.3
+            if kd_=='ad': te_=BT.get(int(s_['bld']),[]); q['tid']=te_[int(r_.integers(len(te_)))] if te_ else -1; q['flags']=32; q['lb']=float(r_.choice([.22,.34,.46,.6])); q['lf']=0; q['bg']=255
+            else: q['kind']=0; q['flags']=int(q['flags'])&~8; q['lb']=min(float(q['lb']),.75); q['lf']=min(float(q['lf']),2.6)
+            add_.append(q)
+    if add_: SG=np.concatenate([np.delete(SG,k_),np.array(add_,SG.dtype)]); log('display surfaces with panels',len(k_),len(add_))
+    k_=(SG['kind']<3)&(SG['lb']>1.5); SG['lb'][k_]*=V.get('whiteboards',1.)   # white boards: lit surface, no glaring sheet
+if V.get('namemax'): k_=(SG['flags']&8>0)&(SG['kind']==0)&(SG['h']>V['namemax']); f_=V['namemax']/SG['h'][k_]; SG['w'][k_]*=f_; SG['h'][k_]*=f_   # free letters on lower walls stay as low as they are there
+if V.get('signlevel'): k_=(SG['kind']<3)&(SG['lb']<1.5); SG['lb'][k_]*=V['signlevel']; SG['lf'][k_]*=V['signlevel']
+import re
+if V.get('vertsigns'): # part of the boards over the pavement stands upright, as the names are written here: characters below each other. The size of these boards is by rule, the names are real
+    txt=pq.read_table(D+'signs.parquet').to_pydict(); bi_={int(b):i for i,b in enumerate(bid)}; NP=[(255,70,60),(70,225,255),(110,255,120),(255,205,70),(255,110,190),(245,240,230)]; nv_=0
+    for i_ in np.flatnonzero((SG['kind']==1)&(SG['q']!=1)&(SG['tid']>=0)&(SG['w']>SG['h'])&(np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<1500)):
+        z_=re.sub(r'[^\u4e00-\u9fff]','',txt['zh'][int(SG['tid'][i_])] or ''); r_=np.random.default_rng(int(SG['tid'][i_])*31+7)
+        if not 2<=len(z_)<=8 or len(z_)!=len((txt['zh'][int(SG['tid'][i_])] or '').strip()) or r_.random()>V['vertsigns']: continue
+        w0,h0=float(SG['w'][i_]),float(SG['h'][i_]); w1=float(r_.uniform(1.,1.45)); h1=w1*(len(z_)*.92+.35); j_=bi_.get(int(SG['bld'][i_])); u_=np.array([-SG['ny'][i_],SG['nx'][i_]]); sg_=np.sign(((cen[j_]+O[:2]-[SG['x'][i_],SG['y'][i_]])*u_).sum()) if j_ is not None else 0
+        SG['x'][i_]+=u_[0]*sg_*(w0-w1)/2; SG['y'][i_]+=u_[1]*sg_*(w0-w1)/2; SG['z'][i_]+=-h0/2+h1/2+.4; SG['w'][i_],SG['h'][i_]=w1,h1; SG['flags'][i_]|=2; nv_+=1
+        if r_.random()<.55: SG['bg'][i_]=(16,17,24); SG['fg'][i_]=NP[int(r_.integers(6))]; SG['lb'][i_]=.1; SG['lf'][i_]=2.6
+    log('upright boards',nv_)
+if V.get('neon'): k_=(SG['kind']==1)|(SG['kind']==2); k_&=(SG['bg'].max(1)<90); SG['lf'][k_]*=V['neon']; NEO=k_
 shopb=set(SG['bld'].tolist())
 rh=np.where(B['roof']>0,np.where(B['roofh']>.05,B['roofh'],0),0).astype(float); rh=np.minimum(rh,H*.8); near=bd<1500; par=np.where(near&(B['roof']==0)&(H>9),1.0,0.); e=np.hypot(*(b-a).T); ok=e>.02; ok&=~np.isnan(e)
 wl=np.zeros(ok.sum(),dtype=[('o','f4',2),('z','f4'),('d','f4',2),('l','f4'),('h','f4'),('h0','f4'),('b','u4'),('f','u4')]); w=vb[ok]; wa,wb=a[ok],b[ok]; el_=e[ok]; wl['o']=wa; wl['z']=zb[w]; wl['d']=(wb-wa)/el_[:,None]; wl['l']=el_; wl['h']=(H-rh+par)[w]; wl['h0']=B['h0'][w]; wl['b']=w
@@ -561,7 +618,7 @@ def window_kit(n,ox,oy,z,dx,dy,l,h,sd,gfl,hk,cls,out,mats,rack):
     return c
 AD=V.get('ac',420.); gz_=(cc==5)&(H>14)&(np.array([rn2(q,5) for q in bl['seed'].astype(np.uint64)])<np.where(np.isin(reg,(1,2))&(H<75),.30,.72)); m=np.nonzero((bd[w]<AD)&(el_>2.6)&np.isin(cc[w],(1,2,3,5))&~gz_[w]&(((mp-C)*nrm).sum(1)<0))[0]
 if len(m):
-    ob=np.zeros((900000,9),'f8'); gf_=np.where(wl['f'][m]&1,4.4,np.where(H[w[m]]>24,4.0,0.)); n=window_kit(len(m),wa[m][:,0],wa[m][:,1],zb[w[m]],wl['d'][m][:,0].astype('f8'),wl['d'][m][:,1].astype('f8'),el_[m],(H-rh)[w[m]],bl['seed'][w[m]].astype(np.uint64),gf_,np.isin(reg[w[m]],(1,2)),cc[w[m]],ob,np.array([pm(hx(0xc9c9c4),seed=2),pm(hx(0xb0aea4),seed=2),pm(hx(0xdcdcd8),seed=2)]),np.array([pm(hx(0x9a9fa2)),pm(hx(0xe6e4de)),pm(hx(0x5f7fa0)),pm(hx(0xa84a44)),pm(hx(0x4a5058)),pm(hx(0xc8b06a))])); q=ob[:n]; obox(q[:,:3],q[:,3:6],q[:,6],q[:,7],q[:,8].astype(int)); del ob; log('window units and racks',n)
+    ob=np.zeros((900000,9),'f8'); gf_=np.where(wl['f'][m]&1,4.4,np.where(H[w[m]]>24,4.0,0.)); n=window_kit(len(m),wa[m][:,0],wa[m][:,1],zb[w[m]],wl['d'][m][:,0].astype('f8'),wl['d'][m][:,1].astype('f8'),el_[m],(H-rh)[w[m]],bl['seed'][w[m]].astype(np.uint64),gf_,np.isin(reg[w[m]],(1,2)),np.where((cc[w[m]]==5)&bool(V.get('ac_all')),1,cc[w[m]]),ob,np.array([pm(hx(0xc9c9c4),seed=2),pm(hx(0xb0aea4),seed=2),pm(hx(0xdcdcd8),seed=2)]),np.array([pm(hx(0x9a9fa2)),pm(hx(0xe6e4de)),pm(hx(0x5f7fa0)),pm(hx(0xa84a44)),pm(hx(0x4a5058)),pm(hx(0xc8b06a))])); q=ob[:n]; obox(q[:,:3],q[:,3:6],q[:,6],q[:,7],q[:,8].astype(int)); del ob; log('window units and racks',n)
 # ---------------------------------------------------------------- bridges and flyovers
 ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]; cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); deck=[];side=[];slope=[];line=[]
 for i in ids:
@@ -649,6 +706,12 @@ if m.any(): # masts and lamp frames of floodlights (pitches, aprons, port)
 CT=[(shapely.affinity.translate(g_,-O[0],-O[1]),a_,b_,c_) for g_,a_,b_,c_ in courtlist(O[0]+C[0]-1100,O[1]+C[1]-1100,O[0]+C[0]+1100,O[1]+C[1]+1100)]; CT=[(*k_,float(np.hypot(k_[0].centroid.x-C[0],k_[0].centroid.y-C[1]))) for k_ in CT if infr(np.float64(k_[0].centroid.x),np.float64(k_[0].centroid.y),40.)]
 if CT: log('courts',len(CT),'parts and fenced',courts.furniture(CT,zat,obox,pm,hx))
 LG=[q]+[k_.astype(q.dtype) for k_ in BRL if len(k_)]
+if V.get('shopspill'): # light of the shop windows and canopies on the pavement: hidden sources in front of lit ground floors
+    k_=np.nonzero((wl['f']&1>0)&(np.hypot(mp[:,0]-C[0],mp[:,1]-C[1])<V.get('spillrange',450)))[0]; P_=[]; r_=np.random.default_rng(23); wk_=[(1.25,.93,.58),(1.15,.96,.70),(1.0,1.0,.95),(1.3,.80,.50)]
+    for i_ in k_:
+        n_=max(1,int(el_[i_]/5.5)); c_=wk_[int(r_.integers(4))]
+        for t_ in(np.arange(n_)+.5)/n_: p_=wa[i_]+(wb[i_]-wa[i_])*t_+nrm[i_]*1.3; P_.append([*p_,wl['z'][i_]+3.1,*(np.array(c_)*V['shopspill']*r_.lognormal(0,.45))])
+    if P_: P_=np.array(P_); q_=np.zeros(len(P_),q.dtype); q_['p']=P_[:,:3]; q_['e']=P_[:,3:]; q_['n'][:,2]=-1; q_['k']=2; q_['r']=.02; LG.append(q_); log('light of shops on the pavement',len(P_))
 if CGL is not None and len(CGL[0]): # light of the lamps that stands in the crowns above them: hidden sources just over the leaves
     p_,i_=CGL; k_=infr(p_[:,0],p_[:,1],60.,0.); p_,i_=p_[k_],i_[k_]; q_=np.zeros(len(p_),q.dtype); q_['p']=np.c_[p_[:,0],p_[:,1],zat(p_[:,0],p_[:,1])+p_[:,2]+2.5]; q_['e']=np.array([1.0,1.0,.42])*i_[:,None]; q_['n'][:,2]=-1; q_['k']=2; q_['r']=.02; LG.append(q_)
 if V.get('streetglow') and len(L): # light of the streets on the walls: lamps, spread over their surroundings (24 m cells, soft kernel), coloured as they are
@@ -656,10 +719,10 @@ if V.get('streetglow') and len(L): # light of the streets on the walls: lamps, s
     for a in range(3): h_=np.zeros((n_,n_)); np.add.at(h_,(j_[k_],i_[k_]),q['e'][k_,a]); G_[...,a]=np.maximum(fftconvolve(h_,K_,'same'),0)
     l_=G_@np.array([.2126,.7152,.0722]); md_=np.percentile(l_[l_>1e-4],60); G_=G_/md_*np.minimum(1,2.2*md_/np.maximum(l_,1e-9))[...,None]; GLW=(x0_,y1_,r_,n_,l_/md_); gy_,gx_=np.mgrid[0:n_,0:n_]; gd_=np.hypot(x0_+(gx_+.5)*r_-C[0],y1_-(gy_+.5)*r_-C[1]); G_=(G_*.25+.75*(G_@np.array([.2126,.7152,.0722]))[...,None])*np.array(V.get('streetglow_col',[1,1,1]),float)*np.interp(gd_,[1100,1900],[V.get('streetglow_near',1.),1.])[...,None]; np.r_[np.array([n_,n_,x0_,y1_,r_],'f4'),G_.ravel()].astype('f4').tofile(OUT+'/glow.bin'); log('street light on walls, cell of the 60th percentile',float(md_))
     if V.get('accents'): # small coloured shop and roof lights of the built-up quarters, places by rule: at a corner towards the camera, where the streets are bright
-        ac_=V['accents']; r_=np.random.default_rng(19); cx_,cy_=(B['x0']+B['x1'])/2-O[0],(B['y0']+B['y1'])/2-O[1]; d_=np.hypot(cx_-C[0],cy_-C[1]); i_,j_=((cx_-GLW[0])/GLW[2]).astype(int).clip(0,n_-1),((GLW[1]-cy_)/GLW[2]).astype(int).clip(0,n_-1); s_=np.nonzero((d_>500)&(d_<ac_.get('range',5000))&(GLW[4][j_,i_]>.55)&(r_.random(len(d_))<ac_['share'])&(B['h']>8))[0]
+        ac_=V['accents']; r_=np.random.default_rng(19); cx_,cy_=(B['x0']+B['x1'])/2-O[0],(B['y0']+B['y1'])/2-O[1]; d_=np.hypot(cx_-C[0],cy_-C[1]); i_,j_=((cx_-GLW[0])/GLW[2]).astype(int).clip(0,n_-1),((GLW[1]-cy_)/GLW[2]).astype(int).clip(0,n_-1); s_=np.nonzero((d_>ac_.get('min',500))&(d_<ac_.get('range',5000))&(GLW[4][j_,i_]>.55)&(r_.random(len(d_))<ac_['share'])&(B['h']>8))[0]
         if 'woodpoly' in V: s_=s_[~shapely.contains_xy(shapely.Polygon([np.array(ll2xy(*q_),float)-O[:2] for q_ in V['woodpoly']]),cx_[s_],cy_[s_])]
-        cs_=[hx(v_) for v_ in(0xe8f0ff,0xff6fb4,0xff3ad0,0xff2a24,0x36f0d8,0x4a6cff,0xffb050)]; pr_=[.24,.17,.12,.19,.10,.12,.06]; Q_=np.zeros(len(s_),q.dtype); Q_['n'][:,2]=-1; Q_['k']=2; Q_['r']=.5
-        for t_,b_ in enumerate(s_): e_=B[b_]; g_=BR[e_['ring0']]; v_=np.asarray(BV[g_[0]:g_[0]+g_[1]]).astype('f8')-O[:2]; w_=v_[np.hypot(*(v_-C[:2]).T).argmin()]; u_=np.array(C[:2])-w_; w_=w_+u_/np.hypot(*u_)*1.6; ro_=r_.random()<.22 and e_['h']<90; Q_['p'][t_]=[*w_,float(zat(w_[:1],w_[1:2])[0])+(e_['h']+1.5 if ro_ else r_.uniform(4,11))]; c_=cs_[r_.choice(7,p=pr_)]; Q_['e'][t_]=np.array(c_)/max(np.max(c_),.01)*r_.lognormal(0,.6)*ac_.get('level',7.)
+        cs_=[hx(v_) for v_ in(0xe8f0ff,0xff6fb4,0xff3ad0,0xff2a24,0x36f0d8,0x4a6cff,0xffb050)]; pr_=ac_.get('mix',[.24,.17,.12,.19,.10,.12,.06]); s_=s_[np.hypot(cx_[s_]+O[0]-ll2xy(*ac_['at'][:2])[0],cy_[s_]+O[1]-ll2xy(*ac_['at'][:2])[1])<ac_['at'][2]] if 'at' in ac_ else s_; Q_=np.zeros(len(s_),q.dtype); Q_['n'][:,2]=-1; Q_['k']=2; Q_['r']=.5
+        for t_,b_ in enumerate(s_): e_=B[b_]; g_=BR[e_['ring0']]; v_=np.asarray(BV[g_[0]:g_[0]+g_[1]]).astype('f8')-O[:2]; w_=v_[np.hypot(*(v_-C[:2]).T).argmin()]; u_=np.array(C[:2])-w_; w_=w_+u_/np.hypot(*u_)*1.6; ro_=r_.random()<.22 and e_['h']<90; Q_['p'][t_]=[*w_,float(zat(w_[:1],w_[1:2])[0])+(e_['h']+1.5 if ro_ else r_.uniform(4,11))]; c_=cs_[r_.choice(7,p=pr_)]; Q_['e'][t_]=np.array(c_)/max(np.max(c_),.01)*r_.lognormal(0,.6)*ac_.get('level',7.)*min(1.,(d_[b_]/1100)**1.5)
         LG.append(Q_); log('small coloured lights',len(s_))
 log('lamps',len(q),'on bridges',sum(len(k_) for k_ in BRL))
 # ---------------------------------------------------------------- signs
@@ -667,7 +730,7 @@ txt=pq.read_table(D+'signs.parquet').to_pydict(); import re
 SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
 
 # harbour signs on towers whose official photograph already carries lettering: a panel in the photograph becomes a lit box of the same size, place and wording, other lettering in the photograph stays alone
-HP_={'PRUDENTIAL':(0.,-3.1,70.6,8.7,'保誠保險','',(0,140,185),(62,78,92),1.5,.2),'AIA':(-4.25,9.3,20.5,7.7,'友邦保險','',(10,150,165),(112,48,68),1.2,.3),'FWD':(0.,2.2,46.5,10.1,'','FWD',(120,126,140),None,.05,None)}   # along the wall, up, width, height, text, colours, light
+HP_={'PRUDENTIAL':(0.,-3.1,70.6,8.7,'保誠保險','',(0,140,185),(62,78,92),1.5,.2),'AIA':(-4.25,9.3,20.5,7.7,'友邦保險','',(10,150,165),(112,48,68),1.2,.3),'FWD':(0.,.8,46.5,10.1,'','FWD',(120,126,140),None,.05,None)}   # along the wall, up, width, height, text, colours, light
 hb_={t:txt['en'][t] for t in range(len(txt['en'])) if txt['src'][t]=='harbour'}; dr_=np.zeros(len(SG),bool)
 for j in np.nonzero(np.isin(SG['tid'],list(hb_)))[0]:
     n_=hb_[int(SG['tid'][j])]
@@ -787,12 +850,13 @@ AW=4096; at=np.zeros((V.get('atlas',8192),AW),'u1'); shx=shy=shh=0; sg=np.zeros(
 import fronts; FR_,FL_=fronts.load(sys.argv[2],C,O); FS=np.zeros(len(FR_),sg.dtype)
 for j,(d_,r_) in enumerate(FR_):
     im,g_=fronts.image(r_,min(1.4/(d_*pix),60.,2000/max(r_['w'],r_['h']))); hh,ww=im.shape
+    if r_.get('flat'): X_,Y_=np.meshgrid(((np.arange(ww)+.5)/ww-.5)*r_['w'],(.5-(np.arange(hh)+.5)/hh)*r_['h']); q_=np.array([r_['n'][1],-r_['n'][0]]); x_,y_=r_['c'][0]-O[0]+q_[0]*X_+r_['n'][0]*Y_,r_['c'][1]-O[1]+q_[1]*X_+r_['n'][1]*Y_; im=np.where(np.any([bldmask((x_+a_).ravel(),(y_+b_).ravel(),1.) for a_,b_ in((0,0),(1.2,0),(-1.2,0),(0,1.2),(0,-1.2))],0).reshape(im.shape),0,im).astype('u1')   # lights on the ground end at the buildings
     if shx+ww>AW: shx=0; shy+=shh+1; shh=0
     if shy+hh>at.shape[0]//2: break
     at[shy:shy+hh,shx:shx+ww]=im; FS['r'][j]=(shx,shy,ww,hh); shx+=ww+1; shh=max(shh,hh); FS['c'][j]=[r_['c'][0]-O[0],r_['c'][1]-O[1],r_['c'][2]]; nx_,ny_=r_['n']
     if r_.get('flat'): FS['n'][j]=[0,0,1]; FS['u'][j]=[ny_*r_['w']/2,-nx_*r_['w']/2,0]; FS['v'][j]=[nx_*r_['h']/2,ny_*r_['h']/2,0]
     else: FS['n'][j]=[nx_,ny_,0]; FS['u'][j]=[-ny_*r_['w']/2,nx_*r_['w']/2,0]; FS['v'][j]=[0,0,r_['h']/2]
-    fe_,be_=np.array(r_['fe'],float),np.array(r_.get('be',[0,0,0]),float); FS['fe'][j]=fe_*g_; FS['be'][j]=be_; FS['fc'][j]=np.clip(fe_/max(fe_.max(),1e-6)*.4,.02,1); FS['bc'][j]=np.clip(be_/max(be_.max(),1e-6)*.3,.02,1) if be_.max()>0 else .03; FS['fl'][j]=24 if r_.get('free') else 16; FS['k'][j]=r_.get('k',4)
+    fe_,be_=np.array(r_['fe'],float),np.array(r_.get('be',[0,0,0]),float); FS['fe'][j]=fe_*g_; FS['be'][j]=be_; FS['fc'][j]=np.clip(fe_/max(fe_.max(),1e-6)*.4,.02,1); FS['bc'][j]=np.clip(be_/max(be_.max(),1e-6)*.3,.02,1) if be_.max()>0 else .03; FS['fl'][j]=(24 if r_.get('free') else 16)|(64 if r_.get('free') and not r_.get('flat') and r_.get('pat') and r_['pat'][0][0] in('bars','hbars','dots','bands','slits','slants','organ') else 0); FS['k'][j]=r_.get('k',4)
     if r_.get('box'): # dark steel case around a lit panel; panels above a roof stand on posts
         b_=max(.35,1.5*d_*pix); cs_,sn_=-ny_,nx_; q_=FS['c'][j].astype(float); m_=pm((.045,.045,.05)); obox(np.array([[q_[0]-nx_*.45,q_[1]-ny_*.45,q_[2]]]),[[r_['w']/2+b_,.32,r_['h']/2+b_]],cs_,sn_,m_)
         if r_['box']==2: n_=max(2,int(r_['w']/5)); s_=(np.arange(n_)+.5)/n_*r_['w']-r_['w']/2; obox(np.stack([q_[0]-nx_*.45+cs_*s_,q_[1]-ny_*.45+sn_*s_,np.full(n_,q_[2]-r_['h']/2-b_-3.)],1),np.tile([[.16,.16,3.]],(n_,1)),cs_,sn_,m_)
@@ -823,10 +887,14 @@ for j in range(len(SG)):
     pxm=min(1.4/(sd_[j]*pix),75.); w_,h__=float(SG['w'][j]),float(SG['h'][j]); pxm=min(pxm,640/max(w_,h__))
     if h__*pxm<4 and not SG['flags'][j]&8: continue
     im=sign_im(txt['zh'][t],txt['en'][t],w_,h__,max(pxm,(13 if SG['kind'][j]==4 else 9)/h__),bool(SG['flags'][j]&2),txt['region'][t],int(SG['bld'][j])*31+t,bool(SG['flags'][j]&8)); hh,ww=im.shape
+    if SG['flags'][j]&32: im=np.zeros_like(im); q_=sign_im(txt['zh'][t],txt['en'][t],w_*.8,h__*.17,max(pxm,9/h__),False,txt['region'][t],int(SG['bld'][j]),False); a_,b_=min(q_.shape[0],hh),min(q_.shape[1],ww); y_,x_=max(0,int(hh*.79)),(ww-b_)//2; a_=min(a_,hh-y_); im[y_:y_+a_,x_:x_+b_]=q_[:a_,:b_]
+    if V.get('neon') and SG['kind'][j] in(1,2) and SG['bg'][j].max()<90 and min(hh,ww)>12: e_=max(1,int(round(.05*pxm))); g_=2*e_; im=im.copy(); im[g_:g_+e_,g_:-g_]=im[-g_-e_:-g_,g_:-g_]=255; im[g_:-g_,g_:g_+e_]=im[g_:-g_,-g_-e_:-g_]=255   # tube along the edge
     if ww>AW: continue
     if shx+ww>AW: shx=0; shy+=shh+1; shh=0
     if shy+hh>at.shape[0]: full=True; continue
     at[shy:shy+hh,shx:shx+ww]=im; sg['r'][j]=(shx,shy,ww,hh); shx+=ww+1; shh=max(shh,hh); nd+=1
+if V.get('wholenames'): # a name that the left or right edge of the picture would cut goes
+    q_=[sg['c'].astype(float)+k*sg['u'] for k in(-1,1)]; a_=np.stack([np.abs((q[:,0]-C[0])*rv[0]+(q[:,1]-C[1])*rv[1])<T*np.maximum((q[:,0]-C[0])*hv[0]+(q[:,1]-C[1])*hv[1],0) for q in q_]); k_=(a_[0]!=a_[1])&(sd_<V['wholenames'])&(sg['r'][:,2]>0); sg['be'][k_]=0; sg['fe'][k_]=0; sg['c'][k_,2]=-400; log('names cut by the picture edge left out',int(k_.sum()))
 drop=(sg['fl']&8>0)&(sg['r'][:,2]==0)&(sd_<1e9); m=drop; sg['be'][m]=sg['fe'][m]*.35; sg['fl'][m]&=~np.uint32(8)   # letters too small to draw: dim bar of the same mean light
 sg['fl'][(SG['tid']<0)&(sg['fl']&8>0)]&=~np.uint32(8); np.concatenate([sg,FS]).tofile(OUT+'/signs.bin'); at=at[:max(shy+shh+1,1)]; at.tofile(OUT+'/atlas.bin'); c,u_,v_=sg['c'].astype('f8'),sg['u'].astype('f8'),sg['v'].astype('f8'); q0,q1,q2,q3=c-u_-v_,c+u_-v_,c+u_+v_,c-u_+v_; add(np.stack([q0,q1,q2],1),5,np.arange(len(c))); add(np.stack([q0,q2,q3],1),5,np.arange(len(c)))
 if len(FS): f_=[FS[k].astype('f8') for k in 'cuv']; f0,f1,f2,f3=f_[0]-f_[1]-f_[2],f_[0]+f_[1]-f_[2],f_[0]+f_[1]+f_[2],f_[0]-f_[1]+f_[2]; add(np.stack([f0,f1,f2],1),5,len(sg)+np.arange(len(FS))); add(np.stack([f0,f2,f3],1),5,len(sg)+np.arange(len(FS)))
@@ -893,9 +961,16 @@ if bo or V.get('boats_at'):
     for lo_,la_,br_,mn_ in V.get('boats_at',[]): q=ll2xy(lo_,la_); b=np.vstack([b,[float(q[0])-O[0],float(q[1])-O[1],SEA,np.radians(90-br_),names.index(mn_)]])
     if len(b): inst(b[:,:3],b[:,3],1,1,b[:,4],np.arange(len(b))); q=np.zeros(len(b),LG[0].dtype); q['p']=b[:,:3]+[0,0,5]; q['e']=np.array([1.2,.95,.6])*25; q['k']=2; q['r']=.3; q['n'][:,2]=-1; log('vessels',len(b))
 for i_,k_ in V.get('bld_photo',{}).items(): # single towers drawn after own observation, on the footprint of the data
-    import photo_towers; b_=BI0[int(i_)]; r_=BR[b_['ring0']]; v_=np.asarray(BV[r_[0]:r_[0]+r_[1]]).astype('f8')-O[:2]; z_=float(zat(v_[:,0],v_[:,1]).min()); mr_=photo_towers.KIND[k_](v_,z_,float(V.get('bld_top',{}).get(i_,b_['h'])),add,obox,pm)
-    if mr_: log('lamps in the mirror',photo_towers.lamps(mr_,np.array([C[0],C[1],cz]),np.concatenate([k_['p'] for k_ in LG]),np.concatenate([k_['e'] for k_ in LG]),BI0,O,zat,add,pm,float(V.get('lampgain',1))))
+    import photo_towers; b_=BI0[int(i_)]; r_=BR[b_['ring0']]; v_=np.asarray(BV[r_[0]:r_[0]+r_[1]]).astype('f8')-O[:2]; z_=float(zat(v_[:,0],v_[:,1]).min()); mrs_=photo_towers.KIND[k_](v_,z_,float(V.get('bld_top',{}).get(i_,b_['h'])),add,obox,pm)
+    for mr_ in(mrs_ if isinstance(mrs_,list) else [mrs_] if mrs_ else []): log('lamps in the mirror',photo_towers.lamps(mr_,np.array([C[0],C[1],cz]),np.concatenate([k_['p'] for k_ in LG]),np.concatenate([k_['e'] for k_ in LG]),BI0,O,zat,add,pm,float(V.get('lampgain',1))))
     log('tower after observation',i_,k_)
+for i_,(c_,l_,h_,s_,*nr_) in V.get('roof_edge',{}).items(): # lit edge of a roof towards the camera after own observation: colour, light of the strip, its height, light that falls on roof and wall
+    b_=BI0[int(i_)]; r_=BR[b_['ring0']]; v_=np.asarray(BV[r_[0]:r_[0]+r_[1]]).astype('f8')-O[:2]; z_=float(zat(v_[:,0],v_[:,1]).min())+float(b_['h']); import photo_towers; o_=photo_towers.outs(v_); w_=np.roll(v_,-1,0)-v_; l2_=np.hypot(*w_.T); f_=(o_*(np.array(C[:2])-(v_+w_/2))).sum(1)>0; col_=np.array(hx(int(c_,16)),float); col_=col_/col_.max()
+    if nr_: f_&=np.hypot(*(v_+w_/2+O[:2]-np.array(ll2xy(*nr_[:2]))).T)<nr_[2]
+    for j_ in np.nonzero(f_&(l2_>.3))[0]:
+        u_=w_[j_]/l2_[j_]; n_=o_[j_]/np.hypot(*o_[j_]); m_=v_[j_]+w_[j_]/2+n_*.35; obox(np.array([[*m_,z_-h_/2]]),[[l2_[j_]/2+.1,.2,h_/2]],u_[0],u_[1],pm(col_*.4,tuple(float(q_) for q_ in col_*l_)))
+        k_=max(1,int(l2_[j_]/8)); q=np.zeros(2*k_,LG[0].dtype); t_=((np.arange(k_)+.5)/k_)[:,None]; q['p'][:k_]=np.c_[v_[j_]+w_[j_]*t_-n_*2.5,np.full(k_,z_+2.2)]; q['p'][k_:]=np.c_[v_[j_]+w_[j_]*t_+n_*2.,np.full(k_,z_-h_-.4)]; q['e']=col_*s_*min(1.,l2_[j_]/8); q['k']=0; q['r']=.04; q['n'][:,2]=-1; LG.append(q)
+    log('lit roof edge',i_,int(f_.sum()))
 for a in V.get('bld_add',[]): # towers missing in the building data, measured: lon, lat, width, depth, bearing of the front, height, colour of the piers, distance between piers
     q=np.array(ll2xy(a[0],a[1]),float)-O[:2]; z_=float(zat(q[0],q[1])[0]); b_=np.radians(a[4]); fr_=np.array([np.sin(b_),np.cos(b_)]); rt_=np.array([fr_[1],-fr_[0]]); K_=[q+rt_*sx*a[2]/2+fr_*sy*a[3]/2 for sx,sy in((-1,1),(-1,-1),(1,-1),(1,1))]; T_=[]
     for i in range(4): p0_,p1_=np.r_[K_[i],z_],np.r_[K_[(i+1)%4],z_]; up_=np.array([0,0,a[5]]); T_+=[[p0_,p1_,p1_+up_],[p0_,p1_+up_,p0_+up_]]
@@ -910,7 +985,7 @@ if V.get('moorings'):
     if len(q): q=q[infr(q[:,0],q[:,1],15.,mx=9000.)]; inst(q[:,:3],q[:,3],1,1,q[:,4].astype('u4'),np.arange(len(q))); log('moored boats',len(q))
     if len(q):
         b=q[q[:,5]>0]; WK+=[[float(v) for v in(a[0]-np.cos(a[3])*a[5]*.4,a[1]-np.sin(a[3])*a[5]*.4,np.cos(a[3]),np.sin(a[3]),a[5]*np.clip(6+18*((i*37%19)/19.),6,24),a[5]*.27)] for i,a in enumerate(b)]
-        b=q[q[:,6]>0]; rn_=np.random.default_rng(9); l=np.zeros(3*len(b),LG[0].dtype); l['p']=np.repeat(b[:,:3],3,0)+np.c_[rn_.normal(0,5,3*len(b)),rn_.normal(0,2,3*len(b)),rn_.uniform(3,11,3*len(b))]; l['e']=np.array([[1.,.93,.75],[1.,.8,.5],[1.,.98,.95],[1.,.9,.6],[1.,.12,.06],[.1,1.,.35]])[rn_.integers(0,6,3*len(b))]*rn_.uniform(4,26,3*len(b))[:,None]; l['k']=0; l['r']=.15; l['n'][:,2]=-1; LG.append(l)
+        b=q[q[:,6]>0]; rn_=np.random.default_rng(9); l=np.zeros(3*len(b),LG[0].dtype); l['p']=np.repeat(b[:,:3],3,0)+np.c_[rn_.normal(0,5,3*len(b)),rn_.normal(0,2,3*len(b)),rn_.uniform(3,11,3*len(b))]; l['e']=np.array([[1.,.93,.75],[1.,.8,.5],[1.,.98,.95],[1.,.9,.6],[1.,.12,.06],[.1,1.,.35]])[rn_.integers(0,6,3*len(b)) if 'boatfill' not in V else np.array([2,0,2,5,4,3])[rn_.integers(0,6,3*len(b))]]*(rn_.uniform(4,26,3*len(b)) if 'boatfill' not in V else rn_.lognormal(1.9,.9,3*len(b)).clip(1,40)*np.repeat(rn_.lognormal(0,.7,len(b)),3))[:,None]; l['k']=0; l['r']=.15; l['n'][:,2]=-1; LG.append(l)
 if V.get('shore',1):
     QR=2500.; qs=[]
     wq_=water(O[0]+C[0]-QR,O[1]+C[1]-QR,O[0]+C[0]+QR,O[1]+C[1]+QR); wet_=[g_ for g_,k_ in wq_ if k_!=0]

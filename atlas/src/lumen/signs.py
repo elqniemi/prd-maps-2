@@ -1,4 +1,5 @@
 """signs.npy + signs.parquet: signboards. Real names (OpenStreetMap, Overture places), real panels in Hong Kong (Buildings Department signboard database). docs/lumen.md"""
+# after this script: sign_walls.py check, sign_walls.py write (walls and roofs of the real meshes, rooftop names)
 import sys,json,re,time,numpy as np,numba as nb,rasterio,pyarrow as pa,pyarrow.parquet as pq,shapely
 sys.path.insert(0,'/home/user/prd-atlas/src/common'); sys.path.insert(1,'/home/user/prd-atlas/data/raw/lumen/py'); from proj import ll2xy,EXTENT,A; from opencc import OpenCC
 D=A+'/data/derived/'; R=A+'/data/raw/'; X0,Y0,X1,Y1=EXTENT; t0=time.time(); H,O,K_=0,0,0

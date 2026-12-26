@@ -65,6 +65,6 @@ def moorings(V,ll2xy,O,wet,names,SEA):
         tu=.5*f(pts,m.get('groups',90.)*1.7,5.)+rn.normal(0,m.get('play',.16),len(pts))
         for q,v,w_ in zip(pts,u,tu):
             i,j=int((q[0]-x0)/r),int((y1-q[1])/r)
-            if not(0<=i<w and 0<=j<h) or not W[j,i] or v>m.get('fill',.86) or not shapely.contains_xy(p,*q): continue
+            if not(0<=i<w and 0<=j<h) or not W[j,i] or v>m.get('fill',.86)*(V.get('boatfill',1) if m.get('lamps') else 1) or not shapely.contains_xy(p,*q): continue
             n_=kn[rn.choice(len(kn),p=k/k.sum())]; o.append((q[0]-O[0],q[1]-O[1],SEA,hd+w_,names.index(n_),LEN.get(n_,34) if rn.random()<m.get('moving',0) else 0,1 if m.get('lamps') else 0))
     return np.array(o) if o else np.zeros((0,7))

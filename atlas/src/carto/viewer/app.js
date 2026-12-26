@@ -17,7 +17,7 @@ function pump() {
   for (const k of queue) { if (busy >= 12) break; if (IM.has(k)) continue; const e = {im: new Image(), ok: false}; IM.set(k, e); busy++; e.im.onload = () => { e.ok = true; busy--; dirty = true; }; e.im.onerror = () => { busy--; dirty = true; }; e.im.src = 'tiles/'+k+'.webp'; }
   queue = []; if (IM.size > 900) for (const [k, e] of IM) { if (IM.size <= 700) break; if (e.ok) IM.delete(k); }
 }
-function nets() { const p = V.real ? ['ghost_planned', 'ghost_uc', 'ghost'] : ['planned', 'uc', 'lines']; return V.planned ? p : p.slice(1); }
+function nets() { const p = V.real ? (V.cut && V.labels ? ['ghost_planned', 'arrow_planned', 'ghost_uc', 'ghost', 'arrow_uc', 'arrow'] : ['ghost_planned', 'ghost_uc', 'ghost']) : ['planned', 'uc', 'lines']; return V.planned ? p : p.filter(l => !l.endsWith('planned')); }
 function pictures() {
   const z = clamp(Math.floor(Math.log2(V.g/R/M.g0)+.35), 0, M.nz-1), s = N*M.g0*2**z, q = R/V.g, L = V.x-W/2*V.g, T = V.y-H/2*V.g, day = V.night ? 'n' : 'd', net = nets();
   for (let y = Math.floor(T/s); y*s < T+H*V.g; y++) for (let x = Math.floor(L/s); x*s < L+W*V.g; x++) {

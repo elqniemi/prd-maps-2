@@ -5,7 +5,7 @@ from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box
 from shapely.ops import unary_union
 from lines import HK
 def hx(c): c = c.lstrip('#'); return tuple(int(c[i:i+2], 16) for i in (0, 2, 4))
-MATTE, GLASS, METAL, LIGHT, GROUND, LEAF, TILE, SOIL, FACADE, RETAIN, MOSAIC, PHOTO = range(12)
+MATTE, GLASS, METAL, LIGHT, GROUND, LEAF, TILE, SOIL, FACADE, RETAIN, MOSAIC, PHOTO, GLAZE = range(13)
 NOCAM, NOSHADOW, NOLINE = 1, 2, 4
 def polys(g):
     if g is None or g.is_empty: return []

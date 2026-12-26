@@ -98,24 +98,42 @@ def _city(im, day, F, W, lin, surf, enc, P, seed, out):
             for c in range(3): g[c] = max(_half(F, i, j, c), 0.); t += g[c]/3
             land = 1-W[i, j]/255.; m = max(lin[im[i, j, 0]], lin[im[i, j, 1]], lin[im[i, j, 2]])-AMB; m = max(m, 0.); m = m*m/(m*m+P[3]*P[3]); r ^= np.uint32(r << 13); r ^= np.uint32(r >> 17); r ^= np.uint32(r << 5)
             for c in range(3):
-                N = lin[im[i, j, c]]; q = max(N-AMB, 0.)*m*gain*P[4+c]+max(t+(g[c]-t)*(1+z*P[13]), 0.)*P[1]*(1+z*P[12])*(P[7+c]+(1-P[7+c])*z*.5)*(surf[day[i, j, c]]+P[2])*(land+(1-land)*P[10]); v = 1-(1-min(N, 1.))/(1+q)      # added like a second exposure: bright signs keep their colour and do not burn out
+                N = lin[im[i, j, c]]; q = max(N-AMB, 0.)*m*gain*(P[4+c]+(1-P[4+c])*z*P[14])+max(t+(g[c]-t)*(1+z*P[13]), 0.)*P[1]*(1+z*P[12])*(P[7+c]+(1-P[7+c])*z*.5)*(surf[day[i, j, c]]+P[2])*(land+(1-land)*P[10]); v = 1-(1-min(N, 1.))/(1+q)      # added like a second exposure: bright signs keep their colour and do not burn out
                 out[i, j, c] = int(min(255., enc[int(min(max(v, 0.), 1.)*65536+.5)]+r/4294967296.))
 class Dense:
-    """how dense shop signs stand, 0 to 1, smoothed over some 300 m: the busiest quarters of the named sheets get more light"""
-    G = 51.2
+    """how dense shop signs and high office buildings stand, 0 to 1, smoothed over some 300 m: the busiest quarters of the named sheets get more light. Groups of sheets with strengths of their own"""
+    G = 51.2; KEY = ('gain', 'glow', 'colour', 'neutral')
     def __init__(s, P):
-        s.F = None; s.p = [P['gain'], P['glow'], P['colour']] if P else [0., 0., 0.]
-        if P and os.environ.get('CARTO_DENSE') != '0': s.F = {n: s.field(n, P) for n in P['sheets']}
+        s.F = []; P = P if isinstance(P, list) else [P] if P else []
+        for q in P if os.environ.get('CARTO_DENSE') != '0' else []: s.F += [(*s.field(n, q), [float(q.get(k, 0.)) for k in s.KEY], bool(q.get('sport')), q.get('sport', 1.)) for n in q['sheets']]
     def field(s, name, P):
-        sys.path.insert(0, A+'src/common'); from scipy import ndimage as nd; from proj import Camera; from sheet import Sheet
-        q = Sheet(name); c0, r0 = math.floor((q.u0+157286.4)/819.2)-1, math.floor((104857.6-q.v0)/819.2)-1; W, H = (math.ceil(q.w*q.S/819.2)+4)*16, (math.ceil(q.h*q.S/819.2)+4)*16; u0, v0 = -157286.4+c0*819.2, 104857.6-r0*819.2
-        a = np.load(A+'data/derived/signs.npy', mmap_mode='r'); u, v = Camera(12, 55, 1., 1., 0., 0.).page(*(np.asarray(a[k], 'f8') for k in 'xyz')); n = np.histogram2d((v0-np.asarray(v))/s.G, (np.asarray(u)-u0)/s.G, bins=(H, W), range=((0, H), (0, W)))[0]
+        sys.path.insert(0, A+'src/common'); from scipy import ndimage as nd; from proj import Camera, ll2xy; from sheet import Sheet
+        q = Sheet(name); c0, r0 = math.floor((q.u0+157286.4)/819.2)-1, math.floor((104857.6-q.v0)/819.2)-1; W, H = (math.ceil(q.w*q.S/819.2)+4)*16, (math.ceil(q.h*q.S/819.2)+4)*16; u0, v0 = -157286.4+c0*819.2, 104857.6-r0*819.2; cam = Camera(12, 55, 1., 1., 0., 0.)
+        def lay(x, y, z, w=None): u, v = cam.page(x, y, z); return np.histogram2d((v0-np.asarray(v))/s.G, (np.asarray(u)-u0)/s.G, bins=(H, W), range=((0, H), (0, W)), weights=w)[0]
+        a = np.load(A+'data/derived/signs.npy', mmap_mode='r'); n = lay(*(np.asarray(a[k], 'f8') for k in 'xyz'))
+        if P.get('offices'):                               # built volume of offices, shops and public buildings over 60 m, in million m³
+            b = np.load(A+'data/derived/bld_items.npy', mmap_mode='r'); h = np.asarray(b['h']); k = np.asarray(b['cls']); i = np.nonzero((h > 60) & np.isin(k, (4, 5, 7)))[0]; e = b[i]; x0, y0, x1, y1 = (e[k].astype('f8') for k in ('x0', 'y0', 'x1', 'y1')); n += lay((x0+x1)/2, (y0+y1)/2, h[i]*.5, h[i]*(x1-x0)*(y1-y0)/1e6)*P['offices']
+        for lon, lat, w in P.get('spots', ()): x, y = ll2xy(lon, lat); n += lay(np.array([x]), np.array([y]), 60., np.array([w]))
         t = np.clip((nd.gaussian_filter(n, P['radius']/s.G)-P['from'])/(P['to']-P['from']), 0, 1); return c0, r0, nd.gaussian_filter((t*t*(3-2*t)).astype('f4'), 2)
+    def at(s, c, r):
+        return next((q for q in s.F if 0 <= (c-q[0])*16 < q[2].shape[1] and 0 <= (r-q[1])*16 < q[2].shape[0]), None)
     def __call__(s, c, r, n):
-        for c0, r0, F in (s.F or {}).values():
-            x, y = (c-c0)*16, (r-r0)*16
-            if 0 <= x < F.shape[1] and 0 <= y < F.shape[0]: return up(F, x, y, 16, n)[..., 0]
-        return np.zeros((n+2, n+2), 'f4')
+        q = s.at(c, r); return (up(q[2], (c-q[0])*16, (r-q[1])*16, 16, n)[..., 0], q[3]) if q else (np.zeros((n+2, n+2), 'f4'), [0.]*4)
+    @functools.lru_cache(1)
+    def pitches(s):
+        """sports grounds: outlines on the page, m"""
+        from proj import Camera; D = A+'data/derived/'; it = np.load(D+'ar_items.npy', mmap_mode='r'); R = np.load(D+'ar_rings.npy', mmap_mode='r'); V = np.load(D+'ar_verts.npy', mmap_mode='r'); cam = Camera(12, 55, 1., 1., 0., 0.); o = []
+        for q in it[np.isin(it['cls'], (5, 6, 7))]: a, k = R[q['ring0']]; p = np.asarray(V[a:a+k], 'f8'); z = float(p[:, 2].mean()) if p.shape[1] > 2 else 8.; o.append(np.stack(cam.page(p[:, 0], p[:, 1], z), 1))
+        return o, np.array([(*p.min(0), *p.max(0)) for p in o])
+    def lawns(s, c, r, n):
+        """share of sports grounds in the tile, quarter size, soft edge"""
+        from PIL import ImageDraw; from scipy import ndimage as nd
+        q = s.at(c, r)
+        if not q or not q[4]: return None
+        u0, v0 = -157286.4+c*819.2, 104857.6-r*819.2; P, B = s.pitches(); i = np.nonzero((B[:, 0] < u0+840) & (B[:, 2] > u0-20) & (B[:, 1] < v0+20) & (B[:, 3] > v0-840))[0]
+        if not len(i): return None
+        m = n//4; im = Image.new('L', (m+16, m+16)); d = ImageDraw.Draw(im); [d.polygon([(float((x-u0)/819.2*m+8), float((v0-y)/819.2*m+8)) for x, y in P[k]], fill=255) for k in i]; a = nd.gaussian_filter(nd.grey_dilation(np.asarray(im), 5).astype('f4')/255., 2.5)
+        return 1-(1-q[5])*np.asarray(Image.fromarray(a[8:-8, 8:-8]).resize((n, n), Image.BILINEAR)) if a.any() else None
 class City:
     """city sheets: night only, more light from lamps, windows and signs and a narrow glow around them; dark land, water and the day picture stay as rendered"""
     def __init__(s, name):
@@ -136,8 +154,10 @@ class City:
                 if q is None: q = s.low(c, r)[::-1 if j else 1, ::-1 if i else 1] if s.low(c, r) is not None else None      # edge of the pictures: mirrored
                 if q is None: continue
                 X, Y = i*256+e, j*256+e; x0, y0, x1, y1 = max(X, 0), max(Y, 0), min(X+256, 256+2*e), min(Y+256, 256+2*e); M[y0:y1, x0:x1] = q[y0-Y:y1-Y, x0-X:x1-X]
-        g = np.dstack([sum(w*nd.gaussian_filter(M[..., i], v, truncate=3) for v, w in P['glow']) for i in range(3)]); n = im.shape[0]; F = np.dstack([up(g, e, e, 256, n//2), s.dense(c, r, n//2)]); f = f'{s.dir}/base_{c}_{r}_w.png'; W = np.asarray(Image.open(f)) if os.path.exists(f) else np.zeros((n, n), 'u1'); out = np.empty_like(im)
-        _city(im, day if day is not None else np.full_like(im, 148), F, W, LIN, (LIN**P['surface_contrast']*P['surface']).astype('f4'), ENC, np.array([P['gain'], P['strength'], P['fog'], P['knee'], *P['lamp'], *P['warm'], P['glow_on_water'], *s.dense.p], 'f4'), (c+999)*4000+r+1, out); return out
+        g = np.dstack([sum(w*nd.gaussian_filter(M[..., i], v, truncate=3) for v, w in P['glow']) for i in range(3)]); n = im.shape[0]; z_, p_ = s.dense(c, r, n//2); F = np.dstack([up(g, e, e, 256, n//2), z_]); l_ = s.dense.lawns(c, r, n)
+        if l_ is not None: v = LIN[im]; im = enc(np.where(v > AMB, AMB+(v-AMB)*l_[..., None], v), c*7919+r); F[1:-1, 1:-1, 3] *= np.clip((l_-l_.min())/max(1-l_.min(), .05), 0, 1)[::2, ::2]
+        f = f'{s.dir}/base_{c}_{r}_w.png'; W = np.asarray(Image.open(f)) if os.path.exists(f) else np.zeros((n, n), 'u1'); out = np.empty_like(im)
+        _city(im, day if day is not None else np.full_like(im, 148), F, W, LIN, (LIN**P['surface_contrast']*P['surface']).astype('f4'), ENC, np.array([P['gain'], P['strength'], P['fog'], P['knee'], *P['lamp'], *P['warm'], P['glow_on_water'], *p_], 'f4'), (c+999)*4000+r+1, out); return out
 @functools.lru_cache(None)
 def of(name):
     if CFG.get(name) == 'night': return City(name)

@@ -33,16 +33,16 @@ class Sheet:
     def product(s):
         os.makedirs(s.lab, exist_ok=True); L = s.layers(); f = s.lab+'/product.json'
         json.dump(dict(camera=dict(heading=12, phi=55, S=s.S, ve=1., u0=s.u0, v0=s.v0), size_mm=[s.w, s.h], ribbon_mm=s.c['ribbon_mm'], **({'areas': s.name} if s.S < 15 and s.name != 'proof' else {}), **({'ribbon_r_mm': s.c['ribbon_r_mm']} if 'ribbon_r_mm' in s.c else {}), layers={k: v for k, v in dict(base=L.base, cut=L.cut).items() if v}, out=s.lab), open(f, 'w')); return f
-    def place(s):
-        """labels; city sheets in two runs: larger station names above wider ribbons for the editions with lines, the normal ones for the others"""
+    def place(s, only=''):
+        """labels; city sheets in three runs: L larger station names above wider ribbons, R with openings, Q few and small for the picture alone; only: letters of the runs to repeat"""
         import subprocess; f = s.product(); run = lambda f: subprocess.run([H_+'run.sh', 'place.py', f], check=True)
-        if 'lines' not in s.c or s.S > 15: return run(f)
+        if ('lines' not in s.c or s.S > 15) and s.name not in ('wall', 'overview'): return run(f)
         P = json.load(open(f)); O = []
-        for n, q in (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=12, r0names=1, station=(1.25, 1.25, 1.)))):
-            q['layers'] = P['layers'] | ({k: v for k, v in (('net', s.layers().net), ('net_cut', s.layers().netc)) if v and os.path.exists(v+'/anchors.json')} if n == 'L' else {}); o = f'{s.lab}/{n}'; os.makedirs(o, exist_ok=True); json.dump(P | q | {'out': o}, open(o+'/product.json', 'w')); run(o+'/product.json'); O.append(open(o+'/labels.jsonl').read())
+        for n, q in (('A', dict(modes=7)), ('Q', dict(modes=8, quiet=1))) if s.name == 'wall' else (('L', dict(modes=3)), ('R', dict(modes=12, thin=1))) if s.name == 'overview' else (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=4, station=(1.25, 1.25, 1.))), ('Q', dict(modes=8, quiet=1))):
+            q['layers'] = P['layers'] | ({k: v for k, v in (('net', s.layers().net), ('net_cut', s.layers().netc)) if v and os.path.exists(v+'/anchors.json')} if n == 'L' else {}); o = f'{s.lab}/{n}'; os.makedirs(o, exist_ok=True); json.dump(P | q | {'out': o}, open(o+'/product.json', 'w')); (not only or n in only) and run(o+'/product.json'); O += [json.dumps(r | {'m': r['m'] & q['modes']}, ensure_ascii=False, separators=(',', ':'))+'\n' for r in map(json.loads, open(o+'/labels.jsonl')) if r['m'] & q['modes']]
         open(s.lab+'/labels.jsonl.t', 'w').write(''.join(O)); os.replace(s.lab+'/labels.jsonl.t', s.lab+'/labels.jsonl')
     def layers(s): return Layers(s.c['layers'])
-    def labels(s, mode, pl): return [o for o in sel([json.loads(l) for l in open(s.lab+'/labels.jsonl')], mode, pl)]
+    def labels(s, mode, pl): return [o for o in sel([json.loads(l) for l in open(s.lab+'/labels.jsonl')], mode, pl)] if mode != 'RX' else []
     # ---- frame, in sheet mm
     def frame(s, night, mode, pl):
         """display list for everything outside the picture"""
@@ -55,14 +55,15 @@ class Sheet:
         O += sub; wt = max(width(s.c['zh'], hz, reg, 'B'), width(s.c['en'], he, 0, 'R'), x-hs*1.4-x0 if sub else 0)
         R_ = 24*b; step = {5: (250, 4), 20: (1000, 5), 110: (5000, 4)}[s.S]; U_ = step[0]/s.S*step[1]
         # credits: one line, wrapped where the sheet is narrower
-        cr = ' · '.join(CREDIT+([CREDIT_N] if night else [])); fs = 3.4*(b if s.S > 15 else .77) if s.w > 600 else 1.25; L2 = ['']
+        cr = ' · '.join(CREDIT+([CREDIT_N] if night else [])); fs = 3.4*(b if s.S > 15 else 1.) if s.w > 600 else 1.25      # x-height .543 of the size: 1.8 mm and more
+        L2 = ['']
         for q in cr.split(' '):
             t = (L2[-1]+' '+q).strip()
             if width(t, fs, 0, 'R') > s.w: L2[-1] = L2[-1].rstrip(' ·'); L2.append('' if q == '·' else q)
             else: L2[-1] = t
         yc = s.H-s.c['margins'][0]*(.5 if s.S > 15 else .35)-fs*1.35*(len(L2)-1) if s.w > 600 else s.H-4-fs*1.35*(len(L2)-1)
         for i, t in enumerate(L2): O.append(['t', x0, yc+i*fs*1.35, fs, 'R', 0, t, soft, 0, None])
-        s.legend(O, x0+wt+max(24*b, 24), x1-R_*3-U_, y0+14*b, yc-fs*1.35-5*b, b, mode, pl)
+        if mode != 'RX': s.legend(O, x0+wt+max(24*b, 24), x1-R_*3-U_, y0+14*b, yc-fs*1.35-5*b, b, mode, pl)
         # north arrow: direction of grid north on the page
         a = math.atan2(math.sin(math.radians(12)), math.cos(math.radians(12))*math.sin(math.radians(55))); R = 24*b; cx, cy = x1-R*.75, y0+14*b+R; rot = lambda x, y: (cx+x*math.cos(-a)-y*math.sin(-a), cy+x*math.sin(-a)+y*math.cos(-a))
         O.append(['p', ink, None, 0, [rot(0, -R*.62), rot(R*.3, R*.75), rot(0, R*.45)]]); O.append(['p', None, ink, .5*b, [rot(0, -R*.62), rot(-R*.3, R*.75), rot(0, R*.45)]])
@@ -145,7 +146,7 @@ class Sheet:
 def _pdf(f, w, h, title):
     st = skia.FILEWStream(f); m = skia.PDF.Metadata(); m.fTitle = title; m.fRasterDPI = 300; return st, skia.PDF.MakeDocument(st, m)
 K = 72/25.4
-def fname(s, mode, night, pl): return f"{s.name}_{mode}{'_planned' if pl else ''}_{'night' if night else 'day'}"
+def fname(s, mode, night, pl): return f"{s.name}_{mode[:1] if mode == 'RX' else mode}{'_planned' if pl else ''}_{'night' if night else 'day'}{'_nolabels' if mode == 'RX' else ''}"
 def panel(s, mode, night, pl, which, dpi=None):
     kq = min(1., dpi/25.4/s.k) if dpi else 1.
     o = A+f'out/final/{s.name}/panels_{fname(s, mode, night, pl)}/'; os.makedirs(o, exist_ok=True); L = s.labels(mode, pl)
@@ -153,7 +154,7 @@ def panel(s, mode, night, pl, which, dpi=None):
         for i in range(s.nc):
             n = 'ABCDEFGHIJKLMNOP'[j]+str(i+1)
             if which not in ('all', n): continue
-            x, y = i*s.pw, j*s.ph; W, H = s.pw+2*MARK, s.ph+2*MARK; f = o+f'{s.name}_{n}.pdf'; st, doc = _pdf(f+'.part', W, H, f"{s.c['en']} {n}"); cv = doc.beginPage(W*K, H*K); cv.scale(K, K)
+            x, y = i*s.pw, j*s.ph; W, H = s.pw+2*MARK, s.ph+2*MARK; f = o+f'{fname(s, mode, night, pl)}_{n}.pdf'; st, doc = _pdf(f+'.part', W, H, f"{s.c['en']} {n}"); cv = doc.beginPage(W*K, H*K); cv.scale(K, K)
             cv.save(); cv.translate(MARK-x, MARK-y); r = (x-BLEED, y-BLEED, x+s.pw+BLEED, y+s.ph+BLEED); cv.clipRect(skia.Rect.MakeLTRB(*r)); s.page(cv, r, mode, night, pl, L, kq); cv.restore()
             m = []; e = MARK-BLEED-1                                                                       # crop marks and panel number stay outside the trim
             for cx, sx in ((MARK, -1), (W-MARK, 1)):
@@ -161,12 +162,12 @@ def panel(s, mode, night, pl, which, dpi=None):
             m.append(['t', MARK+6, H-2.4, 3.2, 'M', 0, n, '#000000', 0, None]); draw(cv, [m]); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); print(f, os.path.getsize(f)//1024, 'KB', flush=True)
 def whole(s, mode, night, pl, dpi=None):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); assert max(s.W, s.H) < 5080, 'over 5.08 m: use panels'
-    kq = 1. if not dpi else min(1., dpi/25.4/s.k); f = o+fname(s, mode, night, pl)+'.pdf'; st, doc = _pdf(f, s.W, s.H, s.c['en']); cv = doc.beginPage(s.W*K, s.H*K); cv.scale(K, K); s.page(cv, (0, 0, s.W, s.H), mode, night, pl, s.labels(mode, pl), kq); doc.endPage(); doc.close(); st.flush(); print(f, os.path.getsize(f)//1024, 'KB')
+    kq = 1. if not dpi else min(1., dpi/25.4/s.k); f = o+fname(s, mode, night, pl)+'.pdf'; st, doc = _pdf(f+'.part', s.W, s.H, s.c['en']); cv = doc.beginPage(s.W*K, s.H*K); cv.scale(K, K); s.page(cv, (0, 0, s.W, s.H), mode, night, pl, s.labels(mode, pl), kq); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); print(f, os.path.getsize(f)//1024, 'KB')
 def jpg(s, mode, night, pl, w):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); k = w/s.W; h = round(s.H*k); im = Image.new('RGB', (w, h)); L = s.labels(mode, pl); n = 2048
     for y in range(0, h, n):
         q = min(n, h-y); sf = skia.Surface(w, q); cv = sf.getCanvas(); cv.scale(k, k); cv.translate(0, -y/k); s.page(cv, (0, y/k, s.W, (y+q)/k), mode, night, pl, L, min(1., k/s.k), 95); im.paste(Image.fromarray(sf.toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]), (0, y))
-    f = o+fname(s, mode, night, pl)+f'_{w}.jpg'; im.save(f, quality=93); print(f, im.size)
+    f = o+fname(s, mode, night, pl)+f'_{w}.jpg'; im.save(f+'.part', 'JPEG', quality=93); os.replace(f+'.part', f); print(f, im.size)
 def overlay(s, mode, night, pl):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); L = s.labels(mode, pl); f = o+'labels_'+fname(s, mode, night, pl)+'.pdf'; one = max(s.w, s.h) < 5080; dx, dy = (s.w, s.h) if one else (s.pw, s.ph)
     st, doc = _pdf(f, s.w, s.h, s.c['en'])
@@ -216,7 +217,7 @@ if __name__ == '__main__':
     elif a[0] == 'tiles': tilelists()
     else:
         s = Sheet(a[1])
-        if a[0] == 'place': s.place()
+        if a[0] == 'place': s.place(*a[2:3])
         else:
             m, n, p = a[2], int(a[3]), int(a[4])
             if a[0] == 'parts': s.nc = s.nr = 2; s.pw, s.ph = s.W/2, s.H/2

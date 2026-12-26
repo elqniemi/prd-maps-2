@@ -22,28 +22,41 @@ def news(ring,z,H,add,obox,pm):
     e.box(38.4,e.l,z,top,-.6,.35,stone); e.box(39.1,e.l+.02,zf+.9,zf+2.5,0,.40,dk); e.box(7.6,38.4,top-.9,top+.6,0,.4,dk)
     c=W[3]; c.panes(0,c.l,z,top,1.1,F/2,dgl,rn); c.box(.6,c.l-.6,z+12.,z+18.,.02,.10,pm(hx(0x7a4a24),(.55,.21,.05)))
     n=W[4]; n.box(0,3.6,z,top,-.6,.35,stone); n.box(1.0,3.62,zf+.9,zf+2.4,0,.40,dk); n.panes(3.6,n.l,z,top,1.5,F/2,dgl,rn); k=np.arange(3.7,n.l,1.5); n.box(k,k+.12,z,top,0,.30,dk)
-    li=pm(hx(0xe8e0d0),(1.5,1.35,1.02))
-    for u,zz,w in((9.,.80,3.2),(13.5,.70,1.4),(28.,.72,3.0),(31.,.62,3.4),(33.,.55,2.8),(20.,.30,1.6),(12.,.18,2.4)): n.box(u,u+w,z+zz*H,z+zz*H+1.1,.02,.06,li)
-    for u,zz in((20.,.33),(27.,.325),(29.6,.325),(12.,.21)): e.box(u,u+.9,z+zz*H,z+zz*H+1.5,.02,.06,li)
+    r2=np.random.default_rng(18); rooms(n,3.8,n.l-.2,zf,r2,pm,.030,r2.random(len(zf))<.05,.03,.9,2.7,-1.3); rooms(e,8.,38.,zf[zf<z+.40*H],np.random.default_rng(77),pm,.03,None,.03,.9,2.7,-2.0); rooms(c,.8,c.l-.6,zf,r2,pm,.02,None,.03,.9,2.7,-1.4)
     e.box(np.arange(29.,45.,.9),np.arange(29.,45.,.9)+.55,z+.155*H,z+.155*H+.8,.03,.42,pm(hx(0xdfe6d8),(1.1,1.2,.95)))
     for w in(W[0],W[1],W[5]): w.box(0,w.l,z,top,-.6,.2,stone)
     cap(ring,top,add,pm(hx(0x3a3b3a))); e.box(9.5,37.,top,z+H+.6,-4.2,-3.2,pale); e.box(9.6,36.9,top+.2,z+H,-26.,-4.2,pm(hx(0x4a4a47))); e.box(38.2,45.,top,z+H-1.5,-14.,-6.,stone); return dict(w=e,u=(7.8,38.2),z=(z+7.5,top-1),skip=(m,m+3.4))
 def lamps(m,cam,P,E,BI,O,zat,add,pm,gain):
     """lamps are points without a surface, so a mirror would not show them: each lamp in front of the mirror wall is put on it where the camera sees its image, if no building stands between"""
-    w=m['w']; a=w.a; n=w.n; d=(P[:,:2]-a)@n; k=(d>4)&(d<900)&(np.hypot(*(P[:,:2]-a).T)<1100)&(E.max(1)>1); P,E,d=P[k].astype(float),E[k],d[k]; I=P.copy(); I[:,:2]-=2*d[:,None]*n; dc=(cam[:2]-a)@n; t=dc/(dc+d); M=cam+(I-cam)*t[:,None]; u=(M[:,:2]-a)@w.d; k=(u>m['u'][0])&(u<m['u'][1])&(M[:,2]>m['z'][0])&(M[:,2]<m['z'][1])&~((M[:,2]>m['skip'][0])&(M[:,2]<m['skip'][1])); P,E,M=P[k],E[k],M[k]
+    w=m['w']; a=w.a; n=w.n
+    if (cam[:2]-a)@n<=0 or w.l<3: return 0
+    d=(P[:,:2]-a)@n; k=(d>4)&(d<900)&(np.hypot(*(P[:,:2]-a).T)<1100)&(E.max(1)>1); P,E,d=P[k].astype(float),E[k],d[k]; I=P.copy(); I[:,:2]-=2*d[:,None]*n; dc=(cam[:2]-a)@n; t=dc/(dc+d); M=cam+(I-cam)*t[:,None]; u=(M[:,:2]-a)@w.d; k=(u>m['u'][0])&(u<m['u'][1])&(M[:,2]>m['z'][0])&(M[:,2]<m['z'][1])&~((M[:,2]>m['skip'][0])&(M[:,2]<m['skip'][1])); P,E,M=P[k],E[k],M[k]
     x0,y0,x1,y1=(np.asarray(BI[q],'f8')-O[i%2] for i,q in enumerate(('x0','y0','x1','y1'))); j=np.nonzero((np.hypot((x0+x1)/2-a[0],(y0+y1)/2-a[1])<1100)&(np.asarray(BI['h'])>12))[0]; x0,y0,x1,y1,h=x0[j],y0[j],x1[j],y1[j],np.asarray(BI['h'])[j]; gz=zat((x0+x1)/2,(y0+y1)/2); T=[]; c=[]; ps=np.linspace(.03,.97,60)
     for p,e,q in zip(P,E,M):
         s=q+(p-q)*ps[:,None]; 
         if ((s[:,0,None]>x0+1)&(s[:,0,None]<x1-1)&(s[:,1,None]>y0+1)&(s[:,1,None]<y1-1)&(s[:,2,None]<gz+h)).any(): continue
-        r=.16; A,B=q[:2]+n*.26-w.d*r,q[:2]+n*.26+w.d*r; z=q[2]; v=[np.r_[A,z-r],np.r_[B,z-r],np.r_[B,z+r],np.r_[A,z+r]]; T+=[[v[0],v[1],v[2]],[v[0],v[2],v[3]]]; col=e/max(e.max(),1e-6); c+=[pm(hx(0x101010),tuple(float(x) for x in col*min(6.,.35*gain*float(e.max())**.6)))]*2
+        r=.16; A,B=q[:2]+n*.26-w.d*r,q[:2]+n*.26+w.d*r; z=q[2]; o_=np.r_[q[:2]+n*.26,z]; v=[o_+np.r_[w.d*np.cos(t)*r,np.sin(t)*r] for t in np.arange(8)/8*2*np.pi]; T+=[[o_,v[t],v[(t+1)%8]] for t in range(8)]; col=e/max(e.max(),1e-6); c+=[pm(hx(0x101010),tuple(float(x) for x in col*m.get('f',1.)*min(6.,.35*gain*float(e.max())**.6)))]*8
     if T: add(np.array(T),0,np.array(c))
-    return len(T)//2
+    return len(T)//8
+CW=[hx(v) for v in(0xe4e8e4,0xd4e4f0,0xffd8a0,0xffc070,0xf0f0e0)]
+def rooms(w,u0,u1,zf,rn,pm,share=.05,dim=None,o=.02,y0=.9,y1=2.7,level=-1.05):
+    """rooms of uneven width behind the glass; few are lit, some behind half drawn blinds, on a few floors a dim light in every room"""
+    blind=pm(hx(0x8a8678),(.055,.050,.040)); bar=pm(hx(0x202224))
+    for k in range(len(zf)):
+        u=u0; run=0; same=None; dk=dim is not None and dim[k]
+        while u<u1-.9:
+            b=min(float(rn.choice([1.5,2.2,3.0,4.4,6.0],p=[.25,.3,.25,.13,.07])),u1-u); lit=rn.random()<(share if not run else .45); run=lit
+            if lit or dk:
+                if not lit or same is None: same=CW[rn.choice(5,p=[.34,.18,.2,.1,.18])]
+                e=(.022 if not lit else float(rn.lognormal(level,.75)))*(.7+.6*rn.random()); c0=same/same.max(); a=y0+rn.uniform(0,.4) if lit else y0+.1; cut=a+(y1-a)*rn.uniform(.3,.8) if lit and rn.random()<.4 else y1
+                w.box(u+.12,u+b-.12,zf[k]+a,zf[k]+cut,o,o+.02,pm(c0*.3,tuple(float(q) for q in c0*min(e,1.3))))
+                if cut<y1: w.box(u+.12,u+b-.12,zf[k]+cut,zf[k]+y1,o,o+.03,blind)
+                if lit and b>2.6: n=int(b/1.5); t=u+.12+(b-.24)*np.arange(1,n)/n; w.box(t-.05,t+.05,zf[k]+a,zf[k]+y1,o,o+.05,bar)
+            u+=b+(.0 if rn.random()<.7 else .5)
 def dark(ring,z,H,add,obox,pm):
-    rn=np.random.default_rng(41); F=3.7; gl=pm(np.array([.34,.38,.42]),m=9); ln=pm(hx(0x8c9094)); li=pm(hx(0xe0e0dc),(.75,.78,.76)); o=outs(ring); zf=np.arange(z+4.,z+H-1,F)
+    rn=np.random.default_rng(41); F=3.7; gl=pm(np.array([.42,.46,.50]),m=9); ln=pm(hx(0xb4b8bc)); o=outs(ring); zf=np.arange(z+4.,z+H-1,F); nf=len(zf); M=[]; dim=rn.random(nf)<.10
     for i in range(len(ring)):
-        w=Wall(ring[i],ring[(i+1)%len(ring)],o[i],add,obox,pm); w.panes(0,w.l,z,z+H,1.6,F/2,gl,rn); w.box(0,w.l,zf-.10,zf+.10,0,.35,ln); nc=int(w.l/3.2)
-        for a in range(nc):
-            k=zf[rn.random(len(zf))<.045]
-            if len(k): w.box(a*3.2+.3,a*3.2+2.7,k+.9,k+2.4,.02,.05,li)
-    cap(ring,z+H,add,pm(hx(0x2c2e30)))
+        w=Wall(ring[i],ring[(i+1)%len(ring)],o[i],add,obox,pm); w.panes(0,w.l,z,z+H,1.6,F/2,gl,rn); w.box(0,w.l,zf-.14,zf+.14,0,.45,ln); M.append(dict(w=w,u=(.3,w.l-.3),z=(z+6,z+H-1),skip=(0,0),f=.30))
+        rooms(w,.3,w.l-.3,zf,rn,pm,.05,dim)
+    cap(ring,z+H,add,pm(hx(0x2c2e30))); return M
 KIND=dict(news=news,dark=dark)

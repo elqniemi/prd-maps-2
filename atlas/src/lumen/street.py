@@ -1,7 +1,7 @@
 """street furniture, people, kerbs and roof clutter in the near and middle range.
 Positions of signals, stops, shelters, exits, trees in rows and pylons are mapped; people, kerbs, railings and roof parts follow rules (q 3)"""
 from scipy.spatial import cKDTree
-import numpy as np,shapely
+import numpy as np,shapely; from proj import ll2xy
 def apart(p,d,far,gap):
     """keep people closer than `far` to the camera at least `gap` metres from each other; the nearer one of a pair stays"""
     k=np.ones(len(p),bool); q=np.nonzero(d<far)[0]
@@ -42,8 +42,9 @@ def street(c):
     if len(k): inst(np.c_[X,Y,zat(X,Y)],e+np.pi,1,1,ix('signal'),k%977); n['signal']=len(k)
     # stops stand beside the carriageway, shelters open to it
     RT=shapely.STRtree(c['RN']) if c['RN'] else None
+    inwood=shapely.contains_xy(shapely.Polygon([np.array(ll2xy(*q_),float)-O[:2] for q_ in V['woodpoly']]),x,y) if 'woodpoly' in V else np.zeros(len(x),bool)   # no lit shelter in a wood that is dark at night
     if RT is not None:
-        for ms,q in(('shelter',near&(((cl==28)&(A['sub']==1))|(cl==36))&(d<900)),('stop',near&(cl==28)&(A['sub']!=1)&(d<700))):
+        for ms,q in(('shelter',near&(((cl==28)&(A['sub']==1))|(cl==36))&(d<900)&~inwood),('stop',near&(cl==28)&(A['sub']!=1)&(d<700))):
             for i in np.nonzero(q)[0]:
                 p=shapely.Point(x[i],y[i]); g=c['RN'][RT.nearest(p)]; s=g.project(p); a=np.array(g.interpolate(s).coords[0]); b=np.array(g.interpolate(min(s+3,g.length)).coords[0])-np.array(g.interpolate(max(s-3,0)).coords[0]); l=np.hypot(*b); v=np.array([x[i],y[i]])-a; m=np.hypot(*v)
                 if l<.1 or m>30: continue

@@ -1,9 +1,9 @@
 """unattended, resumable batch of the Hong Kong plates: every station in its own process, a few (GROUP) one after the other inside a machine slot. A plate counts as done when its PNG has the full width and is newer than the start stamp.
-usage: batch.py [--set hk|cn] [--stage plate|night]  (plate = day and night from one scene build, night = night alone) [--n N] [--list]"""
+usage: batch.py [--set hk|cn] [--stage plate|day|night]  (plate = day and night from one scene build) [--n N] [--list]"""
 import sys, os, json, glob, subprocess, time, struct
 A = '/home/user/prd-atlas/'; OUT = A+'out/stations/'; D = A+'data/stations/'; STAMP = D+'plates_since'
-LATE = D+'plates_last'                                               # stations whose buildings are still being changed: slugs, drawn last
-FIRST = ['admiralty', 'central', 'hong-kong', 'kowloon-tong', 'mong-kok', 'prince-edward', 'yau-ma-tei', 'hung-hom', 'tai-wai', 'quarry-bay', 'north-point', 'mei-foo', 'nam-cheong']
+LATE = D+'plates_last'                                               # slugs drawn last
+FIRST = 'central admiralty tsim-sha-tsui mong-kok prince-edward yau-ma-tei causeway-bay kowloon hong-kong north-point quarry-bay hung-hom tai-wai diamond-hill ho-man-tin'.split()      # interchanges first
 def order():
     R = []; LN = json.load(open(D+'lines_hk.json'))
     for p in glob.glob(D+'mesh/*_cut.json'):
@@ -36,7 +36,7 @@ if __name__ == '__main__':
     if '--inner' in a:                                                 # one group inside a machine slot
         for s in a[a.index('--inner')+1].split(','):
             if os.path.exists(D+'plates_hold'): break                  # frees the machine slot
-            t = time.time(); r = subprocess.run(['python3', A+'src/stations/make.py', '--set', 'rule' if s in RULE else 'osm' if cn or s == 'hong-kong-west-kowloon' else 'hk', '--only', s, '--stage', ('json,plate,night' if both(s) else 'json,plate') if st == 'plate' else st, '--width', str(7150 if s in big else 5450)], cwd=A, capture_output=True, text=True)
+            t = time.time(); r = subprocess.run(['python3', A+'src/stations/make.py', '--set', 'rule' if s in RULE else 'osm' if cn or s == 'hong-kong-west-kowloon' else 'hk', '--only', s, '--stage', {'plate': 'json,plate,night', 'day': 'json,plate', 'night': 'night'}[st], '--width', str(7150 if s in big else 5450)], cwd=A, capture_output=True, text=True)
             print(s, 'ok '+r.stdout.strip()[-260:] if done(s) else 'OPEN '+(r.stdout+r.stderr)[-600:], f'{time.time()-t:.0f}s', width(OUT+s+x+'.png'), hits(s+x), hits(s+'_night') if both(s) else '', flush=True)
         sys.exit()
     while opn():

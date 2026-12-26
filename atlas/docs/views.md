@@ -29,6 +29,35 @@ The other keys (near, signs, ground, terrain, trees, boats_at) are described in 
 
 Night: `wind_night` (waves at night, else `wind`), `ev_night` (factor on the automatic exposure), `glow` (light scattered over the city, 1 = normal). `peoplefrom` (no person nearer than this, 12 m).
 
+## Evening light set after own observation
+Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set by eye against the real evening view: `hk_braemar_wide`, `hk_braemar_hill`, `hk_braemar_hill_night`, `sz_st_regis`. Everything taken from there is marked "own observation" (q "o"); no picture and no part of one is in the data.
+- `src/views/front_table.py <camera> <scene dir>` holds a table of light fronts, screens and lamps: box in the picture, colour, level, pattern. The ray through the box meets our own building, which gives plane and distance. It writes `src/lumen/fronts.json`. Options: `wall` (takes the direction of the wall behind), `glow` (extra lamp in front), `flood` (hidden lamps on the roof edge), `be` (lit panel), `views` / `not`.
+- `src/views/front_check.py <view> <scene dir>` sends rays through the lit parts of each front and lists fronts that have no building behind them. The tracer also leaves out cells of wall patterns with no building within 45 m behind (flag 64). A pattern is a flat sheet: on stepped or tapered towers it stands up to about 13 m before the wall along the line of sight.
+- `src/views/model_light_check.py slug...` tests the light parts of a landmark model against its mesh. Ping An, KK100, Canton Tower, Guangzhou IFC and CTF, 1 and 2 IFC, Bank of China, Central Plaza, The Center: no part hangs free. ICC: two parts 1.4 and 2.3 m from the next one.
+- Panels carry no writing by rule, except real names of real signs; logos are not drawn.
+
+### Keys for night light
+| key | meaning |
+|---|---|
+| `mood` | set of values in `mood.py`; views without own observation also take the values `REG` for Hong Kong / Macau or the mainland |
+| `skytab` | measured sky colours by height, `src/views/skies/*.json`; `veil`, `airc` haze share and its colour |
+| `lit`, `win`, `wallk` | share of lit rooms, tint of the windows, darkness of walls at night |
+| `streetglow`, `_near`, `_col` | light of the street lamps on the lower walls, computed from the lamp data |
+| `lampgain`, `lampcol`, `lamptone`, `lampsplat`, `lamphead` | level, colour and drawn size of street lamps; `lamphead`: near lamp heads also glow from above |
+| `bld_lit`, `bld_wall`, `bld_roof`, `bld_h`, `bld_cls`, `bld_add`, `bld_photo` | corrections of single buildings after own observation |
+| `roof_edge`, `accents`, `boatfill`, `dark_at`, `trees_at` | lit roof edges, small coloured lights (by rule), more boats at the moorings, unlit buildings, trees beside the camera |
+| `adverts`, `adverts_from`, `tenantboards` | display surfaces within this many metres, from this height above ground, become single panels; with `tenantboards` a few evenly lit boards with the whole name of a real tenant of the same building (place on the wall, size and colour by rule), the wall between them stays |
+| `whiteboards`, `signlevel`, `neon`, `namemax` | level of white boards and of all other boards, neon tubes, greatest height of free letters (m) |
+| `vertsigns` | share of the boards over the pavement that stands upright, characters below each other; the name is real, size and colour are by rule |
+| `wholenames` | names nearer than this many metres that the left or right edge of the picture would cut are left out |
+| `onewall` | houses within this many metres get one wall colour from the pavement to the roof (median of the official model; flush outlines on top of each other count as one house) |
+| `shopspill`, `spillrange`, `ac_all`, `hkwalls` | shop light on the pavement and how far, air conditioners, Hong Kong walls with first storeys let to trades |
+| `near_night`, `soft_night` | leaves nearer than this many metres are out of focus by so many pixels (picture 7000 px wide) |
+| `city_night` | 0-1: deeper blacks and clearer lights in the city alone, by the distance in the tiles; sky and water keep their values. The curve comes from the shares of dark and light in own evening photos |
+| `exp`, `ev`, `con`, `lift`, `lsat`, `glare` + `_day` / `_night` | development of the picture |
+
+`src/views/crops.py name W day|night x,y ... [--spp] [--size] [--keep]` renders parts of a large picture at full size, finished exactly like the whole. `KEEPTILES=1 run.sh` keeps the tiles of a finished picture, so that the development can be changed without tracing again.
+
 ## Test of the camera position
 Against buildings (distance to the outline and roof height), terrain (dem_30, dem_hk5), tree height (canopy_4) and the distance to the nearest visible surface. "free" = at least 6 m from every
 building or above its roof, 1.6 m above the ground and 2 m above the trees. Aerial views are positions in free air; street views are at the height of the upper deck of a bus.

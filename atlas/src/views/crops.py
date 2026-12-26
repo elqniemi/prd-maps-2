@@ -2,7 +2,6 @@
 crops.py name W day|night|both x,y [x,y …] [--spp 6,12] [--size 768] [--out dir] [--keep]     x,y = left upper corner of a crop, in shares of the uncropped picture.
 Scene and tiles stay in data/tmp_views/<name>_<W>; run.sh without -r then only renders the rest. Run through src/common/slot.sh (SLOT_MEM=2800)."""
 import sys,os,json,subprocess as sp,re
-from PIL import Image
 A='/home/user/prd-atlas/'; H=A+'src/views/'; T=A+'data/tmp_views/'; B=A+'data/tmp_lumen/target/release/lumen'; a=sys.argv[1:]
 def opt(k,d):
     if k in a: i=a.index(k); v=a[i+1]; del a[i:i+2]; return v
@@ -21,9 +20,5 @@ for m in(('day','night') if L=='both' else (L,)):
     for w in(1600,1000,800):
         p=T+f'{N}_{w}.log'
         if ev is None and os.path.exists(p): e=re.findall(r'exposure ([\d.]+)',open(p).read()); ev=e[0 if m=='day' else -1] if e else None
-    ev=ev or('1.0' if m=='day' else '2.6'); im=Image.new('RGB',(size*len(pts),size))
-    for k,c in enumerate(C):
-        q=out+f'/.{N}_{k}.png'; sp.run([B,'resolve',S,R,q,'--light',m,*mood.args(N,m),'--ev',ev,'--tiles',','.join('%d_%d'%x for x in c)],stdout=log,stderr=log,check=True); s=Image.open(q)
-        for i in range(n*n): im.paste(s.crop((0,256*i,256,256*i+256)),(size*k+256*(i%n),256*(i//n)))
-        os.remove(q)
-    im.save(out+f'/{N}_{m}.png'); print(N,m,'exposure',ev,len(tl.split(',')),'tiles')
+    t=mood.args(N,m); t=t if '--exp' in t or m=='day' or ev is None else [*t,'--exp',str(float(ev)/float(t[t.index('--ev')+1] if '--ev' in t else 1))]
+    q=out+f'/{N}_{m}.png'; sp.run([B,'resolve',S,R,q,'--light',m,*t,'--crops',';'.join('%d,%d,%d,%d'%(c[0][1]*256,c[0][0]*256,size,size) for c in C)],stdout=log,stderr=log,check=True); print(N,m,' '.join(t),len(tl.split(',')),'tiles')     # finished like the whole picture: lamps, halos, glare, local contrast, dithering

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Path-traced pictures of the cameras in src/views/cams. One view after the other; every step can be interrupted and started again.
 #   run.sh [-w px] [-l day|night|both] [-d spp_day] [-n spp_night] [-o out dir] [-k] [-r] name…
-# -k keeps the scene directory, -r builds the scene again. Tiles stay until the picture is resolved. LT = threads (default 1).
+# -k keeps the scene directory, -r builds the scene again. Tiles stay until the picture is resolved. LT = threads (default 1). KEEPTILES=1 keeps the tiles after the picture.
 A=/home/user/prd-atlas; cd $A/src/views; W=1200 L=both SD=4 SN=8 OUT=$A/out/views/preview K= RB=
 ARGS=("$@"); while getopts w:l:d:n:o:kr f; do case $f in w) W=$OPTARG;; l) L=$OPTARG;; d) SD=$OPTARG;; n) SN=$OPTARG;; o) OUT=$OPTARG;; k) K=1;; r) RB=1;; esac; done; OPTS=("${ARGS[@]:0:OPTIND-1}"); shift $((OPTIND-1))
 # pictures over 1000 px: one slot per view for scene, day and night
@@ -25,5 +25,5 @@ for N in "$@"; do S=$T/${N}_$W; T0=$(date +%s); BSLOT=$(bslot $N)
   python3 mood.py scene $S/scene.json $N || echo "$N keys not written"
   T1=$(date +%s); F=; X=; [ $W -gt 2000 ] && X="--extra 8"   # large pictures: at least 12 looks per pixel at edges, paint and thin parts
   for m in $L; do s=$([ $m = day ] && echo $SD || echo $SN)
-    mem; $SLOT $B render $S ${S}_$m --light $m --spp $s $X --threads ${LT:-1} >> $S.log 2>&1 && $SLOT $B resolve $S ${S}_$m $OUT/${N}_$m.png --light $m $(evn $N $m) >> $S.log 2>&1 && crop $N $m $OUT/${N}_$m.png && rm -rf ${S}_$m || { echo "$N $m RENDER FAILED"; tail -3 $S.log; F=1; }; done
+    mem; $SLOT $B render $S ${S}_$m --light $m --spp $s $X --threads ${LT:-1} >> $S.log 2>&1 && $SLOT $B resolve $S ${S}_$m $OUT/${N}_$m.png --light $m $(evn $N $m) >> $S.log 2>&1 && crop $N $m $OUT/${N}_$m.png && { [ -n "$KEEPTILES" ] || rm -rf ${S}_$m; } || { echo "$N $m RENDER FAILED"; tail -3 $S.log; F=1; }; done
   echo "$N build $((T1-T0)) s render $(( $(date +%s)-T1 )) s $(grep -o 'railways.*' $S.log | head -1)"; [ -z "$K$F" ] && rm -rf $S; done

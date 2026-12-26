@@ -71,6 +71,17 @@ def crown_open(rn,kind,pm):
                 a=d*.8+rn.normal(size=3)*.75; a/=np.linalg.norm(a); l=rn.uniform(.030,.052); k=8; u=np.linspace(.15,1.,k)[:,None]; S=e+a*l*u-np.array([0,0,1.])*(l*.45*u**2); n=np.cross(a,rn.normal(size=3)); n/=np.linalg.norm(n); m=pl[rn.integers(0,4)]; T.append(np.array([[e-n*.0007,e+n*.0007,S[-1]]])); P.append(np.full(1,bark))
                 for g in(-1,1): q=(n*g+a*.75)[None]*np.ones((k,1))+rn.normal(size=(k,3))*.16-[0,0,.18]; q/=np.linalg.norm(q,axis=1)[:,None]; s_=rn.uniform(.011,.016,(k,1))*(1.05-.35*u); f_=np.cross(q,a+rn.normal(size=(k,3))*.5); f_/=np.linalg.norm(f_,axis=1)[:,None]; h_=S+q*s_*.45; tip=S+q*s_; T+=[np.stack([S,h_+f_*s_*.17,tip],1),np.stack([S,tip,h_-f_*s_*.17],1)]; P+=[np.full(k,m)]*2
     return join([(T0,P0),(np.concatenate(T),np.concatenate(P))])
+def twig(rn,pm):
+    """end of a branch right at the camera: broad leaves in tufts at the tips of a few shoots"""
+    T=[];P=[]; pl=np.array([pm(hx(c),m=5) for c in(0x3f5f2e,0x4a6a34,0x35522a)]); bark=pm(hx(0x4a4036)); top=np.array([0,0,.60])
+    def rod(a,b,r): d=b-a; w=np.cross(d,[.3,.2,1.]); w/=np.linalg.norm(w); T.append(np.array([[a-w*r,a+w*r,b+w*r*.6],[a-w*r,b+w*r*.6,b-w*r*.6]])); P.append(np.full(2,bark))
+    rod(top-np.array([0,0,.16]),top,.012)
+    for i in range(84):
+        an=i*2.399; e=top+np.array([np.cos(an)*(q_:=.27*np.sqrt(rn.random())),np.sin(an)*q_,rn.uniform(-.24,.24)*(1.15-q_*2.2)]); rod(top-np.array([0,0,.1]),e,.006)
+        for j in range(int(rn.integers(6,9))):
+            b=j*2.399+rn.random(); d=np.array([np.cos(b),np.sin(b),rn.uniform(-.25,.75)])+(e-top)*1.5; d/=np.linalg.norm(d); l=rn.uniform(.10,.16); s=np.cross(d,[0,0,1.]); s/=np.linalg.norm(s); f=lambda t,q: e+d*l*t-np.array([0,0,1.])*l*.30*t*t+s*q*l*.24*np.sin(np.pi*min(.06+t*.92,1.))**.8
+            for t0,t1 in zip(np.linspace(0,1,6)[:-1],np.linspace(0,1,6)[1:]): T.append(np.array([[f(t0,-1),f(t0,1),f(t1,1)],[f(t0,-1),f(t1,1),f(t1,-1)]])); P.append(np.full(2,pl[rn.integers(0,3)]))
+    return np.concatenate(T),np.concatenate(P)
 def palm_near(rn,pm):
     """palm with feathered fronds: every leaflet is a narrow bent strip"""
     L=[]; bark=pm(hx(0x7a7064)); rib=pm(hx(0x6f8040)); pl=np.array([pm(hx(c),m=5) for c in(0x4d7a34,0x5b8a3e,0x446c30)]); A=np.linspace(0,2*np.pi,8)
@@ -164,6 +175,7 @@ def make(pm,left):
     for i,k in enumerate(('broad','broad','round','tall','cone')): M.append(crown_fine(rn,k,pm)); names.append('fine%d'%i)
     M.append(palm_near(rn,pm)); names.append('near_palm')
     for i,k in enumerate(('broad','round')): M.append(crown_open(np.random.default_rng(21+i),k,pm)); names.append('open%d'%i)
+    M.append(twig(np.random.default_rng(31),pm)); names.append('twig')
     import boats
     for k,m in zip(boats.NAMES,boats.boats(pm)): M.append(m); names.append(k)   # moored craft
     return M,names

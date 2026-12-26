@@ -57,6 +57,12 @@ def site(S, C2s):
     hi = [l for l in S['levels'] if l['open'] and l['z'] > zg+3.2]; lo = [l for l in S['levels'] if l['open'] and l['edges'] and l['z'] <= zg+3.2]; C = lambda L, b: [c.buffer(b, cap_style='flat') for q, c in C2s if any(q is l for l in L)]
     if hi or lo: S['grade'].append((unary_union([l['poly'].buffer(6) for l in S['levels'] if l['open'] or l['ord'] == 0]+C(hi, 6)), zg, 32.))
     for l in lo: S['grade'].append((unary_union([l['poly'].buffer(2)]+[u['g'].buffer(2) for u in l['units'] if u['k'] == 'track']+C([l], 4.5)), l['z']-1.55, float(np.clip(1.6*(zg-l['z']), 9., 36.))))
+    X = [(np.asarray(e['xy'], float)[:2], l['z']) for l in S['levels'] for e in l['exits']]; k = np.zeros(len(X), bool)      # an exit on natural ground beside a lower platform: the slope does not carry the hill away
+    if X: q = np.array([v for v, _ in X]); k = np.abs(np.array([z for _, z in X])-dem(A+'derived/dem_hk5.tif', q[:, 0]+S['ox'], q[:, 1]+S['oy'])) < 2.5
+    for i, (g, z, fe) in enumerate(S['grade']):
+        near = [g.distance(Point(v)) for (v, h), ok in zip(X, k) if ok and h > z+6]
+        dr = max([h for (v, h), ok in zip(X, k) if ok and h > z+6 and g.distance(Point(v)) < fe] or [z])-z; m_ = max(min(near)+2, 7., .85*dr if dr > 14 else 0.) if near else fe      # not steeper than the grid can carry
+        if m_ < fe: S['grade'][i] = (g, z, float(m_), float(fe) if dr > 14 else 0., np.array([v for (v, h), ok in zip(X, k) if ok and h > z+6])); S.setdefault('steep', []).append((round(z, 1), round(fe), round(S['grade'][i][2])))
 def hk(S): return S.get('op') == 'mtr' or S.get('reg') == 'HK'
 class Ground:
     """street surface in local coordinates: triangulated grid, so that everything laid on it is coplanar. ref='dem_hk5' (Hong Kong) or 'dem_10' for the map, 'best' for plates"""
@@ -76,7 +82,9 @@ class Ground:
         if ref == 'best':                                              # streets are smooth
             for _ in range(2 if S.get('grade') else 1): Q = np.pad(s.Z, 1, mode='edge'); s.Z = (Q[1:-1, 1:-1]*4+Q[:-2, 1:-1]*2+Q[2:, 1:-1]*2+Q[1:-1, :-2]*2+Q[1:-1, 2:]*2+Q[:-2, :-2]+Q[2:, 2:]+Q[:-2, 2:]+Q[2:, :-2])/16
         P = shapely.points(X.ravel(), Y.ravel())
-        for g, zg, fe in S.get('grade', []): w = np.clip(1-shapely.distance(g, P)/fe, 0, 1).reshape(s.Z.shape); w = w*w*(3-2*w); s.Z = np.minimum(s.Z, zg)*w+s.Z*(1-w)
+        for g, zg, fe, *ff in S.get('grade', []):
+            if ff and ff[0] and 'vf' in S: q = shapely.get_coordinates(shapely.shortest_line(g, P)).reshape(-1, 2, 2); q = q[:, 1]-q[:, 0]; n = np.linalg.norm(q, axis=1); far = np.clip((np.min(np.linalg.norm(np.c_[X.ravel(), Y.ravel()][:, None]-ff[1][None], axis=2), 1)-14)/26, 0, 1); fe = fe+(1.25*ff[0]-fe)*np.maximum(np.clip(-(q@S['vf'])/np.maximum(n, 1e-6)*2+.5, 0, 1), far)      # a hill in front of the platforms is taken away, the one behind them stays at the exits that stand on it
+            w = np.clip(1-shapely.distance(g, P)/fe, 0, 1).reshape(s.Z.shape); w = w*w*(3-2*w); s.Z = np.minimum(s.Z, zg)*w+s.Z*(1-w)
     def __call__(s, p):
         p = np.atleast_2d(np.asarray(p, float)); u, v = (p[:, 0]-s.x0)/s.c, (p[:, 1]-s.y0)/s.c; j, i = np.clip(np.floor(u).astype(int), 0, s.nx-2), np.clip(np.floor(v).astype(int), 0, s.ny-2); u, v = np.clip(u-j, 0, 1), np.clip(v-i, 0, 1); Z = s.Z
         return np.where(u >= v, Z[i, j]*(1-u)+Z[i, j+1]*(u-v)+Z[i+1, j+1]*v, Z[i, j]*(1-v)+Z[i+1, j]*(v-u)+Z[i+1, j+1]*u)

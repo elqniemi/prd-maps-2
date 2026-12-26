@@ -3,7 +3,18 @@ import json, os, math, glob, functools, numpy as np, grade
 from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 A = '/home/user/prd-atlas/'; SRC = json.load(open(os.environ.get('CARTO_LAYERS') or os.path.dirname(os.path.abspath(__file__))+'/products/layers.json'))
-NET = dict(L=('rail', 'planned', 'uc', 'lines'), L0=('rail', 'planned', 'uc', 'lines'), R=('ghost_planned', 'ghost_uc', 'ghost'), R0=('ghost_planned', 'ghost_uc', 'ghost'))
+# RX: like R, but without any label and without the direction arrows of the renderer
+NET = dict(RX=('ghost_planned', 'ghost_uc', 'ghost'), L=('rail', 'planned', 'uc', 'lines'), L0=('rail', 'planned', 'uc', 'lines'), R=('ghost_planned', 'ghost_uc', 'ghost'), R0=('ghost_planned', 'ghost_uc', 'ghost'))
+@functools.lru_cache(8)
+def plain(g, b):
+    """underground lines of picture b (no direction arrows) with the strength and the hiding behind houses of picture g (with arrows); under an arrow the state of the nearest pixel beside it counts"""
+    from scipy import ndimage as nd
+    B = _png(b).copy(); A = _png(g) if os.path.exists(g) else np.zeros_like(B); a, c = A[..., 3].astype('f4'), B[..., 3].astype('f4'); q = c > 0; r = np.zeros_like(c); r[q] = a[q]/c[q]
+    v = q & ((a > 0) & (np.abs(A[..., :3].astype('i2')-B[..., :3]).max(-1) > 6) & (c > 8) | (r > 1.03) & (c > 8) | (r > .25) & (r < .97) & (c > 24)); v = nd.binary_dilation(v, iterations=2) & q; E = 24
+    for y, x in nd.find_objects(nd.label(v, np.ones((3, 3)))[0]):
+        y = slice(max(y.start-E, 0), y.stop+E); x = slice(max(x.start-E, 0), x.stop+E); k, w = q[y, x] & ~v[y, x] & (c[y, x] > 24), v[y, x]
+        if k.any(): i = nd.distance_transform_edt(~k, return_distances=False, return_indices=True); r[y, x][w] = r[y, x][i[0][w], i[1][w]]
+    B[..., 3] = np.minimum(c*np.minimum(r, 1)+.5, 255).astype('u1'); return B
 def over(im, a):
     q = np.asarray(a); al = q[..., 3:].astype('u2'); m = al[..., 0] > 0
     if m.any(): im[m] = ((q[..., :3][m]*al[m]+im[m]*(255-al[m])+127)//255).astype('u1')
@@ -25,25 +36,26 @@ def _rims(d, layers, c, r, pl, e):
     return o
 class Layers:
     def __init__(s, name, strength=None):
-        s.name, s.strength = name, strength; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
+        s.name, s.strength = name, strength; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.final = q.get('final'); s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.bare = {p: _dir(q[k], 0) for p, k in (('base', 'bare'), ('cut', 'bare_cut')) if q.get(k)}; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
         s.m = m and dict(u0=m['camera']['u0'], v0=m['camera']['v0'], g=m['m_per_px'], n=m['tile'])
     @functools.lru_cache(12)
     def tile(s, c, r, mode, night, pl):
         """finished tile as RGB, None if not rendered"""
         if (c, r) in s.hold: return None                             # rendered, but not final yet
-        for d, p in ([(s.cut, 'cut')] if mode in 'LR' else [])+[(s.base, 'base')]:
+        for d, p in ([(s.cut, 'cut')] if mode in ('L', 'R', 'RX') else [])+[(s.base, 'base')]:
             f = d and f"{d}/{p}{'n' if night else ''}_{c}_{r}.jpg"
             if f and os.path.exists(f):
                 G = grade.of(s.name) if s.strength != 0 else None; im = s.graded(G, d, p, f, c, r, night) if G else np.array(Image.open(f).convert('RGB'))
-                e = (s.netc or d if p == 'cut' else s.net if night else s.netd) if s.net and mode[0] == 'L' else d                # the overview has wider ribbons of its own
+                e = (s.ready(c, r) and s.netc or d if p == 'cut' else s.net if night else s.netd) if s.net and mode[0] == 'L' else d                # the overview has wider ribbons of its own
                 if s.calm and s.net and mode[0] == 'L' and G: im = grade.calm(im, G.wet(None, c, r, None), s.lights(c, r, mode, pl, im.shape[0], night), night, (c+999)*4000+r+3)
                 if G and night and mode[0] == 'L' and G.k*(1 if s.strength is None else s.strength) > .2: s.edge(im, e, c, r, NET[mode], pl)
                 if s.tracks and mode[0] == 'R': s.real(im, c, r, pl, night); return im
                 for y in NET[mode]:
                     if 'planned' in y and not pl: continue
-                    g = f'{e}/{y}_{c}_{r}.png'
-                    if not os.path.exists(g): continue
-                    a = _png(g)
+                    g = f'{e}/{y}_{c}_{r}.png'; q = f'{s.bare[p]}/{y}_{c}_{r}.png' if s.bare.get(p) and mode in ('R0', 'RX') else None      # q: without direction arrows; a missing file is an empty layer
+                    if e == s.netc and not os.path.exists(g) and os.path.exists(f'{s.net}/{y}_{c}_{r}.png'): g = f'{s.net}/{y}_{c}_{r}.png'; print('WARNING no ribbon in net_cut, taken from net:', y, c, r, flush=True)
+                    if not os.path.exists(q or g): continue
+                    a = _png(g) if not q else _png(q) if s.ready(c, r) else plain(g, q)
                     if y[:5] == 'ghost': a = a.copy(); m = a[..., 3] > 0; a[m, 3] = np.minimum(a[m, 3]*(trace(a[m, :3], night)*2), 255)      # tubes close to the grey of the city a little denser
                     over(im, a)
                 return im
@@ -115,6 +127,9 @@ class Layers:
             t = 255-(b.astype('i2')-a).mean(-1); m = t > 2; v = np.zeros((*t.shape, 4), 'u1'); v[m, :3] = np.clip(a[m]*(255/t[m])[:, None], 0, 255); v[m, 3] = t[m]
             if m.any(): o[f'real{pl}'] = v
         return o
+    def ready(s, c, r):
+        """tile belongs to a sheet of the last drawing (final in layers.json: first and last column, first and last row): bare and net_cut fit it as they are"""
+        return s.final is None or any(a <= c <= b and e <= r <= f for a, b, e, f in s.final)
     def there(s, c, r): return any(d and os.path.exists(f'{d}/{p}_{c}_{r}.jpg') for d, p in ((s.base, 'base'), (s.cut, 'cut')))
     def ribbons(s, u0, v0, w, h, g, mode, pl):
         """does the window hold ribbons or tracks of the network layers"""

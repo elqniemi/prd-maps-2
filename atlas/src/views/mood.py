@@ -3,10 +3,13 @@ mood.py views <out.json> | scene <scene.json> <name> | args <name> day|night"""
 import json,glob,os,sys
 H=os.path.dirname(os.path.abspath(__file__))+'/'
 MOOD={'skyline':dict(eve=[.07,0,.55,268],veil=.6,lift_night=.8,lsat_night=1.25,glare_night=.125,con_night=1.08,signgain=3.)}
-SCENE=('vis_day','clouds','clouds_night','dusk','skytop','skywarm','veil','eve','vis','ambient','win','water_night','wallk','lampsplat','streetglow','woodnear','airc','wind_night','lit','leaf','lampgain')      # sky and haze: read by the renderer from scene.json
-TONE=('exp','ev','con','lift','lsat','glare')                                         # development of the picture: options of "lumen resolve", keys end in _day / _night
+# common night of all views without a photo to compare with, learnt from those that have one: darker walls, fewer lit rooms, light of the streets on the lower walls, calm boards. hk warmer, mainland with neutral white street lamps
+REG={'hk':dict(hkwalls=1,lit=.6,wallk=.75,win=[.72,.73,.74],whiteboards=.55,adverts=900,neon=1.2,streetglow=.2,streetglow_near=.5,streetglow_col=[1.25,.93,.68],lampgain=1.5,lamphead=.15,accents=dict(share=.3,range=5000,level=20.)),
+     'cn':dict(lit=.6,wallk=.72,win=[.72,.74,.76],whiteboards=.55,adverts=900,neon=1.2,streetglow=.2,streetglow_near=.5,streetglow_col=[1.05,1.,.9],lampgain=1.6,lamphead=.15,lamptone=dict(col=[1.,.97,.80],park=.25,parkshare=.4,crown=.7),accents=dict(share=.15,range=5000,level=12.))}
+SCENE=('vis_day','clouds','clouds_night','dusk','skytop','skywarm','veil','eve','vis','ambient','win','water_night','wallk','lampsplat','streetglow','woodnear','airc','wind_night','lit','leaf','lampgain','lamphead','hkwalls')      # sky and haze: read by the renderer from scene.json
+TONE=('exp','ev','con','lift','lsat','glare','near','soft','city')                                         # development of the picture: options of "lumen resolve", keys end in _day / _night
 def default(): return json.load(open(H+'default.json'))
-def cam(n): c=json.load(open(H+f'cams/{n}.json')); return {**MOOD.get(c.get('mood'),{}),**c}
+def cam(n): c=json.load(open(H+f'cams/{n}.json')); return {**({} if 'skytab' in c else REG['hk' if n.startswith(('hk_','mo_')) else 'cn']),**MOOD.get(c.get('mood'),{}),**c}
 def views(names=None): return {'default':default(),**{n:cam(n) for n in names or sorted(os.path.basename(p)[:-5] for p in glob.glob(H+'cams/*.json'))}}
 def scene(p,n):
     v={**default(),**cam(n)}; d=json.load(open(p)); d.update({k:v[k] for k in SCENE if k in v}); d.pop('skytab',None)

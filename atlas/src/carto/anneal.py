@@ -94,8 +94,8 @@ def _cand(o, k, PW, PH, A, LM, oth, W, H, r, w, pen, tier, out):
     return n
 def weight(s, x):
     """3 interchange, main railway station, end of a line or well known; 2 other open metro; 1 tram, light rail, not yet open"""
-    ls = [l for l in x['lines'] if l['status'] == 'O']; c = lambda l: s.lines[l['line']]['cls']; heavy = {l['line'] for l in ls if c(l) in ('metro', 'ic', 'hsr')}
-    if x['status'] == 'O' and heavy:
+    ls = [l for l in x['lines'] if l['status'] == 'O' or l.get('idle')]; c = lambda l: s.lines[l['line']]['cls']; heavy = {l['line'] for l in ls if c(l) in ('metro', 'ic', 'hsr')}
+    if (x['status'] == 'O' or x.get('idle')) and heavy:
         end = any(c(l) == 'metro' and len({e.get('next') for e in l.get('leaving') or [] if e.get('next')}) == 1 for l in ls)
         return 3 if len(heavy) > 1 or any(c(l) == 'hsr' for l in ls) or end or x['zh'] in KNOWN else 2
     return 3 if x['zh'] == '山頂' and x['status'] == 'O' else 1

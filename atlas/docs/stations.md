@@ -82,33 +82,28 @@ Platform floors whose height in the indoor map contradicts the official city mod
 - Stair flights and landings missing between two surveyed ends are completed by rule and carry q 2 in the json.
 
 ### Mainland stations by rule
-554 underground metro stations in Shenzhen, Guangzhou, Foshan and Dongguan (`make.py --set more --stage map`). Map only: opening, tracks, platforms, trains and mapped exits; no halls, passages, rooms or figures. Every `_cut.json` of this set carries `"by_rule": true` and its class `q`.
+559 underground metro stations in Shenzhen, Guangzhou, Foshan and Dongguan (`make.py --set more --stage map`). Map only: opening, tracks, platforms, trains and mapped exits; no halls, passages, rooms or figures. Every `_cut.json` of this set carries `"by_rule": true` and its class `q`.
 
-- Tracks: mapped in OpenStreetMap at all of them. Platforms: mapped at all platforms of 231 stations (q 1); at the other 323 at least one is placed by rule between or beside the tracks, from their spacing (q 2).
-- Heights: from docs/rail.md, which sets most of them by rule from the mapped layer. They are estimates at all 554 stations.
+- Tracks: mapped in OpenStreetMap at all of them. Platforms: mapped at all platforms of 234 stations (q 1); at the other 325 at least one is placed by rule between or beside the tracks, from their spacing (q 2).
+- Heights: from docs/rail.md, which sets most of them by rule from the mapped layer. They are estimates at all 559 stations.
 - Trains: car type and length per line. Tracks run 14 m past the platform.
 - Mapped exits (`railway=subway_entrance`) stand at the surface; nothing joins them to the station.
 - Not counted here: stations of the intercity railways and airport expresses, and stations with an above-ground line.
 
 Left out because the mapping does not fit together: feixiang-park, tianhe-south (no platform fits the tracks), baiyun-culture-square, donghu (a line without a platform), pazhou (tracks do not fit), zhenlong, nanzhuang (two levels too close), meitang (one track only), zhenmei, sun-yat-sen-university-sz2 (tracks not mapped).
-Left out for the picture (50):
+Left out for the picture (45):
 - landmark model in the opening: airport-sz2, baiyun-airport-south, dongguan-railway, guangzhou-baiyun, hongling-south
 - turns OCT Baochen to glass: bao-an
 - viaduct longer than 40 m over the opening: cangbian-road, chentougang, chigang, fenghuang-xincun, honghu, huaide, huangmugang, jianshe-6th-road, liyumen, modiesha, pingshan, renmin-south, ruyifang, tianhe-zhucun, tongfu-west, wanqingsha, xiaobei, xingye-east-road, xintang, yangji, yuancun-shanding, zhangcha, ziyuangang
 - turns Nanshan Zhigu to glass: chaguang
-- removes Qianhai Ice and Snow World (58,600 m²): convention-exhibition-city
 - mapped water in the opening: diyuan, guangzhou-women-and-children-s-medical-center, haixinsha, huchong, railway-park, yihai
-- removes the station building (57,400 m²): foshan
 - turns Changfu Jinmao Tower to glass: futian-bonded-area
-- removes the station building of Huadu (23,900 m²): guangzhou-north
 - turns two towers with their own model to glass: hi-tech-south
 - turns China Merchants Bank headquarters to glass: hongshuwan-south
 - turns R&F Yingtong to glass: huacheng-square-north
 - turns CITIC Plaza to glass: science-museum
 - turns a 250 m tower with its own model to glass: shenwan
-- removes a hall of 20,900 m²: shenzhen-world
 - turns Ping An Finance Centre to glass: shopping-park
-- removes Yinhu coach station (25,500 m²): yinhu
 - turns China Hotel to glass: yuexiu-park
 - track comes above ground: zhangbei
 
@@ -131,8 +126,9 @@ Left out for the picture (50):
 - Window grids follow one direction per flat wall (`walldir.py`), otherwise uneven photo models tear the panes.
 - Street names are set where nothing stands over or in front of them; otherwise they are left out.
 - Storeys that share a name in the survey: landings filed under the name of the platform get no label (Quarry Bay, Sheung Wan), the two Island Line platforms of Central carry their numbers, the two concourse floors of Sheung Wan share one row.
+- Lok Ma Chau: the survey names no exits, so the plate shows none.
 - Ho Man Tin, Exit A1: the surveyed ramp ends 4.4 m above the road (34 % steep). It is drawn down to the road (7 %).
-- Levelled ground beside a surveyed exit on natural slopes stays short, so that the hillside is not cut away (Lai King, Disneyland Resort, Hung Hom, Kwun Tong, LOHAS Park, Mong Kok East).
+- Levelled ground beside a surveyed exit on natural slopes stays short, so that the hillside is not cut away (Lai King, Disneyland Resort, Hung Hom, Kwun Tong, LOHAS Park, Mong Kok East). At Lai King the hill stands more than 14 m above the tracks. There the slope is short only near Exit A1; in front of the platforms the hill is taken away so that platforms 3 and 4 are visible (plates only).
 - Ledges narrower than about 0.9 m on pit walls go to the deeper pit beside them (plates only).
 - Footbridge pieces that touch neither the ground, the station nor a longer deck are left out.
 - Buildings on plates stand at full height. One is cut only if more than 25 m and more than a quarter of it would go and the plate would otherwise grow by more than a quarter, or if it would stand in front of the station. Cut neighbours share one level.
@@ -141,16 +137,19 @@ Left out for the picture (50):
 - A shortened building ends in a level section: dark faces where walls and core are cut, bare floor below. The core is placed by rule, not surveyed. Core size (about a third of the floor) and columns are by rule. The real height stands under the name.
 - What remains of a cut podium whose tower is left out is left out too.
 
-@@CUT@@
+- Buildings drawn shorter than they are, with the real height under the name: International Commerce Centre (484 m, Kowloon), Cullinan West (178 m, Nam Cheong), The YOHO Hub (140 m, Yuen Long), MOKO (40 m, Mong Kok East).
+
 ## Night
-- LED screens on buildings (`led.py`): place and size from the official signboard register as prepared in docs/lumen.md. The picture on them is an abstract colour field.
+- LED screens on buildings (`led.py`): place and size from the official signboard register as prepared in docs/lumen.md; the large screen of SOGO Causeway Bay, which the register lacks at that size, was measured on the official photo model (about 27 x 21 m). The picture on them is an abstract colour field.
 - Weak service lamps every 9 m along the running tunnels are dressing.
 Same geometry and view as the day plate, one scene build for both. Light sources:
 - ceiling lights of halls and platforms, 3 m above the floor on a 7 m grid, also over atria and foyers but not over planting, and following sloped floors; small exits 2.1 m on a 2.6 m grid, dimmer
 - street lamps at their surveyed places (by rule every 24 m where none are surveyed), with a lantern distribution that throws more light along the road
 - headlights with their patch on the road, tail lights, lit bus windows
 - shopfronts and signs of the generated houses; in front of modelled and photographed houses only light, no signs
-- windows lit by chance (42 % of the panes), and the `e` value of the landmark models, multiplied with the photograph where the wall carries one
+- windows lit by rule (`stnrt/src/room.rs`): panes of clean glass by floor, by zone of 24 m or by room of 6 m; behind them ceiling lamps, desks, back walls, people and blinds. Punched windows: a share of up to 42 %, with curtains or a plain room. The rooms are drawn as if seen from slightly below, because the true 35 degree view down would show floor only. The lowest floors mirror the street faintly
+- the `e` value of the landmark models, multiplied with the photograph where the wall carries one
+- Hung Hom: a few lamp posts on the open yards, where the survey has none (dressing)
 
 Every lamp that adds visibly to a surface gets its own shadow ray, the strongest first until less than 3 % of the light is left; one ray stands for the rest. Small bright faces (vehicle lights, lamp heads) are left out of the indirect light, since the lamps already carry it. Detached low houses get no shops.
 
@@ -161,7 +160,8 @@ Which windows and shops are lit, the goods in the shop windows, the traffic and 
 - Label dots and platform discs avoid places covered by a storey, stairs, escalators or an exit canopy.
 - Where a platform lies on a storey the survey calls a concourse (Hong Kong, Sunny Bay, Tai Wo), the platform number is added to its label. Hong Kong station: the survey has platforms 1, 3, 4 and an unnumbered "Future Platform", no platform 2.
 - Kowloon Tong: the landing of exit B is filed as "Platform Level" in the survey and is not labelled.
-- `data/stations/check/<slug>.json` lists automatic findings: writing over writing, exits or platforms without a sign, holes, houses with missing walls.
+- Level labels stand in order of depth; the side and the end point of each leader are chosen so that leaders do not cross.
+- `data/stations/check/<slug>.json` lists automatic findings: crossing leaders, writing over writing, exits or platforms without a sign, holes, houses with missing walls.
 
 ## Path tracer
 `src/stations/stnrt` (Rust, CPU, AVX-512): visibility is rasterised, sun shadows use a tree in light direction with whole blocks of rays, indirect light is sampled at a third of the picture size along Owen-scrambled Sobol points, with more samples where the first round is noisy, then filtered and brought back along the surfaces. The picture is kept in 20 bytes per pixel and written tone mapped. Clear panes reflect with one exact ray, so they show no noise. Glass filters light once per pane; the earlier version counted panes several times, so shadows below glass are now slightly lighter.

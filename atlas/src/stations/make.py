@@ -41,8 +41,9 @@ def make(build, slug, ctx, a):
     if 'map' in st: S = build(); n, _ = scene.write_map(S, OUT+'mesh/'); msg.append(f'map {n} tris')
     if 'json' in st or 'plate' in st or 'night' in st:
         S = build(); h, phi, E = vw.auto_view(S); h, E = VIEWS.get(slug, (h, E)); h = a.heading if a.heading is not None else h; E = a.stretch or E; M, V, I = scene.plate(S, h, phi, E, ctx, cap=a.cap); d = semantic(S, I['zref']); d['view'] = dict(heading=h, phi=phi, stretch=E); msg.append(f'H{h} E{E} {len(M.f) and sum(map(len, M.f))} tris')
-        store(OUT+slug+'.json', lambda q: json.dump(d, open(q, 'w'), ensure_ascii=False, separators=(',', ':'))); S['audit'] = geometry(S, M, V, I); I.pop('bld', None); tick('scene')
+        store(OUT+slug+'.json', lambda q: json.dump(d, open(q, 'w'), ensure_ascii=False, separators=(',', ':'))); S['audit'] = geometry(S, M, V, I); S_bld = I.pop('bld', None); tick('scene')
         for night in [n for n, s in ((False, 'plate'), (True, 'night')) if s in st]:
+            if night: import led; msg.append(f'led {led.add(M, S, S_bld)}')
             x = '_night' if night else ''; R, img[x] = vw.render(M, V, a.width, spp=a.spp, gspp=a.gspp*(2 if night else 1), threads=a.threads, night=night, margin=.004, div=3 if a.width >= 5000 else 2); to_webp(img[x], REN+f'raw/{slug}{x}.webp'); S.pop('_phys', None); tick('render files')
             store(pk, lambda q: pickle.dump(dict(S=S, V=(h, phi, E), R=R, I=I), open(q, 'wb')))
     if set(st) & {'plate', 'night', 'layout'}:
@@ -56,6 +57,8 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--set', default='hk'); ap.add_argument('--only'); ap.add_argument('--stage', default='json,map,plate'); ap.add_argument('--width', type=int, default=6000); ap.add_argument('--hero-width', type=int); ap.add_argument('--spp', type=int, default=4); ap.add_argument('--gspp', type=int, default=4); ap.add_argument('--threads', type=int, default=2); ap.add_argument('--heading', type=float); ap.add_argument('--stretch', type=float); ap.add_argument('--cap', type=float, default=60.); ap.add_argument('--skip-existing', action='store_true'); a = ap.parse_args()
     if a.set == 'hk':
         import hk_official as hk; items = [(hk.slug(f['properties']['venue_name_en']), (lambda v=v: hk.build(v))) for v, f in hk.venues().items()]; ctx = A+'/data/raw/stations/ctx_hk.pkl'
+    elif a.set == 'more':                                              # map cut-aways by rule, no plates
+        import rule_station as rs; items = [(k, f) for k, f, _ in rs.more()[0]]; ctx = None; a.stage = 'map'
     elif a.set == 'rule':
         import rule_station as rs; items = list(rs.items()); ctx = A+'/data/raw/stations/ctx_osm.pkl'
     else:

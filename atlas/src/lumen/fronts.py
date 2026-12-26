@@ -41,6 +41,12 @@ def shapes(d,pat,W,H,mpx,mn):
             for i in range(n):
                 u,v,l=rn.random(3)
                 if u<p: x=(i+.5)/n*W; w=lw(m)/2; rect(x-w,(y0+(y1-y0)*.3*v)*H,x+w,y1*H,255*(.40+.60*l))
+        elif k=='slants':                     # short slanting strokes that break off, thinner and rarer towards the bottom: n, width m, seed
+            n,m,sd=a[:3]; rn=np.random.default_rng(int(sd))
+            for i in range(n):
+                y=(i+rn.random()*.8)/n
+                if rn.random()<.15+.55*y: continue
+                x0=rn.uniform(-.05,.45); x1=x0+rn.uniform(.25,.65); g=rn.uniform(.010,.028); f=(1-.62*y)*rn.uniform(.55,1.); d.line([(x0*W,y*H),((x0+x1)/2*W,(y+g*.35)*H),(x1*W,(y+g)*H)],fill=int(255*f),width=max(1,int(round(lw(m)*rn.uniform(.6,1.2)))))
         elif k=='frame': w=lw(a[0]); rect(0,0,W,w); rect(0,H-w,W,H); rect(0,0,w,H); rect(W-w,0,W,H)
         elif k=='line':
             q=[(x*(W-1),y*(H-1)) for x,y in a[1]]; d.line(q,fill=255,width=max(1,int(round(lw(a[0])))),joint='curve')
@@ -50,6 +56,7 @@ def shapes(d,pat,W,H,mpx,mn):
                 t=np.linspace(0,1,14)[:,None]; o.append(.5*(2*q[i]+(q[i+1]-q[i-1])*t+(2*q[i-1]-5*q[i]+4*q[i+1]-q[i+2])*t**2+(3*q[i]-q[i-1]-3*q[i+1]+q[i+2])*t**3))
             d.line([tuple(p) for p in np.concatenate(o)],fill=255,width=max(1,int(round(lw(a[0])))),joint='curve')
         elif k=='ring': w=lw(a[0])/2; d.ellipse((w,w,W-w,H-w),outline=255,width=max(1,int(round(w*2))))
+        elif k=='disc': d.ellipse((W*.04,H*.04,W*.96,H*.96),fill=255)
         elif k=='seg':                        # digits in seven segments: text, x0,y0,x1,y1, line width in metres
             t,x0,y0,x1,y1,m=a; n=len(t); cw=(x1-x0)*W/n; w=lw(m); X0,Y0,h=x0*W,y0*H,(y1-y0)*H
             for i,c in enumerate(t):
@@ -69,7 +76,7 @@ def image(r,pxm):
     if not r.get('pat'): return np.full((3,3),255,'u1'),1.
     if r['pat'][0][0]=='field':               # calm lit panel: one or two soft bands of a second colour and a gentle gradient
         rn=np.random.default_rng(int(r['pat'][0][1])); y,x=np.mgrid[0:h,0:w]; y=(y+.5)/h; x=(x+.5)/w; m=.30*(y if rn.random()<.5 else x)
-        for _ in range(int(rn.integers(1,3))): c,b=rn.uniform(.2,.8),rn.uniform(.07,.16); m=m+.75*np.exp(-(((x if rn.random()<.3 else y)-c)/b)**2)
+        for _ in range(int(rn.integers(1,3)) if len(r['pat'][0])<3 else r['pat'][0][2]): c,b=rn.uniform(.2,.8),rn.uniform(.07,.16); m=m+.75*np.exp(-(((x if rn.random()<.3 else y)-c)/b)**2)
         return (np.clip(m,0,.9)*255).astype('u1'),1.
     def draw(mn): im=Image.new('L',(w*s,h*s),0); shapes(ImageDraw.Draw(im),r['pat'],w*s,h*s,s*w/r['w'],mn); return im
     a=draw(1.35*s)

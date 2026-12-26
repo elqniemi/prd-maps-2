@@ -40,10 +40,9 @@ R=[
 ('roof sign w2',(757,769,771,778),0xdfe8ff,3.,None,dict(be=(0xdfe8ff,3.),free=0,face=1)),
 ('roof sign w3',(774,748,780,757),W1,3.,None,dict(be=(0xffeef4,3.),free=0,face=1)),
 ('roof sign w4',(818,756,830,763),0xc0d8ff,2.8,None,dict(be=(0xb8d0ff,2.8),free=0,face=1)),
-('roof letters c',(704,769,719,775),W1,3.,[['text','LIPPO',0,0,1,1]],{}),
+# 'roof letters c' (LIPPO, second face at 704,769) left out: the tower in front cuts it
 ('roof letters d',(721,777,733,782),W1,2.6,[['text','LIPPO',0,0,1,1]],{}),
 ('roof sign e',(762,760,774,766),0xa0c8ff,2.4,None,dict(be=(0x90b8ff,2.4),free=0,face=1)),
-('sign red x',(793,861,802,867),0xffffff,3.2,[['line',.9,[[.2,.15],[.8,.85]]],['line',.9,[[.8,.15],[.2,.85]]]],dict(be=(RD,3.),free=0)),
 ('sign letters x',(793,868,802,874),W1,2.6,[['text','DBS',0,0,1,1]],{}),
 ('sign blue',(828,863,841,872),W1,3.,[['text','黄道',.05,.1,.95,.9]],dict(be=(0x3a70ff,2.8),free=0)),
 ('roof screen',(1139,859,1196,873),0x5a50b8,.5,[['text','ANT GROUP',.25,.25,.76,.75]],dict(be=(0xccd4ff,2.3),free=0)),
@@ -91,7 +90,6 @@ R=[
 ('hotel name',(2104,849,2124,854),0xffc030,2.6,[['text','SHANGRI-LA',0,0,1,1]],{}),
 ('large screen',(2168,855,2229,882),0xb880ff,2.6,None,dict(be=(0xa078ff,2.6),free=0,k=3,face=1)),
 ('blue screen',(2259,857,2289,884),0x70b8ff,3.2,None,dict(be=(0x5a94ff,3.4),free=0,k=3,face=1)),
-('gold arches',(2216,875,2250,885),0xffc030,2.,[['ribbon',1.,[[0,1],[.25,.4],[.5,.05],[.75,.4],[1,1]]],['line',1.,[[0,.75],[1,.75]]]],dict(face=1)),
 ('hotel gold',(2346,856,2387,877),0xffc860,1.1,[['dots',20,7,1.4,1.6,.7,5]],{}),
 ('hotel blue name',(2391,854,2413,861),0xd0dcff,2.6,[['dots',9,1,2.4,2.6,1]],{}),
 ('turquoise screen',(2442,887,2469,900),0x50f0e0,4.6,None,dict(be=(0x50f0e0,4.6),free=0,face=1)),
@@ -113,28 +111,47 @@ LA=[('peak houses',(6,630,170,652),20,0xffd890,16),('peak road',(175,652,330,692
 HK=(2576.,R,G,LA,RI); AM=0xff8a2a
 SZ=(1512.,[
 ('news tower board',(301,1433,379,1457),0x14130f,.0,[['text','新闻大厦',.27,.22,.93,.85]],dict(be=(0xc9bf9c,.085),free=0)),
-('tower red light',(724,641,739,650),RD,3.,None,dict(be=(0xff2a30,3.),free=0,face=1)),
-('roof sign red a',(337,693,348,701),RD,3.,None,dict(be=(0xff3a30,3.),free=0,face=1)),
+('tower red light',(725,643,739,650),0xff1408,.30,[['rect',.12,.2,.88,.8]],dict(be=(0xff1004,.10),free=0,face=1,glow=(0xff1408,420,.5))),
+('roof sign red a',(338,694,347,699),0xff1408,.26,[['rect',.12,.2,.88,.8]],dict(be=(0xff1004,.09),free=0,face=1,glow=(0xff1408,150,.4))),
 ('upright yellow sign',(101,877,109,920),0xfff040,2.6,[['dots',1,7,2.6,2.6,1]],dict(be=(0xc8b000,.5),free=0)),
 ('arena roof',(0,733,106,768),0xffd890,1.4,[['ribbon',1.6,[[0,.35],[.3,.2],[.7,.3],[1,.1]]],['ribbon',1.6,[[0,.55],[.35,.4],[.7,.5],[1,.35]]],['ribbon',1.6,[[0,.75],[.4,.62],[.75,.7],[1,.6]]],['ribbon',1.6,[[0,.95],[.4,.85],[.75,.9],[1,.82]]]],dict(face=1)),
-('roof sign red b',(452,988,471,998),0xffffff,3.,[['dots',4,1,3.4,3.6,1]],dict(be=(0xff2a30,3.4),free=0,face=1)),
-('green crown',(777,903,832,925),0x30e890,.55,[['frame',.8],['hbars',3,.5,0,1]],{}),
-('green ring sign',(787,909,800,922),0x60ffb0,2.6,[['ring',1.6],['rect',.4,.25,.6,.75]],dict(face=1)),
-('green crown right',(811,892,828,925),0x30f090,.9,[['bars',3,.8,0,1]],{}),
+('roof sign red b',(453,988,470,997),0xff8c78,.50,[['rect',.08,.24,.92,.76]],dict(be=(0xff1c0c,.20),free=0,face=1,soft=.5,glow=(0xff2010,40,.3))),
+('green disc',(789,911,799,921),0x30f098,.42,[['disc']],dict(face=1,glow=(0x30f090,30,.4))),
+('green tube',(809,908,812,923),0x30f898,.40,[['rect',.25,0,.75,1]],dict(wall=1)),
+('green flood',(797,891,807,898),0x28e88c,0,None,dict(wall=1,flood=70)),
 ('roof sign lilac',(1229,838,1262,846),0xb8b0ff,2.4,[['dots',7,1,2.6,2.8,1]],dict(face=1)),
 ('amber roof sign',(1059,759,1075,768),0xff9a20,3.,None,dict(be=(0xff8a18,3.),free=0,face=1)),
-('orange screen',(947,913,970,927),0xffa060,2.4,None,dict(be=(0xff8a50,2.4),free=0,k=3)),
-('mall screens',(413,1110,453,1130),0xff5040,1.6,[['dots',5,1,6.,8.,1]],dict(face=1)),
+('orange screen',(947,913,970,927),0xffa060,1.1,None,dict(be=(0xff8a50,1.25),free=0,k=3)),
+('mall entrance',(431,1137,453,1145),0xff5a28,.55,[['bars',2,3.4,.25,.75]],dict(wall=1,glow=(0xff4818,40,.04))),
 ('street front white',(530,975,538,985),0xffe8f0,4.,None,dict(be=(0xffd8e8,4.),free=0,face=1)),
 ('citic gap',(605,782,614,975),0xf4f0e6,.42,[['dots',2,26,1.0,3.6,.6,8]],{}),
-('citic lower floors',(578,880,655,972),0xdce8ff,1.5,[['dots',7,14,8.6,1.6,.5,5]],{}),
-('citic upper floors',(616,744,650,790),0xd8f0e8,.6,[['dots',5,5,3.4,1.7,.6,6]],{}),
-('citic red sign',(622,794,636,800),RD,2.6,None,dict(be=(0xff2a30,2.4),free=0,face=1)),
+('citic lower floors',(578,880,655,972),0xdce8ff,1.3,[['bands',16,1.4,0,1,.52,5,1.8]],{}),
+('citic upper floors',(616,744,650,790),0xd8f0e8,.6,[['bands',6,1.5,0,1,.6,6,1.8]],{}),
+('citic red sign',(613,833,621,844),0xff1a0c,.14,[['rect',.1,.1,.9,.9]],dict(face=1)),
+('red sign west',(586,865,602,873),0xff8c78,.55,[['rect',.08,.22,.92,.78]],dict(be=(0xff1a0c,.20),free=0,face=1,soft=.5,glow=(0xff2010,60,.35))),
+('red sign west 2',(570,838,583,851),0xff1a0c,.28,[['rect',.1,.1,.9,.42],['rect',.1,.56,.9,.9]],dict(face=1,glow=(0xff2010,45,.3))),
+('red sign east',(653,768,667,773),0xff1408,.30,[['rect',.05,.2,.95,.8]],dict(face=1,glow=(0xff2010,90,.35))),
+('round tower crown',(864,667,893,680),0xe8ecf0,.42,[['hbars',3,.45,0,1]],dict(face=1)),
 ('street front red',(1118,890,1146,905),0xff4060,2.6,[['dots',5,2,3.,2.4,.9]],dict(face=1)),
-],[('plaza ring',(450,1150,516,1190),0xfff0c8,2.6,[['ring',2.4]]),('plaza line',(450,1150,516,1190),0xffb060,2.,[['ribbon',1.4,[[.0,.9],[.3,.6],[.6,.75],[1,.4]]],['ribbon',1.2,[[.1,.1],[.5,.25],[.9,.05]]]])],
+],[('plaza spiral',(450,1150,516,1190),0xfff0c8,1.5,[['ribbon',.9,[[round(.5+.47*(1-.62*t/20)*__import__('math').cos(t*.55),3),round(.5+.47*(1-.62*t/20)*__import__('math').sin(t*.55),3)] for t in range(21)]]])],
 [('park orange',[(780,1865),(865,1845),(910,1825),(963,1790),(1000,1753),(1015,1695),(1033,1655),(1060,1570),(1072,1580),(1098,1480),(1290,1415),(1330,1390),(1350,1350),(1370,1330),(585,1855),(522,1858),(560,1912),(1400,1320),(1452,1300),(1490,1280),(1440,1310),(1310,1405),(1280,1418),(975,1772),(1046,1752),(992,1822),(1012,1862),(1050,1800),(1030,1720),(1075,1690)],0,AM,26),
 ('plaza lamps',(430,1140,540,1200),26,0xfff0d0,26),('campus paths',(745,1370,1005,1490),34,0xffe8b8,14),('pitch lamps',[(735,1204),(748,1217),(761,1204),(775,1217),(838,1203),(852,1215),(866,1203),(880,1215)],0,0xfff8c0,40),('lit yard',(965,1290,1035,1340),16,0xf0f8ff,40),('campus street',(690,1345,1140,1392),40,0xffe8b0,20),('shopping lane',(1112,880,1150,960),30,0xffd8e0,30),('shopping lane west',(505,930,545,985),16,0xffd8e8,30),('crossing road',(880,1085,1512,1112),46,0xffe070,18)],[])
-TAB={'hk_braemar_wide':HK,'sz_st_regis':SZ}
+# what the upright pictures show besides: places in a picture 1932 px wide
+HL=(1932.,[
+('icc light points',(1617,1251,1642,1400),0xc8b0ff,.6,[['dots',9,46,1.2,1.7,.20,5]],dict(face=1)),
+('icc light band',(1617,1251,1642,1400),0xe8dcff,.85,[['slants',24,1.05,3]],dict(face=1)),
+('icc top light',(1618,1248,1641,1272),0xf4f0ff,.8,[['hbars',4,1.5,0,1]],dict(face=1)),
+('pier flood',(1443,1430,1478,1440),0xe8dcff,1.5,[['rect',0,0,1,1]],dict(face=1,glow=(0xd8c8ff,900,.8))),
+('slab curtain',(754,1536,784,1690),0xf4ffd4,.50,[['bands',30,1.9,0,1,.66,9,1.15]],dict(be=(0xc8c090,.012),free=0)),
+('slab side',(788,1520,829,1684),0xffe8c0,.10,[['bars',15,.7,0,1],['hbars',30,1.5,0,1]],dict(wall=1)),
+('red lines',(543,1476,553,1562),0xff2c48,.40,[['bars',2,.4,0,1]],dict(wall=1,glow=(0xff2040,40,.04))),
+('blue front lines',(886,1590,986,1662),0x8a84ff,.45,[['bars',24,.4,0,1]],dict(off=.5)),
+],[('pitch green cover',(935,1748,1010,1770),0x50ffa8,.45,[['ribbon',6.,[[0,.2],[.3,.15],[.6,.35],[1,.2]]],['ribbon',5.,[[.1,.5],[.45,.45],[.8,.6]]],['ribbon',4.,[[.3,.8],[.6,.75],[.95,.7]]]]),
+('pitch violet edge',(1145,1783,1207,1800),0xc868ff,1.0,[['ribbon',3.2,[[0,.3],[.4,.2],[1,.35]]],['ribbon',2.4,[[.5,.6],[.8,.7],[1,.95]]],['ribbon',2.,[[.05,.6],[.35,.7]]]]),
+('pitch white edge',(1025,1758,1095,1778),0xffeeff,1.1,[['ribbon',2.4,[[0,.35],[.4,.5],[1,.6]]],['ribbon',1.6,[[.3,.8],[.7,.9],[1,.95]]]]),
+('pitch violet west',(900,1742,925,1752),0xd888e8,.8,[['ribbon',2.,[[0,.5],[1,.6]]]])],
+[('pitch flood',(908,1750,1095,1800),30,0xecffd4,120,.04),('pitch flood east',(1145,1787,1232,1812),14,0xf2ffe4,110,.04),('lawn lanterns',(905,1738,1092,1762),34,0xffe2b8,12),('hotel foot street',(850,1702,1010,1718),28,0xffd8a4,30),('plaza red lamps',[(538,1415),(560,1432),(612,1435),(590,1470),(548,1500),(630,1400),(520,1440)],0,0xff2048,75,.2),('plaza pink lamps',[(575,1520),(605,1465),(530,1470),(646,1450),(566,1395)],0,0xff50b4,60,.2),('tst violet',(1592,1492,1668,1500),14,0x7a34ff,420,.04),('tst violet east',(1885,1492,1931,1500),10,0x7a34ff,420,.04)],[])
+TAB={'hk_braemar_wide':HK,'sz_st_regis':SZ,'hk_braemar_hill':HL}
 @nb.njit(fastmath=True)
 def cast(T,K,o,D,best,idx):
     for i in range(len(T)):
@@ -163,13 +180,33 @@ def variants(R):
     """what looked different on the evenings of the upright pictures: clock one minute later, block front in gold at dusk, foot of the violet front in orange, wide screens darker violet"""
     import copy; o=[]
     for q in R:
-        o.append(q); i=q['id']; c=None; v=HILL
-        if i=='icc hours': c=copy.deepcopy(q)
-        elif i=='icc minutes': c=copy.deepcopy(q); c['pat'][0][1]='47'
-        elif i.startswith('front block'): c=copy.deepcopy(q); v=HILL[:1]; k=float(np.dot(q['fe'],[.2126,.7152,.0722])); g=lin(0xffb840); c['fe']=[round(float(x),4) for x in g*(k/float(np.dot(g,[.2126,.7152,.0722])))]; q['not']=v
-        elif i=='park hotel base': c=copy.deepcopy(q); c['fe']=[round(float(x),4) for x in lin(0xffa040)*1.1]; c['be']=[round(float(x),4) for x in lin(0xa04818)*.16]; q['not']=v
+        o.append(q); i=q['id']; c=None; v=HILL; lum=lambda c_,l_: [round(float(x),4) for x in lin(c_)*(l_/float(np.dot(lin(c_),[.2126,.7152,.0722])))]
+        if i.startswith(('icc','lawn')) and i!='lawn edge' or i in('slab screen','slab lower screen','zigzag line','roof screen','park hotel warm bars'): q['not']=HILL; continue
+        if i in('large screen','blue screen','tst shore','tst front','park hotel base'): # colour of these lights differs between the two evenings
+            q['not']=HILL
+            for v,k in((HILL[:1],0),(HILL[1:],1)):
+                c=copy.deepcopy(q); c.pop('not',None); c['views']=v; o.append(c)
+                if 'screen' in i: c['be']=lum((0xa070ff,0x9cc4f4)[k],(1.6,.85)[k]); c['fe']=lum((0xd090ff,0xfff0e4)[k],(1.6,2.1)[k]); c['k']=3 if k else c['k']
+                elif i=='park hotel base':
+                    if k==0: c['c'][2]-=c['h']*.19; c['h']=round(c['h']*.62,2); c['fe']=lum(0xff8440,.16); c['be']=lum(0xa03c18,.035); c['pat']=[['bars',30,.7,0,1]]
+                    else: c['c'][2]-=c['h']*.31; c['h']=round(c['h']*.38,2); c['fe']=lum(0xffa048,.42); c['be']=lum(0xa04818,.02); c['pat']=[['dots',52,4,.8,1.0,.8,7]]
+                else: c['fe']=lum((0xf0d8ff,0xfff2e0)[k],float(np.dot(q['fe'],[.2126,.7152,.0722]))*2.4)
+            continue
+        if i.startswith('front block'): c=copy.deepcopy(q); v=HILL[:1]; k=float(np.dot(q['fe'],[.2126,.7152,.0722])); g=lin(0xffb840); c['fe']=[round(float(x),4) for x in g*(k/float(np.dot(g,[.2126,.7152,.0722])))]; q['not']=v
         if c: c['views']=v; c.pop('not',None); o.append(c)
-    return o
+    return calm(o)
+def calm(o):
+    import copy
+    for q in list(o): # at dusk and in the dark picture screens keep their colour: no sheet of plain white
+        if q.get('lamps') or HILL[0] in q.get('not',()) and HILL[1] in q.get('not',()) or 'pat' not in q or q.get('flat'): continue
+        sh=q['pat'] and q['pat'][0][0] in('text','seg'); a,b=max(q['fe']),max(q.get('be') or [0]); ka,kb=min(1,(1.1 if sh else .7)/max(a,1e-6)),min(1,.45/max(b,1e-6))
+        if min(ka,kb)>=1: continue
+        old=q.get('views'); c=copy.deepcopy(q); c['fe']=[round(v*ka,4) for v in q['fe']]; c['be']=[round(v*kb,4) for v in(q.get('be') or [0,0,0])]; c['views']=[v for v in HILL if (not old or v in old) and v not in q.get('not',())]; c.pop('not',None)
+        if c['id']=='square sign' or c['id']=='sign blue': c['pat']=[['field',5]]; c['free']=0; c['be']=[round(v*.35,4) for v in c['fe']]
+        if old: q['views']=[v for v in old if v not in HILL]
+        else: q['not']=sorted(set(q.get('not',[]))|set(HILL))
+        o.append(c)
+    return [q for q in o if q.get('views')!=[]]
 def main(CAM,S):
     PW,R,G,LA,RI=TAB[CAM]; J=json.load(open(S+'/scene.json')); O=np.array(J['origin'],float) if 'origin' in J else None; c=J['cam']; o,r,u,f=(np.array(c[k],float) for k in('p','r','u','f')); W,Hh=c['w'],c['h']; k=W/PW
     if O is None: V=mood.cam(CAM); x,y=map(float,ll2xy(V['lon'],V['lat'])); O=np.array([x-o[0],y-o[1]])
@@ -180,7 +217,7 @@ def main(CAM,S):
     R=[panel(q) for q in R]
     P=[]; own=[]
     for i,q in enumerate(R):
-        b=q[1]; at=q[5].get('at'); pts=[at] if at else [(b[0]+(b[2]-b[0])*a,b[1]+(b[3]-b[1])*e) for a in(.06,.28,.5,.72,.94) for e in(.08,.35,.65,.92,1.35,1.8)] if q[5].get('box') else [(b[0]+(b[2]-b[0])*a,b[1]+(b[3]-b[1])*e) for a in(.2,.5,.8) for e in(.25,.6,.9)]; P+=pts; own+=[i]*len(pts)
+        b=q[1]; at=q[5].get('at'); pts=[at] if at else [(b[0]+(b[2]-b[0])*a,b[1]+(b[3]-b[1])*e) for a in(.06,.28,.5,.72,.94) for e in((.08,.35,.5,.65,.8,.92) if q[5].get('wall') else (.08,.35,.65,.92,1.35,1.8))] if q[5].get('box') or q[5].get('wall') else [(b[0]+(b[2]-b[0])*a,b[1]+(b[3]-b[1])*e) for a in(.2,.5,.8) for e in(.25,.6,.9)]; P+=pts; own+=[i]*len(pts)
     nR=len(P); GP=[]
     for i,q in enumerate(G): b=q[1]; GP.append(((b[0]+b[2])/2,(b[1]+b[3])/2))
     rn=np.random.default_rng(5); LP=[]; lo=[]
@@ -197,23 +234,27 @@ def main(CAM,S):
         if np.linalg.norm(n)<.3 or op.get('face'): n=np.array([-D[j][0],-D[j][1],0])
         n/=np.linalg.norm(n); n=-n if n@D[j]>0 else n
         box=op.get('box',0)
-        if box: # a lit panel hangs on the wall behind it, or stands on posts above a roof: it takes the direction of that wall and lies in front of all parts of the building it covers
-            al=np.nonzero((own==i)&(best<2e4))[0]; ib=al[(al-np.nonzero(own==i)[0][0])%6<5]; ib=ib if len(ib) else al; cn=[((np.abs(best[ib]-best[a_])<20).sum(),-best[a_]) for a_ in ib]; cg=[-c_[1] for c_ in cn if c_[0]>3]; md=min(cg) if cg else -max(cn)[1]; ne=al[np.abs(best[al]-md)<35]; wa=[a_ for a_ in ne if abs(N[a_,2])<.3]; H_=o+D[ne]*best[ne][:,None]
+        if box or op.get('wall'): # a lit panel hangs on the wall behind it, or stands on posts above a roof: it takes the direction of that wall and lies in front of all parts of the building it covers
+            al=np.nonzero((own==i)&(best<2e4))[0]; ib=al if op.get('wall') else al[(al-np.nonzero(own==i)[0][0])%6<5]; ib=ib if len(ib) else al; cn=[((np.abs(best[ib]-best[a_])<20).sum(),-best[a_]) for a_ in ib]; cg=[-c_[1] for c_ in cn if c_[0]>3]; md=min(cg) if cg else -max(cn)[1]; ne=al[np.abs(best[al]-md)<35]; wa=[a_ for a_ in ne if abs(N[a_,2])<.3]; H_=o+D[ne]*best[ne][:,None]
             if wa:
                 nn=N[wa].copy(); nn[:,2]=0; nn/=np.linalg.norm(nn,axis=1)[:,None]; nn*=-np.sign((nn*D[wa]).sum(1))[:,None]; sc=[(((nn@v)>.985).sum()*max(0.,-(v@D[wa[0]])-.45),i_) for i_,v in enumerate(nn)]; s_,i_=max(sc)
             else: s_=0.
             v_=-D[ne].mean(0); v_[2]=0; n=nn[i_].copy() if s_>0 else v_/np.linalg.norm(v_)
-            pr=H_@n; p0=H_[pr.argmax()]+n*.5; top=[a_ for a_ in np.nonzero(own==i)[0][::6]]; box=2 if np.mean([abs(best[a_]-md)>35 for a_ in top])>.5 else 1
+            pr=H_@n; p0=H_[pr.argmax()]+n*.5; top=[a_ for a_ in np.nonzero(own==i)[0][::6]]; box=0 if op.get('wall') else 2 if np.mean([abs(best[a_]-md)>35 for a_ in top])>.5 else 1
         elif op.get('face'): p0=p0-D[j]*3
         if -(n@D[j])<.12: n=n*.5-np.array([D[j][0],D[j][1],0]); n/=np.linalg.norm(n)
         hit=lambda x,y: (lambda d: o+d*(((p0-o)@n)/(d@n)))(ray(x,y)); xm,ym=(b[0]+b[2])/2,(b[1]+b[3])/2; a,e,t,l=hit(b[0],ym),hit(b[2],ym),hit(xm,b[1]),hit(xm,b[3]); w=float(np.hypot(*(e-a)[:2])); h=float(t[2]-l[2]); ce=np.array([*(a+e)[:2]/2,(t[2]+l[2])/2])+n*(.6+op.get('off',0))
+        L_=lambda c_,e_: [round(float(v),3) for v in lin(c_)/max(lin(c_))*e_]
+        if 'flood' in op: # lamps on the roof edge that light the wall below, themselves hidden
+            sd_=np.array([-n[1],n[0],0]); OUT.append(dict(id=id_,lamps=[[round(float(v),1) for v in(*(ce+n*3.5+sd_*w*a_)[:2]+O,ce[2]+h/2)] for a_ in(-.35,0,.35)],fe=L_(col,op['flood']),r=.04,k=0,q='o')); print(id_,'d %.0f'%best[j],'w %.1f'%w,n.round(2)); continue
+        if 'glow' in op: q_=ce+n*2.; OUT.append(dict(id=id_+' glow',lamps=[[round(float(q_[0]+O[0]),1),round(float(q_[1]+O[1]),1),round(float(q_[2]),1)]],fe=L_(op['glow'][0],op['glow'][1]),r=op['glow'][2],k=0,q='o'))
         be=op.get('be'); OUT.append(dict(id=id_,c=[round(float(ce[0]+O[0]),2),round(float(ce[1]+O[1]),2),round(float(ce[2]),2)],n=[round(float(n[0]),4),round(float(n[1]),4)],w=round(w,2),h=round(h,2),fe=[round(float(v),4) for v in lin(col)*lev],be=[round(float(v),4) for v in lin(be[0])*be[1]] if be else [0,0,0],free=int(op.get('free',1)),k=op.get('k',4),pat=pat,q='o',**({'box':box} if box else {}),**({'soft':op['soft']} if 'soft' in op else {}),**({'views':op['views']} if 'views' in op else {}))); print('%-22s d %6.0f w %6.1f h %6.1f z %5.1f  hits %d kind %d'%(id_,best[j],w,h,ce[2],len(m),K[idx[j]]>>28))
     for i,q in enumerate(G):
         j=nR+i; b=q[1]; z=float((o+D[j]*best[j])[2]); z=min(z,9.); hit=lambda x,y: (lambda d: o+d*((z-o[2])/d[2]))(ray(x,y)); ym=(b[1]+b[3])/2; xm=(b[0]+b[2])/2; a,e,t,l=hit(b[0],ym),hit(b[2],ym),hit(xm,b[1]),hit(xm,b[3]); n=(t-l)[:2]; h=float(np.hypot(*n)); n/=h; w=float(np.hypot(*(e-a)[:2])); ce=(a+e+t+l)/4
         OUT.append(dict(id=q[0],flat=1,c=[round(float(ce[0]+O[0]),2),round(float(ce[1]+O[1]),2),round(z+1.2+.05*i,2)],n=[round(float(v),4) for v in n],w=round(w,1),h=round(h,1),fe=[round(float(v),4) for v in lin(q[2])*q[3]],free=1,k=4,pat=q[4],q='o')); print(q[0],'w %.0f h %.0f z %.1f'%(w,h,z))
     lo=np.array(lo); B=nR+len(G)
     for i,q in enumerate(LA):
-        m=B+np.nonzero(lo==i)[0]; hz=(o+D[m]*np.where(best[m]<3e4,best[m],0)[:,None]); ok=best[m]<3e4; z=float(np.median(hz[ok][:,2])) if ok.any() else 2.; hill=z>25; z=min(z,8.); X=[hz[n_] for n_ in range(len(m)) if ok[n_]] if hill else [o+D[j]*((z-o[2])/D[j][2]) for j in m]; zz=[p_[2] if hill else z for p_ in X]; OUT.append(dict(id=q[0],lamps=[[round(float(p[0]+O[0]),1),round(float(p[1]+O[1]),1),round(float(h_)+4.2,1)] for p,h_ in zip(X,zz)],fe=[round(float(v),3) for v in lin(q[3])*q[4]],r=q[5] if len(q)>5 else .18,k=2,q='o')); print(q[0],len(m),'z',round(z,1))
+        m=B+np.nonzero(lo==i)[0]; hz=(o+D[m]*np.where(best[m]<3e4,best[m],0)[:,None]); ok=best[m]<3e4; z=float(np.median(hz[ok][:,2])) if ok.any() else 2.; hill=z>25 or q[0].startswith(('plaza red','plaza pink')); z=min(z,8.); X=[hz[n_]-D[m[n_]]*3. for n_ in range(len(m)) if ok[n_]] if hill else [o+D[j]*((z-o[2])/D[j][2]) for j in m]; zz=[p_[2] if hill else z for p_ in X]; OUT.append(dict(id=q[0],lamps=[[round(float(p[0]+O[0]),1),round(float(p[1]+O[1]),1),round(float(h_)+4.2,1)] for p,h_ in zip(X,zz)],fe=[round(float(v),3) for v in lin(q[3])*q[4]],r=q[5] if len(q)>5 else .18,k=2,q='o')); print(q[0],len(m),'z',round(z,1))
     D=np.array([ray(*p) for p in RI]).reshape(-1,3); best=np.full(len(D),1e9); idx=np.full(len(D),-1,'i8'); cast(T,K,o,D,best,idx); A='/home/user/prd-atlas/data/derived/'; I_=np.load(A+'bld_items.npy',mmap_mode='r'); Rg=np.load(A+'bld_rings.npy',mmap_mode='r'); Vt=np.load(A+'bld_verts.npy',mmap_mode='r'); done=set()
     for j,p_ in enumerate(RI):
         q=o+D[j]*(best[j]+2); x,y=q[0]+O[0],q[1]+O[1]; k=np.nonzero((I_['x0']<x+3)&(I_['x1']>x-3)&(I_['y0']<y+3)&(I_['y1']>y-3)&(I_['h']>50))[0]
@@ -225,6 +266,8 @@ def main(CAM,S):
     F=H+'../lumen/fronts.json'; old=[q for q in(json.load(open(F)) if os.path.exists(F) else []) if q.get('cam',CAM)!=CAM]
     for q in OUT:
         q['cam']=CAM
+        if CAM=='hk_braemar_hill': q['views']=HILL[:1] if q['id'].startswith('tst violet') else HILL
+        if q['id'].startswith('pitch flood'): q['lamps']=[[x,y,round(z+9.,1)] for x,y,z in q['lamps']]
         if q['id']=='park orange': q['lamps']=[[x,y,round(z+17.,1)] for x,y,z in q['lamps']]; q['fe']=[round(v*.7,3) for v in q['fe']]   # seen between and above the crowns
     OUT=old+variants(OUT) if CAM=='hk_braemar_wide' else old+OUT; json.dump(OUT,open(F+'.tmp','w'),ensure_ascii=False,indent=0); os.replace(F+'.tmp',F); print(len(OUT),'rows')
 if __name__=='__main__': main(*sys.argv[1:3])

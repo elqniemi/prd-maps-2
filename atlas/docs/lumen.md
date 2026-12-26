@@ -18,6 +18,7 @@ Scene and tracer carry a format number (`format` in scene.json, now 2): install 
 `--spp` is a quality level (12 = final): it sets the permitted error, the samples per pixel follow from it. `--err` permitted error at level 12 (0.020), `--min` first samples (4 day, 8 night), `--max` most samples,
 `--fd --fs --fw` how much of the noise the filter is trusted to remove (diffuse 0.03 day, 0.05 night; glossy 0.06; water 0.25), `--rr` start of the roulette for weak paths (8 day, 3 night), `--split` reflected rays per water hit (6),
 `--tiles y_x,…` single tiles of 256 px, `--sub n` only the middle n px of each tile (for measurements), `--clouds` 0–1, `--threads`. Tiles that exist are kept, tiles of an older scene or tile version are removed.
+`resolve` also knows `--crops x,y,w,h;…` (parts at full size, only their tiles are needed), `--near m --soft px` (leaves right in front of the camera out of focus, worked in blocks with little memory) and `--city 0-1` (contrast of the city alone).
 Exposure is automatic from the logarithmic mean; `--ev` of `resolve` multiplies it.
 
 The scene directory carries a stamp of the view, the builder, the DEM, land cover, buildings, lines, lights, signs and landmark indexes. `--if-stale` rebuilds only when one
@@ -39,7 +40,7 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
   q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,363 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
   Roads without a `lit` tag burn in sections of about 300 m (200–425 m, cut at crossings where there is one), and only where the mean radiance of the section reaches 1.0 to 1.3 nW; `lit=yes` always, `lit=no` never.
 - Wider extent for the page corners (x from −158,520, y from −135,540) in `data/staging_edge`: `night30.py --edge <months>` copies the old cells unchanged; `lights.py --edge` keeps the old records first and appends the lamps of the strips (needs the lines, areas, buildings and terrain of the strips there).
-- `signs.npy` 131,495 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
+- `signs.npy` 128,384 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
   flags: 1 projecting and two-sided, 2 vertical text, 4 position from the official signboard database, 8 free letters, 16 LED.
 - `region_30.tif` 0 mainland, 1 Hong Kong, 2 Macau.
 
@@ -69,6 +70,12 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Colour temperature of mainland and Hong Kong street lamps is not published per lamp: rule by road class (q 2).
 - Which window is lit, rooms, curtains, air conditioners, laundry, vehicles, positions of vessels and roof plant are generated (q 3).
 - Façade lighting of landmarks belongs to the landmark modules (field `e` of the meshes, sources in their documents).
+
+### Flags of signs, light on water
+- Flags: 1 two-sided, 2 upright lettering, 8 free letters, 16 own light front, 32 advertising panel, 64 wall pattern whose cells are drawn only where a building stands within 45 m behind.
+- Light fronts of `fronts.json` stand in front of the walls. On stepped towers they follow one flat plane.
+- Shadow rays from water end at a random point up to 14 m beside the lamp and ignore everything within the last 6 m. A real lamp group is wider than the point that stands for it; without this rule one mast draws a hard dark wedge over the glitter. Buildings, piers and ships still shade.
+- Wall region 3 is the Hong Kong home with drawn air conditioners and their shadow, region 4 the first storeys above shops (offices, clinics, schools; which rooms are lit is by rule).
 
 ### Bridges at night (`bridge_light.py`)
 
@@ -145,3 +152,12 @@ Single measurements on a shared machine with changing load; no series, no contro
 
 ## Hosts that were not reachable
 `plis.hyd.gov.hk`, `www.hyd.gov.hk` (lamp post CSV; same official dataset taken from `portal.csdi.gov.hk`), `api.csdi.gov.hk`.
+
+## Signs and beacons against the real walls (26 Dec 2026, 13:42 UTC)
+Before this step only heights were compared, so a sign could hang in the air where a building is drawn as a model or photo tile whose wall is not at the footprint. `src/lumen/sign_walls.py` sends rays through every sign (12 columns, 3 heights) against the own mesh, or footprint x height for buildings without one. A sign is good when at least 80 % of its width has a surface from 2 m behind to 1.5 m before its plane; projecting signs need the wall at their inner edge, roof signs a roof under the foot.
+- Failed of 131,495: mainland 377 of 39,978, Hong Kong 8,744 of 82,573, Macau 98 of 8,944. Of the 38,166 Hong Kong signs on real meshes 21 % failed.
+- 7,260 moved to the nearest wall or roof of the same building (< 5 m, median 1.9 m), 1,192 taken out because there is none, 422 taken out because they would cover another sign.
+- Rooftop letters: 1,301 taken out whose text is no hotel, office or block name (open place lists also hold estates, rooms, travel notes), 196 second boards at one identical place. 83 official roof boards carry no text any more: it was only a guess from the shops in the house.
+- Aviation beacons (`beacon_tops.py`): of 2,244, 813 moved to the real top of their building, 2 off (the model there is 23 m high).
+- Light on landmark models is part of the mesh: 53,625 lit pieces in 513 models tested, 8 stand more than 2 m from the rest (hk_wong_tai_sin 5, gz_guangzhou_station, mo_grand_lisboa, sz_mocape).
+- Lists: `signs_changed_walls.npy`, `lights_changed_walls.npy`; old rows in `data/backup/signs_1226`. After a new run of `signs.py`: `sign_walls.py check`, then `write`, then `beacon_tops.py write` (needs `lights.py` output).
