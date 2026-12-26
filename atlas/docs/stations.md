@@ -70,8 +70,9 @@ Platform floors whose height in the indoor map contradicts the official city mod
 - Platform floors taken from the official 3D structure model instead of the indoor map (`level_fix.json`; trackbed measured, rail = trackbed + 0.22 m and floor = rail + 1.10 m assumed), m above mean sea level: Kwun Tong 18.49, Ngau Tau Kok 13.91, Kowloon Bay 14.26, Shek Mun 14.14, Ma On Shan 23.71, Wu Kai Sha 23.94, Kowloon Tong East Rail 18.44, Airport upper level 16.87.
 - Airport: the survey's two level names carry the platform numbers the wrong way round compared with its own platform edges; the plate follows the edges.
 - Foshan West: platforms of the main-line station that cross the metro track are left out.
-- Class q 1 on the mainland: 68 stations (Guangzhou 57, Foshan 8, Shenzhen 2: Futian Checkpoint and Nanyou, Dongguan 1). Class q 2: 14 Shenzhen interchanges. No single plates for q 2.
-- The lists of the mainland stations are `SZ`, `FS`, `DG` in `src/stations/rule_station.py` and the set in `osm_station.py`. Macau has none: the Taipa line is elevated.
+- Class q 1 on the mainland, with plates: 68 stations (Guangzhou 57, Foshan 8, Shenzhen 2: Futian Checkpoint and Nanyou, Dongguan 1). Class q 2: 14 Shenzhen interchanges. No single plates for q 2.
+- See "Mainland stations by rule" for the other underground stations on the mainland (map only).
+- The lists of the mainland stations with plates are `SZ`, `FS`, `DG` in `src/stations/rule_station.py` and the set in `osm_station.py`. Macau has none: the Taipa line is elevated.
 - In Hong Kong only exits of the survey are shown.
 - Storeys with more than one floor height (`steps.py`): at 26 stations the indoor map gives one height for a storey whose parts lie at different heights in the official walking network. Those storeys are split at the network heights; floors agree with the network to 0.07 m (Shek Kip Mei 0.27 m). Passages that rise evenly are sloped as in the network (Tai Koo 9 %, Shau Kei Wan 13 and 23 %). Level labels give the height of the storey proper.
 - Moving walkways that would be steeper than 22 % (Hong Kong 29 %, Admiralty 46 %) are drawn as escalators, a reading of the heights, not a surveyed type.
@@ -79,6 +80,37 @@ Platform floors whose height in the indoor map contradicts the official city mod
 - 44 stair and escalator ends at 27 stations lie outside every surveyed floor, mostly at neighbouring buildings and subways. Each has a short landing at its surveyed height (dressing).
 - Hong Kong West Kowloon: exits D, E, F, L, M and P are mapped where the ground is cut away on the plate, so they have no sign.
 - Stair flights and landings missing between two surveyed ends are completed by rule and carry q 2 in the json.
+
+### Mainland stations by rule
+554 underground metro stations in Shenzhen, Guangzhou, Foshan and Dongguan (`make.py --set more --stage map`). Map only: opening, tracks, platforms, trains and mapped exits; no halls, passages, rooms or figures. Every `_cut.json` of this set carries `"by_rule": true` and its class `q`.
+
+- Tracks: mapped in OpenStreetMap at all of them. Platforms: mapped at all platforms of 231 stations (q 1); at the other 323 at least one is placed by rule between or beside the tracks, from their spacing (q 2).
+- Heights: from docs/rail.md, which sets most of them by rule from the mapped layer. They are estimates at all 554 stations.
+- Trains: car type and length per line. Tracks run 14 m past the platform.
+- Mapped exits (`railway=subway_entrance`) stand at the surface; nothing joins them to the station.
+- Not counted here: stations of the intercity railways and airport expresses, and stations with an above-ground line.
+
+Left out because the mapping does not fit together: feixiang-park, tianhe-south (no platform fits the tracks), baiyun-culture-square, donghu (a line without a platform), pazhou (tracks do not fit), zhenlong, nanzhuang (two levels too close), meitang (one track only), zhenmei, sun-yat-sen-university-sz2 (tracks not mapped).
+Left out for the picture (50):
+- landmark model in the opening: airport-sz2, baiyun-airport-south, dongguan-railway, guangzhou-baiyun, hongling-south
+- turns OCT Baochen to glass: bao-an
+- viaduct longer than 40 m over the opening: cangbian-road, chentougang, chigang, fenghuang-xincun, honghu, huaide, huangmugang, jianshe-6th-road, liyumen, modiesha, pingshan, renmin-south, ruyifang, tianhe-zhucun, tongfu-west, wanqingsha, xiaobei, xingye-east-road, xintang, yangji, yuancun-shanding, zhangcha, ziyuangang
+- turns Nanshan Zhigu to glass: chaguang
+- removes Qianhai Ice and Snow World (58,600 m²): convention-exhibition-city
+- mapped water in the opening: diyuan, guangzhou-women-and-children-s-medical-center, haixinsha, huchong, railway-park, yihai
+- removes the station building (57,400 m²): foshan
+- turns Changfu Jinmao Tower to glass: futian-bonded-area
+- removes the station building of Huadu (23,900 m²): guangzhou-north
+- turns two towers with their own model to glass: hi-tech-south
+- turns China Merchants Bank headquarters to glass: hongshuwan-south
+- turns R&F Yingtong to glass: huacheng-square-north
+- turns CITIC Plaza to glass: science-museum
+- turns a 250 m tower with its own model to glass: shenwan
+- removes a hall of 20,900 m²: shenzhen-world
+- turns Ping An Finance Centre to glass: shopping-park
+- removes Yinhu coach station (25,500 m²): yinhu
+- turns China Hotel to glass: yuexiu-park
+- track comes above ground: zhangbei
 
 ## What is measured, and what is dressing
 - Published in Hong Kong: floors, room outlines, platform edges, door positions, gates, escalators, stairs, lifts, exits, shops, counters, machines.
@@ -95,51 +127,24 @@ Platform floors whose height in the indoor map contradicts the official city mod
 - Facade photographs of the Lands Department show real shop and company names. They are used as supplied; signs drawn by the generator carry none.
 - Photographed terrace houses with a missing side wall get a plain inner wall in their average colour (dressing). Overhanging upper storeys belong to the nearest house of fitting height.
 - Pit floors that would lie above the terrain as thin rims stay street; walls below a wider pit floor reach up to that floor.
+- Clean glass instead of the facade photograph, whose reflections look warped: International Commerce Centre, The Cullinan, Chater House, CCB Tower. Colour from the photograph, panes by rule.
+- Window grids follow one direction per flat wall (`walldir.py`), otherwise uneven photo models tear the panes.
 - Street names are set where nothing stands over or in front of them; otherwise they are left out.
+- Storeys that share a name in the survey: landings filed under the name of the platform get no label (Quarry Bay, Sheung Wan), the two Island Line platforms of Central carry their numbers, the two concourse floors of Sheung Wan share one row.
+- Ho Man Tin, Exit A1: the surveyed ramp ends 4.4 m above the road (34 % steep). It is drawn down to the road (7 %).
+- Levelled ground beside a surveyed exit on natural slopes stays short, so that the hillside is not cut away (Lai King, Disneyland Resort, Hung Hom, Kwun Tong, LOHAS Park, Mong Kok East).
 - Ledges narrower than about 0.9 m on pit walls go to the deeper pit beside them (plates only).
 - Footbridge pieces that touch neither the ground, the station nor a longer deck are left out.
-- Buildings on plates are cut at about 60 m (more on long plates), those in front of the station are glass or left out over the excavation, landmark models are opened together with the ground.
-- A shortened building ends in a level section: dark faces where walls and core are cut, bare floor below. The core is placed by rule, not surveyed. Its name stands on the facade. Houses less than 4 m or 6 % too tall keep their full height and roof.
+- Buildings on plates stand at full height. One is cut only if more than 25 m and more than a quarter of it would go and the plate would otherwise grow by more than a quarter, or if it would stand in front of the station. Cut neighbours share one level.
+- No building is sliced upright at the edge of the block or the opening: it stands whole, with its own ground under it, or is left out. Only wide podiums above a station (IFC mall, Four Seasons, K11, V Walk) are shown as a section at the opening.
+- The Cullinan: the closed base up to the podium deck, of which only the part below the towers is drawn, is by rule.
+- A shortened building ends in a level section: dark faces where walls and core are cut, bare floor below. The core is placed by rule, not surveyed. Core size (about a third of the floor) and columns are by rule. The real height stands under the name.
 - What remains of a cut podium whose tower is left out is left out too.
 
-### Shortened buildings
-True height and drawn height above the street in metres; 0 = drawn as clear volume only.
-
-- East Tsim Sha Tsui: The Masterpiece 246 to 138
-- Austin: Grand Austin Tower 1 106 to 77, The AustinTower 3 86 to 76, The Austin Tower 5 93 to 79
-- Causeway Bay: L'hart 92 to 63, Shun Hei Causeway Bay Centre 89 to 57, Circle Plaza 72 to 60, East Point Centre (New Wing) 83 to 59, Macau Yat Yuen Centre 84 to 65, Radio City 85 to 62, Wellable Commercial Building 75 to 60
-- Central: CCB Tower 132 to 96, unnamed 119 to 108
-- Cheung Sha Wan: Un Hei House 113 to 66, Un Yat House 79 to 67
-- Ho Man Tin: Onmantin Tower 1 80 to 55
-- Jordan: unnamed 79 to 59, Prudential Hotel 57 to 52
-- Kowloon: International Commerce Centre 485 to 102
-- Kwun Tong: Kwun Tong Methadone Clinic 14 to 0
-- Lai King: Yin Lai Court Shopping Centre 12 to 0
-- Lo Wu: Lo Wu Station 20 to 0
-- LOHAS Park: Tower 1 202 to 63, Tower 2 202 to 66
-- Mong Kok East: 新世紀廣場 Moko 40 to 0
-- Mong Kok: Hua Chiao Commercial Centre 72 to 58, Shanghai Commercial Bank Building 70 to 61, 700 Nathan Road 71 to 64, Yau Shing Commercial Centre 69 to 62
-- Racecourse: 第二座看台 Grandstand II 17 to 13
-- Sai Wan Ho: Golden Mansion 70 to 58, Dollar Building 67 to 61
-- Sai Ying Pun: Wing Cheung Court 89 to 77, Ivy Tower 89 to 78, Eco Tree Hotel 93 to 76, Two ArtLane 113 to 77
-- Nam Cheong: Cullinan West Tower 2 165 to 70, Cullinan West Tower 5 178 to 66, Cullinan West Tower 3 178 to 63, Cullinan West Tower 1 165 to 69, Cullinan West Tower 6 178 to 64
-- Ngau Tau Kok: Mtr Ngau Tau Kok Station 16 to 11
-- North Point: Java Commercial Centre 76 to 69, HKU School of Professional and Continuing Education 92 to 70, Tung Po Building 77 to 72, Kiu Fai Mansion 72 to 68, Kiu Kwan Mansion Block A 86 to 67, Kiu Kwan Mansion Block B 86 to 74
-- Olympic: HSBC Centre Tower 1 71 to 0
-- Quarry Bay: Casa 880 136 to 66, Novum East 116 to 60, Wah Shun Gardens 115 to 69, Wai Fong Court 68 to 64, The Hong Kong Federation of Youth Groups Building 116 to 64, unnamed 94 to 70
-- South Horizons: Cambridge Court 94 to 56, Dover Court 108 to 54
-- Shau Kei Wan: Tai On Court 75 to 58, Aldrich Garden Block 1 73 to 59
-- Siu Hong: Mtr Siu Hong Station 16 to 0, Siu Hong Shopping Centre 22 to 6, Mtr Siu Hong Station 18 to 0
-- Tai Koo: Kornhill Gardens Block 1 94 to 57, Kornhill Gardens Block 10 66 to 55
-- Tai Po Market: 新達廣場 Uptown Plaza 30 to 19
-- Tin Hau: Park View Mansion 73 to 63
-- To Kwa Wan: City Hub 111 to 75
-- Tsim Sha Tsui: 26 Nathan Road 110 to 72, unnamed 116 to 72
-- Wan Chai: Burlington Hotel 106 to 82
-- Yau Ma Tei: Bangkok Bank Building 72 to 59, Tai Shing Commercial Yaumatei Building 67 to 57, Golden Dragon Commercial Building 71 to 62, Ka Wing Building 70 to 63, Oxford Commercial Building 74 to 57, Nathan Tower 69 to 64
-- Yuen Long: The YOHO Hub Tower 1 140 to 20
-
+@@CUT@@
 ## Night
+- LED screens on buildings (`led.py`): place and size from the official signboard register as prepared in docs/lumen.md. The picture on them is an abstract colour field.
+- Weak service lamps every 9 m along the running tunnels are dressing.
 Same geometry and view as the day plate, one scene build for both. Light sources:
 - ceiling lights of halls and platforms, 3 m above the floor on a 7 m grid, also over atria and foyers but not over planting, and following sloped floors; small exits 2.1 m on a 2.6 m grid, dimmer
 - street lamps at their surveyed places (by rule every 24 m where none are surveyed), with a lantern distribution that throws more light along the road

@@ -6,6 +6,7 @@ Names, sheets, frames, A0 panels and the offline viewer. Code: `src/carto`. Fini
 ```
 src/carto/setup.sh                                   # drawing library into data/tmp_carto, once
 SLOT_SHORT=1 SLOT_MEM=1500 src/common/slot.sh python3 src/carto/gather.py      # all names → data/derived/carto_*; after a change of OSM extract, rail.json or models
+python3 src/carto/islands.py                         # islands, bays and channels mapped as areas → data/derived/carto_isl.parquet; after gather.py; needs osmium-tool
 src/carto/run.sh sheet.py info                       # sheets, windows, sizes
 src/carto/run.sh sheet.py tiles                      # tile lists for the renderer → src/carto/products/tiles.json
 src/carto/run.sh sheet.py place NAME                 # labels of a sheet → data/tmp_carto/sheets/NAME/labels.jsonl
@@ -33,6 +34,7 @@ NIGHT and PLANNED are 0 or 1.
 | `products/layers.json` | folders of the rendered grids; `far` = coarser grid used where a tile is missing |
 | `products/tiles.json` | tiles to render, one common origin u0 −157286.4, v0 104857.6 |
 | `gather.py` | collects names from OSM, Overture, rail.json, landmark models and the metro map |
+| `islands.py` | names the point extract lacks because the feature is an area; six positions and names by hand (`BY_HAND`) |
 | `place.py` | placement; writes the display list |
 | `draw.py`, `text.py` | draws the display list with skia; fonts, colours for day and night |
 | `tiles.py` | reads the page grid, stacks network layers, fades the 1.6 m/px grid into the 3.2 m/px grid over 160 px |
@@ -52,6 +54,9 @@ or not at all. The program prints `important without full name`, which has to be
 Markers: one per station, drawn here and not by the renderer: circle for one stop, white capsule with dark edge along the stops of a complex (planned stops only in planned editions). Stops more than 450 m apart are not joined. No marker over a shown opening.
 Openings: every `data/stations/mesh/*_cut.json`; the station is found by its slug in rail.json, otherwise the nearest one within 200 m. Tags take position and termini from the renderer's `anchors.json`, before that exists from rail.json; up to two termini per direction, ring lines show the next station.
 Names of mapped areas (parks, water, campuses …) at 1:20,000 and larger: the place where the text covers most of the area's own open ground, judged from its outline and the renderer's height tiles; without tiles only the outline counts, so sheets are placed again once the tiles exist. Parks of 50 m radius and more come before buildings at 1:5,000.
+City sheets are placed twice, because the lines editions carry larger station plates: L and L0 (`lines` in `sheet.py`: names 1.5 times, interchanges 1.7 times, ribbons 3.8 mm), R and R0 (metro stations 1.25 times). `modes` in `product.json` is the mask of the run; the two lists are joined. R0 shows the station name without line badges and without direction tags (`r0names`).
+Area names for reading at a distance (`areas()`, city sheets only): large, spaced, half transparent, glow by day; steps 62 mm (parts of the city, table `AREA`), 40 mm districts and towns, 25 mm main quarters (those with a metro station of the same name, and `AREA_UP`, without `AREA_DOWN`), 19 and 15 mm other quarters; main waters 46 mm in blue, not crossed by lines, rivers on one straight line along the water (`slant()`). They keep clear of stations, exits and openings and 50 mm away from a plate with the same name; without room they shrink to 82 and 68 %.
+In the overview, small names other than stations drop out of R and R0 where 14 or more station names stand within 25 mm.
 Direction tags that find no room near their arrow go farther away on a line; without room there they are left out. Each exit letter appears once per 90 m.
 Exits: street-level exits of `data/stations/<slug>.json`, otherwise the mapped entrance. Platform numbers stand on the platform a few metres behind its edge, up to two per edge, not where a train of the cut-away stands. In R the tags follow the arrows of the cut picture, in R0 those of the
 uncut picture. After placement the program counts names, boxes and lines that lie over a shown opening (`over openings`, should be empty; numbers and tag lines are exempt).
@@ -64,17 +69,19 @@ Primitives: `t` text, `g` text along a line, `r` rectangle, `c` circle, `l` line
 Traditional characters in Hong Kong and Macau, simplified on the mainland, as mapped. English only where a source has it; nothing is translated or transcribed here, so many mainland streets and buildings carry Chinese only. Numbered parts of a complex (`pair()` in gather.py): numbered in both languages = official name kept (太古廣場六座 Six Pacific Place); number in one language only, or one of many towers of an estate = name of the whole in both. Bare block numbers and descriptions of towers whose name is unknown are left out.
 
 ## Sheets
-Band under the picture (100 mm on city sheets, 150 mm overview, 330 mm wall): title (city sheets the city or district, 珠江三角洲 Pearl River Delta in a small line below it), lines with a stop or at least 60 mm of track inside the sheet (badge, names; grouped by city; samples of open, under construction, planned), scale, north arrow, attributions.
+Band under the picture (152 mm on city sheets, 150 mm overview, 330 mm wall): title (city sheets the city or district, 珠江三角洲 Pearl River Delta in a small line below it), lines with a stop or at least 60 mm of track inside the sheet (badge, names; grouped by city; samples of open, under construction, planned), scale, north arrow, attributions.
 Sheet picture = whole pixels of the grid. Panels: A0 trim, 10 mm paper around it, 3 mm bleed, crop marks and panel number (row letter, column number) outside the trim. Neighbouring panels are cut from the same pixels and vectors.
 Wall map: tiles more than 11 km from every line and station are rendered at 3.2 instead of 1.6 m/px. Overview is 1:110,000 because the network does not fit on 4A0 at 1:100,000.
 Whole-sheet PDFs: picture as JPEG blocks of 2048 px, quality `CARTO_Q` (91), full colour resolution only in blocks with ribbons or tracks; names and frame are vectors.
 Grading (`grade.py`, values in `products/grade.json`): overview at full strength, wall at a third, city sheets none; the renderer's tiles are not changed. `run.sh grade.py prep overview` builds the reduced fields (1/8: night glow of 200 m and 1 km, day relief from the elevation model, water) in `data/derived/carto_grade/overview` and must run again after new overview tiles; the wall uses the same fields. Order: picture, grading, ribbons (thin dark edge at night), names. Water comes from the renderer's `_w.png`.
 City sheets (`products/grade_city.json`): day unchanged, night a light version: more light from lamps, windows and signs and a narrow glow, dark land and water as rendered.
 Lines editions of the overview (`products/grade_lines.json`): after grading the ground is calmed (night: light 55 %, half the saturation; day: 65 % saturation, 80 % contrast; water keeps its colour) and at night the ribbons light their surroundings in their own colour. Wider ribbons come from the
-renderer's folder `lines2` (`net` in `layers.json`): metro 1.6 mm, high-speed and intercity rail 0.9 mm below everything else. The editions without lines use `real` (`tracks`): thin tracks 0.8 and 0.55 mm, translucent below ground, solid on the surface, with one thin edge, white by day, dark at night.
+renderer's folders `lines2` (`net` in `layers.json`, night) and `lines2d` (`net_day`, with a dark edge): metro 1.6 mm, high-speed and intercity rail 0.9 mm below everything else. The editions without lines use `real2` (`tracks`): thin tracks, translucent below ground, solid on the surface. Their opacity follows the contrast of the line colour to the city (`trace()` in `tiles.py`: 0.5 to 0.76), also on the city sheets.
+City sheets take their wide ribbons from `out/tiles/city/net` (without openings) and `net_cut` (`net`, `net_cut` in `layers.json`); without these folders the ribbons of the base and cut tiles are used.
 Missing tiles are filled with a flat colour. `shenzhen-xl` (6×3) is `shenzhen` (6×2) with one more row in the north; both use the same tiles.
 
 ## Viewer
+Overview levels carry the calmed picture, the wide ribbons and the thin tracks as separate layers (`Layers.split`), so that every switch shows the same picture as the printed edition.
 Open `out/viewer/index.html`, no server and no network needed. Tiles 512 px webp, level 0 = 0.4 m/px, each level twice as coarse; coarser levels come from the finer one where nothing was rendered. Names are placed separately for each level and
 drawn as text at screen size; levels 2 and 3 are placed in blocks of 40 and 80 km, only where there are pictures, coarse levels carry fewer kinds of names (table `SCR` in `place.py`). Switches: day/night, lines/real city, cut-aways, planned, labels (off: names and station markers both gone, ribbons stay in Lines). Click on a station: its plate from `out/stations` if it belongs to the finished series (newer than `data/stations/plates_since`, at least 5950 px wide), or its lines and termini if there is no plate. Search: stations, places, landmarks.
 Keys: arrows, + and −, / for search, Esc. The address keeps position and switches. `VIEWER_Q` sets picture quality, `VIEWER_OUT` another folder.

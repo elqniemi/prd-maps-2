@@ -133,7 +133,7 @@ impl<'a> Tile<'a> {
             self.wakes.push(Wake { x, y, dx: dx as f32, dy: dy as f32, len: long as f32, w: wd as f32 }); if !inb(&cast, x, y) { continue }
             let green = f01(hash1(h ^ 8)) < 0.4; let hull = if green { [40, 104, 78] } else { [236, 238, 238] }; let s0 = self.pts.len() as u32; let (a, b) = (long * 0.5, wd * 0.5);
             for (p, q) in [(-a, -b * 0.85), (a * 0.45, -b), (a * 0.82, -b * 0.6), (a, 0.0), (a * 0.82, b * 0.6), (a * 0.45, b), (-a, b * 0.85)] { self.pts.push((x + dx * p - dy * q, y + dy * p + dx * q)) } let r0 = self.rings.len() as u32; self.rings.push((s0, 7, true));
-            self.blds.push(Bld { item: 0x0fffffff, r0, nr: 1, zb: 0.0, lo: -0.5, hi: 2.2 * ve, p0: 0, np: 0, h: 2.2, cls: 1, seed: h, fc: hull, rc: [206, 200, 188], cx: x, cy: y, ax: dx as f32, ay: dy as f32, hl: a as f32, hw: b as f32, area: (long * wd) as f32, unit: 13, roof: 0 });
+            self.blds.push(Bld { item: 0x0fffffff, r0, nr: 1, zb: 0.0, lo: -0.5, hi: 2.2 * ve, p0: 0, np: 0, h: 2.2, cls: 1, seed: h, fc: hull, rc: [206, 200, 188], cx: x, cy: y, ax: dx as f32, ay: dy as f32, hl: a as f32, hw: b as f32, area: (long * wd) as f32, unit: 13, roof: 0, kp: false });
             for (o, l, k, z0, z1, c) in [(-0.05, long * 0.72, wd * 0.82, 2.2, 4.8, [244, 245, 243]), (-0.04, long * 0.56, wd * 0.72, 4.8, 7.2, [240, 241, 238]), (0.14, long * 0.12, wd * 0.5, 7.2, 9.4, [246, 246, 244]), (-0.16, 2.2, 2.2, 7.2, 10.2, if green { [70, 120, 92] } else { [90, 128, 168] })] { self.prism(x + dx * o * long, y + dy * o * long, dx, dy, l, k, z0 * ve, z1 * ve, false, c); self.tag(13, 2, h) }
         }
     }

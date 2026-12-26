@@ -38,7 +38,7 @@ class Sheet:
         import subprocess; f = s.product(); run = lambda f: subprocess.run([H_+'run.sh', 'place.py', f], check=True)
         if 'lines' not in s.c or s.S > 15: return run(f)
         P = json.load(open(f)); O = []
-        for n, q in (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=12, r0names=1))):
+        for n, q in (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=12, r0names=1, station=(1.25, 1.25, 1.)))):
             q['layers'] = P['layers'] | ({k: v for k, v in (('net', s.layers().net), ('net_cut', s.layers().netc)) if v and os.path.exists(v+'/anchors.json')} if n == 'L' else {}); o = f'{s.lab}/{n}'; os.makedirs(o, exist_ok=True); json.dump(P | q | {'out': o}, open(o+'/product.json', 'w')); run(o+'/product.json'); O.append(open(o+'/labels.jsonl').read())
         open(s.lab+'/labels.jsonl.t', 'w').write(''.join(O)); os.replace(s.lab+'/labels.jsonl.t', s.lab+'/labels.jsonl')
     def layers(s): return Layers(s.c['layers'])

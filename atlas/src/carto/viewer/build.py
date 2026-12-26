@@ -34,6 +34,9 @@ def dirs():
         for s in ('base', 'cut'):
             d = q.get(s); d = d and (d if d.startswith('/') else A+d)
             if d and os.path.exists(d+'/manifest.json'): yield n, s, d, json.load(open(d+'/manifest.json'))
+def nets(n, s):
+    """folder of the wide ribbons of a grid"""
+    d = SRC[n].get('net' if s == 'base' else 'net_cut') if n != 'overview' else None; d = d and (d if d.startswith('/') else A+d); return d if d and os.path.isdir(d) else None
 def tiles(names):
     done = collections.defaultdict(set)                                                   # layer, z → rendered tiles
     for n, s, d, m in sorted(dirs(), key=lambda q: q[3]['m_per_px']):
@@ -47,7 +50,7 @@ def tiles(names):
             C, R = int(r[1]), int(r[2]); ids = [(i, j) for j in range(k) for i in range(k)]
             if low: ids = [(i, j) for i, j in ids if not all((2*(ox+C*k+i)+e, 2*(oy+R*k+j)+h) in low for e in (0, 1) for h in (0, 1))]      # a finer picture exists
             for l, e in [('d', f'{s}_{C}_{R}.jpg'), ('n', f'{s}n_{C}_{R}.jpg')]+[(q, f'{q}_{C}_{R}.png') for q in NETS if n != 'overview']:
-                e = d+'/'+e; L = b+l
+                w = nets(n, s) if l in NETS[:3] else None; e = (w or d)+'/'+e; L = b+l
                 if not os.path.exists(e): continue
                 for i, j in ids: done[L, z].add((ox+C*k+i, oy+R*k+j))
                 mk = TMP+f'mark/{L}/{z}_{C}_{R}_{n}'
@@ -176,7 +179,7 @@ def stations():
         S.append([s['id'], s['zh'], s['en'], round(u), round(-v), s['status'], ls, slug])
     R = []; KD = dict(city=0, district=0, airport=0, town=60, bld=60, peak=50, attraction=44, museum=44, island=40, park=50)
     from place import Placer
-    for r in Placer.tidy(Placer, pq.read_table(D+'carto_pts.parquet').to_pylist()):
+    for r in Placer.tidy(Placer, pq.read_table(D+'carto_pts.parquet').to_pylist()+pq.read_table(D+'carto_isl.parquet').to_pylist()):
         if r['kind'] in KD and r['rank'] >= KD[r['kind']] and (r['kind'] != 'bld' or r['src'] == 'model'):
             u, v = cam.page(r['x'], r['y'], 0); x, y = float(u), -float(v)
             if EXT[0] < x/1000 < EXT[2] and EXT[1] < y/1000 < EXT[3]: R.append([r['zh'] or '', r['en'] or '', round(x), round(y), r['kind'], 1 if r['reg'] else 0])

@@ -27,6 +27,20 @@ def shapes(d,pat,W,H,mpx,mn):
             for j in range(ny):
                 for i in range(nx):
                     if rn.random()<p: x,y=(i+.5)/nx*W,(j+.5)/ny*H; rect(x-w,y-h,x+w,y+h,255*(.55+.45*rn.random()))
+        elif k=='bands':                      # floors with uneven runs of lit panes behind glass: n floors, height m, x0, x1, share lit, seed, width of a pane in metres
+            n,m,x0,x1,p,sd=a[:6]; pw=a[6] if len(a)>6 else 1.5; rn=np.random.default_rng(int(sd)); X0,X1=x0*W,x1*W; c=max(pw*mpx,2.); nc=max(1,int((X1-X0)/c)); w=lw(m)/2
+            for i in range(n):
+                y=(i+.5)/n*H; f=.45+.55*rn.random(); q=p*(.55+.9*rn.random()); j=0
+                while j<nc:
+                    r=1+int(rn.integers(1,6)); on=rn.random()<q; l=f*(.55+.45*rn.random())
+                    for z in range(j,min(j+r,nc)):
+                        if on: rect(X0+(z+.08)*(X1-X0)/nc,y-w,X0+(z+.92)*(X1-X0)/nc,y+w,255*l*(.8+.2*rn.random()))
+                    j+=r
+        elif k=='slits':                      # upright lit slits between ribs, uneven in height and light, some dark: n, width m, y0, y1, share, seed
+            n,m,y0,y1,p,sd=a[:6]; rn=np.random.default_rng(int(sd))
+            for i in range(n):
+                u,v,l=rn.random(3)
+                if u<p: x=(i+.5)/n*W; w=lw(m)/2; rect(x-w,(y0+(y1-y0)*.3*v)*H,x+w,y1*H,255*(.40+.60*l))
         elif k=='frame': w=lw(a[0]); rect(0,0,W,w); rect(0,H-w,W,H); rect(0,0,w,H); rect(W-w,0,W,H)
         elif k=='line':
             q=[(x*(W-1),y*(H-1)) for x,y in a[1]]; d.line(q,fill=255,width=max(1,int(round(lw(a[0])))),joint='curve')
@@ -53,8 +67,14 @@ def image(r,pxm):
     """mask of a front with pxm pixels per metre and the factor that keeps its light although thin lines are drawn wider"""
     w,h=max(3,int(np.ceil(r['w']*pxm))),max(3,int(np.ceil(r['h']*pxm))); s=3
     if not r.get('pat'): return np.full((3,3),255,'u1'),1.
+    if r['pat'][0][0]=='field':               # calm lit panel: one or two soft bands of a second colour and a gentle gradient
+        rn=np.random.default_rng(int(r['pat'][0][1])); y,x=np.mgrid[0:h,0:w]; y=(y+.5)/h; x=(x+.5)/w; m=.30*(y if rn.random()<.5 else x)
+        for _ in range(int(rn.integers(1,3))): c,b=rn.uniform(.2,.8),rn.uniform(.07,.16); m=m+.75*np.exp(-(((x if rn.random()<.3 else y)-c)/b)**2)
+        return (np.clip(m,0,.9)*255).astype('u1'),1.
     def draw(mn): im=Image.new('L',(w*s,h*s),0); shapes(ImageDraw.Draw(im),r['pat'],w*s,h*s,s*w/r['w'],mn); return im
-    a=draw(1.35*s); m=np.asarray(a.resize((w,h),Image.BOX)); big=(np.asarray(a)>127).mean(); thin=(np.asarray(draw(1.))>127).mean(); return m,float(np.clip(thin/max(big,1e-6),.12,1))
+    a=draw(1.35*s)
+    if r.get('soft'): from PIL import ImageFilter; b=np.asarray(a.resize((w,h),Image.BOX)).astype(float); q=np.asarray(Image.fromarray(b.astype('u1')).filter(ImageFilter.GaussianBlur(float(max(1.5,r['soft']*pxm))))).astype(float); return np.maximum(b,np.minimum(q*.5,60)).astype('u1'),1.     # slight glow around thin tubes
+    m=np.asarray(a.resize((w,h),Image.BOX)); big=(np.asarray(a)>127).mean(); thin=(np.asarray(draw(1.))>127).mean(); return m,float(np.clip(thin/max(big,1e-6),.12,1))
 def load(name,C,O,far=11000.):
     if not os.path.exists(P): return [],[]
     F,L=[],[]

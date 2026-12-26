@@ -3,7 +3,7 @@ mood.py views <out.json> | scene <scene.json> <name> | args <name> day|night"""
 import json,glob,os,sys
 H=os.path.dirname(os.path.abspath(__file__))+'/'
 MOOD={'skyline':dict(eve=[.07,0,.55,268],veil=.6,lift_night=.8,lsat_night=1.25,glare_night=.125,con_night=1.08,signgain=3.)}
-SCENE=('vis_day','clouds','clouds_night','dusk','skytop','skywarm','veil','eve','vis','ambient','win','water_night','wallk','lampsplat','woodnear','airc','wind_night','lit','leaf','lampgain')      # sky and haze: read by the renderer from scene.json
+SCENE=('vis_day','clouds','clouds_night','dusk','skytop','skywarm','veil','eve','vis','ambient','win','water_night','wallk','lampsplat','streetglow','woodnear','airc','wind_night','lit','leaf','lampgain')      # sky and haze: read by the renderer from scene.json
 TONE=('exp','ev','con','lift','lsat','glare')                                         # development of the picture: options of "lumen resolve", keys end in _day / _night
 def default(): return json.load(open(H+'default.json'))
 def cam(n): c=json.load(open(H+f'cams/{n}.json')); return {**MOOD.get(c.get('mood'),{}),**c}

@@ -68,14 +68,37 @@ src/renderer/run.sh bake overview_edge    # prepares what changed
 THREADS=4 src/renderer/run.sh wall_s4_base wall_s4_cut
 ```
 
+### Drawing single tiles again
+Never start a finished product as a whole after a change of the inputs: the file dates would redraw everything. Take a list of tiles instead.
+```
+python3 src/renderer/lit_tiles.py guangzhou,shenzhen SLUG ...      # tiles that show a landmark, its glow or its reflection
+python3 src/renderer/affected.py ROWS.json shenzhen                # tiles that show buildings, also [row, greater height]
+python3 src/renderer/part.py shenzhen_base PART.json 231_163 ...   # scene for these tiles; render it with --force
+python3 src/renderer/stamp.py FRESH.sig out/tiles/city/base        # afterwards: brings the other signatures up to date
+```
+`part.py` keeps all sheets of the folder in the tile table, so `anchors.json` and `manifest.json` stay complete. Run without `--force` on a finished tile it writes only these two files.
+
+### Fixed numbers of models and stations
+The pattern of lit windows on a landmark and the tint of its glass start from the number of the model. `src/renderer/model_numbers.json` holds these numbers: the position of a slug in the list, 1,569 entries, in the order used for all tiles drawn up to 26 December 2026, 11:31 UTC. It is copied to `snap/models/order.json`. **Do not reorder it or insert into it.** A model or station that is not in the list gets a number computed from its name, so nothing else changes when models are added. Without the file the running number counts and finished night tiles no longer match new ones at their borders.
+
+### Memory
+`grid.sh` passes the memory declared for the slot minus 700 MB as `ATLASR_MAXMB`. Above it only one thread starts new pieces; the log ends with the time this cost. The three `MALLOC_*` settings in `grid.sh` give freed memory back at once and belong to every long run, otherwise the limit is reached early. `cache_limit.py [MB]` keeps the prepared models below a size (`CACHE_MB`, default 1,000); they are made again on demand.
+
 ### Ribbons alone
-`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES] [real]` draws only network layers, without pictures. The style exists in `atlasr_lines`, built from the present source; `atlasr_final` is the frozen program of all pictures (its sources: `data/tmp_renderer/src_final`). A fingerprint contains the sources, so pictures have to be continued with `atlasr_final`. 280 overview tiles take about 110 s with 2 threads.
+`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES] [real|dark|slim]` draws only network layers, without pictures. The style exists in `atlasr_lines`, built from the present source; `atlasr_final` is the frozen program of all pictures (its sources: `data/tmp_renderer/src_final`). A fingerprint contains the sources, so pictures have to be continued with `atlasr_final`. 280 overview tiles take about 110 s with 2 threads.
 ```
 src/renderer/lines.sh overview 1.6 out/tiles/overview/lines2            # editions with lines
 src/renderer/lines.sh overview 0.8 out/tiles/overview/real "" real      # editions without lines
+src/renderer/lines.sh overview 0.483 out/tiles/overview/real2 "" slim   # the same, narrow set
+src/renderer/lines.sh overview 1.6 out/tiles/overview/lines2d "" dark   # editions with lines, by day
+EDGE_MM="0.3,0.2" src/renderer/lines.sh hk-harbour 4.4 out/tiles/city/net "" dark             # wide set of the city sheets
+CUT=1 EDGE_MM="0.3,0.2" src/renderer/lines.sh hk-harbour 4.4 out/tiles/city/net_cut "" dark   # the same for tiles with openings
 ```
 - Bold style (`out.bold`), layers from below: `rail` (open high-speed and mainline rail), `planned`, `uc`, `lines`. Opaque line colour with a thin light edge. Metro and light rail full width, all rail and other systems 0.56 of it. Two lines side by side get 7/8 of the width, three and more 0.72. High-speed rail is one mid grey; other lines keep their own colour.
 - `real` (`out.plain`): colour only, nothing hides it. `ghost*` holds the stretches below ground, `track*` the others; each pixel belongs to one of them. Width for tram and rail 0.69 of the metro.
+- `slim` (`out.slim`, with `plain`): below ground and planned plain colour without edge; the others a light deck (#e9e6df) with dark edges (#2e3438) and a coloured core of 0.8 of the width. A bundle shares its deck.
+- `dark` (`out.dark`): the edge is the darkened colour of the line. The coloured band is as wide as with the light edge, the dark edge lies outside it (0.18 mm of 1.6, main line 0.1). With `out.edge_mm` = [metro, main line] the edges have that width and lie inside `ribbon_mm`; the main line then gets 0.61 of the metro. Surface lines crossing an opening are drawn at 34 %.
+- `CUT=1` takes the cut scene of the product, so ribbons end at the openings. `IN_SLOT=1` is for callers that already hold a slot, `BIN` names another program.
 - The order in a bundle is decided once per common stretch, so lines do not swap sides in a bend.
 - Dashes of lines that are not open run along the whole line, not per piece of track: one dash lies centred on every station, at least one gap between two stations, a full dash at the ends of a line. Dash and gap are stretched alike to fit (planned 3.1 and 1.9 widths, under construction 2.3 and 0.9). Stations closer than 0.45 of a period share a dash. Loose pieces shorter than a dash are left out.
 
@@ -134,6 +157,9 @@ JSON; every field is optional, unknown fields are an error.
 | Guangzhou cut | 95 | 503 s | 5.3 s | 354 MB | 2.2 GB |
 | Shenzhen base | 465 | 3,860 s | 8.3 s | 1,229 MB | 2.1 GB |
 | Shenzhen cut | 35 | 306 s | 8.7 s | 140 MB | 2.0 GB |
+| Macau base (no opened stations) | 165 | 1,250 s | 7.6 s | 371 MB | 1.8 GB |
+| Foshan base | 165 | 1,168 s | 7.1 s | 558 MB with cut | 2.0 GB |
+| Foshan cut | 14 | 147 s | 10.5 s | - | 2.0 GB |
 | preparing all inputs | - | 143 s | - | 8.9 GB | - |
 
 The overview takes longest per tile because one tile covers 13 x 16 km with every building in it.
@@ -169,7 +195,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | light from signs and shop fronts | from the position, size and mean colour of each sign on the pavement, for signs above 1.5 m2 also on the wall around it; strength set by eye so that it shows from above |
 | unlit bright ground at night | bare light soil is darkened by up to 40 % so that it stays behind lit streets |
 | lit roofs at night | pools of light around one to three points on part of the roofs above 15 m, by seed and brightness of the district |
-| own lighting of landmarks | colour and level from the models (`e`); floor joints, fins, a gradient from the foot and the texture of the photo give them structure. `src/renderer/night.json` adds edge lines, lit openings and a weak wash for models without light of their own (Convention Centre, West Kowloon station); colours and levels there are estimates |
+| own lighting of landmarks | colour and level from the models (`e`); floor joints, fins, a gradient from the foot and the texture of the photo give them structure. Guia, Kun Iam and Penha in Macau (and models with `"storeys": false` in the index) have no floors and get an even light instead. `src/renderer/night.json` adds edge lines, lit openings and a weak wash for models without light of their own (Convention Centre, West Kowloon station); colours and levels there are estimates |
 | water at night | no bed and no depth lines. Lights mirror at the water level along the line of sight and are drawn out over about 10, 32 and 88 m by waves, stronger than in nature at this angle. Seen from the south, water north of a shore shows no reflection of that shore. Mirrored are lights up to 195 m high (fading from 95 m). Every pond mirrors at its own level, in steps of 2 m, and only things above that level |
 | lettering of signs | names from `signs.parquet` in plain Noto Sans CJK (`python3 src/renderer/signtext.py`, again after every run of signs.py); from 3 px of letter height on (they can be read from about 6 px), smaller signs and names over 14 characters are plain boards. LED screens show abstract colour |
 | tunnel mouths | headwall, opening and wing walls where a mapped road or track changes from open to tunnel. Tracks use the level in the data. A road uses the level of the way outside if it has one; otherwise in a hillside (ground rises 5 m or more within 60 m) the lowest ground of the last 50 m, and in flat ground a ramp of 8 % down to 6 m. No mouth where less than 55 m of ramp lies before the first junction, where the tunnel is tagged at street level (`layer` 0 or more) or inside a building |

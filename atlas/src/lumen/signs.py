@@ -234,13 +234,13 @@ if __name__=='__main__':
                 if hk and street and H>9 and u[2]<(.42 if br>45 else .2):          # projecting sign over the street
                     if nz>=2 and u[3]<.62: cw=float(rn.uniform(.75,1.25)); w=cw*1.15; h=min(nz*cw*1.12+(.5 if en else 0),9.); fl=3
                     else: w=float(rn.uniform(1.6,3.2)); h=w*float(rn.uniform(.45,.8)); fl=1
-                    k=place(b,e,s,.7,0,4.2+3.2*min(lvl,3),min(H,26),h,'b'); neon=g==2 or (g in(1,0) and rn.random()<.10)
+                    k=place(b,e,s,.7,0,min(4.2+3.2*min(lvl,3),max(3.2,H-h)),min(H,26),h,'b'); neon=g==2 or (g in(1,0) and rn.random()<.10)
                     if neon: pal=((22,20,24),[(255,56,40),(255,60,110),(60,255,140),(255,170,50),(120,190,255)][int(rn.random()*5)]); lb,lf=.05,float(rn.uniform(9,14))
                     j=k and emit(b,e,k[0],k[1],w,h,2 if neon else 1,pal,lb,lf,fl,tid,2)
                 if j is None:
                     ch=float(rn.uniform(.45,.8)); n=max(nz,ne*.5,2); w=min(max(n*ch*1.25+.8,2.6 if hk else 3.4),l*.96,9.); h=ch*(1.9 if nz and ne else 1.55)
                     if not hk: h=max(h,1.0)
-                    k=place(b,e,s,w,0,(2.7 if H<4.5 else 3.0)+(3.3*min(max(lvl,1),6) if up else 0),min(H+.6,(5.2 if not up else 24)),h,'f'); j=k and emit(b,e,k[0],k[1],w,h,0,pal,lb,lf,0,tid,2)
+                    z1=(2.7 if H<4.5 else 3.0)+(3.3*min(max(lvl,1),6) if up else 0); k=place(b,e,s,w,0,min(z1,max(2.3,H+.3-h)),min(H+.6,(5.2 if not up else 24)),h,'f'); j=k and emit(b,e,k[0],k[1],w,h,0,pal,lb,lf,0,tid,2)
         if j is None: continue
         txt.append((z if z else '',en,src,g,int(r)))
     # rooftop and façade signs of Victoria Harbour: host building, end points and height measured in the user's project generated-hk-twin-game

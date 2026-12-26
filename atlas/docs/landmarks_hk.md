@@ -66,6 +66,7 @@ Tools: `check.py` (every model loads, pages present, missing tiles), `check_all.
 - Course of light (`course`, `rooms`, `roofs` in `night.py`): stone fronts are brightest just above each cornice and darker at the corners; each window is one lit or dark room; roof edges are kept at about half the level of the first version. These patterns and the share of lit rooms are assumed.
 - Podiums: Galaxy (23.8 m), Venetian (33.1 m), Parisian (34.8 m) and City of Dreams (32.9 m) are now part of the models, outline and height from OSM; cornices and windows are modelled. The pools on the roofs of Galaxy and Studio City have their mapped outline; timber deck, trees, parasols and lamps around them are typical, as is all roof plant, skylights included. No pool is drawn on the Venetian podium: the mapped ones lie beside it.
 - City of Dreams: south front with curving colonnade and light boxes; length and height follow a search summary (illumination Physics), the spacing is estimated.
+- Macau Tower: weak even light on the shaft is assumed; no source describes it (only blue light for Europe Day 2018 is reported).
 - Bridges: a chain of lamps every 10 m along both railings; the spacing is typical, not surveyed.
 - Wynn Macau and Wynn Palace: fountains now stand inside the mapped outline of the Performance Lakes; the former model basins beside them are removed.
 

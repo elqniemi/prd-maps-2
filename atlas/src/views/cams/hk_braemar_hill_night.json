@@ -1,0 +1,142 @@
+{
+ "title": "Causeway Bay and the harbour from Braemar Hill, night",
+ "lon": 114.1982221,
+ "lat": 22.2784722,
+ "z": 251.0,
+ "look": [
+  114.1701331,
+  22.2855818,
+  345.8
+ ],
+ "level": 0,
+ "hfov": 55.72,
+ "aspect": 0.75,
+ "range": 14000,
+ "mood": "skyline",
+ "wind_night": 2.6,
+ "crowd": 1,
+ "exp_night": 4.6,
+ "win": [
+  0.56,
+  0.56,
+  0.44
+ ],
+ "lit": 0.36,
+ "leaf": 0.35,
+ "lampgain": 2.2,
+ "signgain": 1.3,
+ "treefar": 3400,
+ "masts_at": [
+  [
+   114.1455,
+   22.2755,
+   38,
+   3.0
+  ]
+ ],
+ "modelgain": {
+  "*": 0.8,
+  "hk_icc": 0.05,
+  "hk_the_center": 0.05,
+  "hk_central_plaza": 0.05,
+  "hk_hkcec": 0.1,
+  "hk_k11_atelier": 0.25,
+  "hk_2ifc": 0.5,
+  "hk_1ifc": 0.5,
+  "hk_observation_wheel": 1.0,
+  "hk_boc_tower": 0.45
+ },
+ "trees_at": [
+  [
+   0.1,
+   0.645,
+   24,
+   8,
+   4,
+   "open0"
+  ],
+  [
+   0.03,
+   0.66,
+   20,
+   8,
+   4.5,
+   "broad0"
+  ],
+  [
+   0.17,
+   0.665,
+   24,
+   8,
+   4.5,
+   "open1"
+  ],
+  [
+   0.0,
+   0.68,
+   15,
+   6,
+   4.5,
+   "broad0"
+  ],
+  [
+   0.22,
+   0.7,
+   24,
+   8,
+   5,
+   "broad0"
+  ],
+  [
+   0.1,
+   0.7,
+   19,
+   7,
+   5,
+   "broad0"
+  ],
+  [
+   0.3,
+   0.72,
+   28,
+   8,
+   5,
+   "open1"
+  ],
+  [
+   0.02,
+   0.335,
+   7,
+   2.6,
+   1.1,
+   "open0"
+  ]
+ ],
+ "table_roll": -0.97,
+ "lampcol": [
+  1.1,
+  0.96,
+  0.55
+ ],
+ "water_night": [
+  0.022,
+  0.03,
+  0.04
+ ],
+ "woodnear": 700,
+ "wallk": 0.56,
+ "lampsplat": 0.65,
+ "dark_at": [
+  [
+   114.19447,
+   22.27826,
+   28
+  ]
+ ],
+ "eve": [
+  0.07,
+  0,
+  0.55,
+  268
+ ]
+}

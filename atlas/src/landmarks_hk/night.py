@@ -176,8 +176,9 @@ def london(n):
 night('mo_londoner', 'floodlit clock tower with white dials, warm podium front, hotel towers with lit fins and crown', ['#ffc58a', '#fff6dc'], 'ligman.com: facade luminaires and ground uplights for the columns and lower front (2023)'+S_)(london)
 night('mo_grand_lisboa_palace', 'floodlit palace front with light cornices, gilded domes', ['#ffc58a', '#ffcf6a'])(lambda n: (stone(n, .70, W30, ~n.like('#5f7680', 6)), n.glow(n.wall & n.like('#fffaf0', 4), WW, 1.05), n.glow(n.like('#d9ab4a', 8) & (n.m == 2), GOL, 2.2), n.flood(n.like('#5f7680', 6) & SL(n), W50, .55), n.glow(n.like('#9ec3cf', 5) & (n.m == 1), WW, .6)))
 def mtower(n):
-    [n.ring(z, .5, W50, 5) for z in (217, 223.5)]; n.glow((n.z > 281) & n.wall, (1, .5, .4), 1.6); foot(n, n.wall & (n.z < 200) & n.like('#d9d8d2', 4), WW, .75, 0, 200, .3); n.glow(n.wall & n.like('#bfbeb8', 4), WW, 1.2); n.glow((n.z > 217) & (n.z < 232) & n.like('#35586e', 4), WW, .9); n.flood((n.z > 196) & (n.z < 217) & n.like('#c4ccd1', 4), WW, 1.); n.flood((n.z > 231) & (n.z < 281) & n.wall, W50, .9); n.glow(n.like('#c33b2e', 4), RED, 2); n.glow(n.wall & (n.z < 26) & n.like('#d9dbd6', 4), WW, .8); n.glow(n.like('#eceeea', 4), WW, .7)
-night('mo_macau_tower', 'shaft lit from the foot, bright pod rings and decks, mast white and red', ['#ffffff', '#ff5a4a'])(mtower)
+    n.cut(*np.arange(18, 199, 18))
+    [n.ring(z, .5, W50, 5) for z in (217, 223.5)]; n.glow((n.z > 281) & n.wall, (1, .5, .4), 1.6); foot(n, n.wall & (n.z < 200) & n.like('#d9d8d2', 2), WW, .40, 0, 200, .7); n.glow(n.wall & n.like('#bfbeb8', 4), WW, 1.2); n.glow((n.z > 217) & (n.z < 232) & n.like('#35586e', 4), WW, .9); n.flood((n.z > 196) & (n.z < 217) & n.like('#c4ccd1', 4), WW, 1.); n.flood((n.z > 231) & (n.z < 281) & n.wall, W50, .9); n.glow(n.like('#c33b2e', 4), RED, 2); n.glow(n.wall & (n.z < 26) & n.like('#d9dbd6', 2), WW, .8); n.glow(n.like('#eceeea', 4), WW, .7)
+night('mo_macau_tower', 'shaft softly lit from the foot (typical, no source), bright pod rings and decks, mast white and red', ['#ffffff', '#ff5a4a'])(mtower)
 night('mo_kun_iam', 'warm floodlight', ['#ffc58a'])(lambda n: (n.flood(n.wall & (n.m == 2), (1, .74, .42), 2.4), n.flood(n.wall & (n.m == 0), W30, .8)))
 def sands(n):
     n.glow((n.like('#e9c678', 5) | n.like('#ecd08d', 5)) & n.wall, GOL, 1.15); n.glow(n.like('#f3dca0', 5), GOL, 1.7); foot(n, (n.m == 1) & n.wall, AMB, .26, 0, 117, .7)
@@ -214,10 +215,11 @@ night('mo_friendship_bridge', 'pylons and cables floodlit, lit parapets', ['#fff
 night('mo_macau_bridge', 'white truss floodlit, lit parapets', ['#fff4e2'], 'd5mag.com, litawards.com 4525: daily mode with basic light, colour only on holidays'+S_, 1)(bridge(W50, .72))
 night('mo_nobre_de_carvalho_bridge', 'line of light along the parapets', ['#ffd9a8'], 'gov.mo: decorative lighting under maintenance contract'+S_)(lambda n: (beads(n), n.glow(n.wall & n.like('#dcdcd6', 4), W30, .7), n.flood(n.wall & n.like('#bdbcb6', 14) & (n.z > 3), W30, .35), n.glow(n.like('#e8e6de', 4) & (n.m == 0), WW, 1.6)))
 def roofs(n):                                              # podium roofs: skylights with faint warm light, lamps, lit stair doors, pool decks
-    for c in ('#cfd1cc', '#b8bab6', '#e2e3df', '#9ea3a2', '#d8d8d2', '#d6d4cb', '#c2c5c3', '#dcd9cf', '#c9cdcc', '#cbcac3'): n.e[n.like(c, 1)] = 0      # plant is not floodlit
+    for c in ('#cfd1cc', '#b8bab6', '#e2e3df', '#9ea3a2', '#d8d8d2', '#d6d4cb', '#c2c5c3', '#dcd9cf', '#c9cdcc', '#cbcac3'): n.e[n.like(c, 1) & (n.z > 20) & (n.z < 56)] = 0      # plant is not floodlit
     up = n.n[:, 2] > .5; e0 = n.e.sum(1) == 0; n.glow(e0 & n.like('#8fb0bd', 4) & (n.m == 1) & up, (1, .74, .44), .55); n.glow(n.like('#fff1d6', 2) & (n.m == 3), WW, 9); n.glow(n.like('#ffe9c2', 2), WW, 1.4); n.glow(n.like('#5fc4cc', 3) & up, (.10, .72, .78), 1.5); n.glow(n.like('#efe9dc', 3) & up, WW, .5); n.glow(n.like('#cbb894', 3) & up, (1, .64, .32), .30); n.glow(n.like('#f2efe6', 3) & (n.m == 0) & (n.z > 23) & (n.z < 32), W30, .22)
     k = np.zeros(len(n.z), bool)
     for c in ('#a9a89f', '#aeaaa0', '#a8a498', '#b9b1a0', '#c2b9a5', '#aaa496', '#b0a898', '#aca696', '#b8b09f', '#a2a5a2'): k |= n.like(c, 7)
+    t = n.d['v'][n.d['f']][..., 2]; n.e[k & n.wall & (n.z > 20) & (n.z < 56) & (np.ptp(t, axis=1) < .13)] = 0      # edges of the thin roof fields stay dark
     n.glow(k & (n.n[:, 2] > .9) & (n.z < 55), W30, .022)
 def rooms(n, k, p=.36):                                      # each window is one room: lit or dark, both triangles alike
     t = n.d['v'][n.d['f'][k]]; q = np.round((t.min(1)+t.max(1))*2.5).astype(np.int64); u, i = np.unique(q, axis=0, return_inverse=True); g = np.random.default_rng(5); a = g.random(len(u)); b = g.random((len(u), 1)); lit = (a < p)[:, None]
@@ -228,6 +230,7 @@ def course(n, z0, H, k, edge=.62, lo=.50, up=True):         # floodlit front: br
     for q in np.split(I, cut):
         if len(q) and np.ptp(s_[q]) > 14: d = np.minimum(s_[q]-s_[q].min(), s_[q].max()-s_[q]); c[q] = edge+(1-edge)*np.clip((d+1.5)/9, 0, 1)
     n.e[k] = np.minimum(n.e[k]*(g*c)[k][:, None], np.maximum(1.05, n.e[k]))
+ROOFS = ['mo_'+k for k in 'wynn_macau wynn_palace mgm_macau mgm_cotai galaxy city_of_dreams studio_city venetian parisian londoner grand_lisboa_palace sands starworld larc four_seasons grand_lisboa hotel_lisboa bank_of_china'.split()]      # models with roof content
 CO = dict(mo_venetian=(12, 20.33, 137), mo_parisian=(6, 32.5, 138), mo_grand_lisboa_palace=(36, 25.3, 126))      # storey zones between two cornices
 for s_ in [k for k in R if k.startswith('mo_') and 'bridge' not in k]:
     def post(fn, s_=s_):
@@ -240,7 +243,7 @@ for s_ in [k for k in R if k.startswith('mo_') and 'bridge' not in k]:
             if s_ in ('mo_four_seasons', 'mo_larc'): rooms(n, n.wall & (n.m == 1) & (n.z > 26))
             if s_ in ('mo_wynn_palace', 'mo_wynn_macau', 'mo_galaxy', 'mo_londoner', 'mo_sands', 'mo_altira', 'mo_four_seasons', 'mo_larc'):      # glass towers: light rises from the foot and falls from the crown
                 h = max(n.top-(28 if s_ == 'mo_galaxy' else 10), 60); z = np.clip(n.z, 0, h); k = n.wall & (lum > 0) & (lum < 1.35) & (n.z > 33); course(n, 0, 1e4, k, .66, 0, False); g = (.62+.75*np.exp(-(z-20).clip(0)/26)+.42*np.exp(-(h-z)/16)+.10*np.sin(z/3.6*2.4))/1.05; n.e[k] *= g[k][:, None]
-            roofs(n)
+            if s_ in ROOFS: roofs(n)
         return f
     R[s_] = (post(R[s_][0]),)+tuple(R[s_][1:])
 # ---- Zhuhai: written into index_gz.json (run as `night.py --gz`)

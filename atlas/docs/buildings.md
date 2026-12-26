@@ -108,5 +108,23 @@ The downloads are deleted; `data/raw/buildings_edge/blk` and `feat` are kept, so
 | hidden rows | 497 | 177 |
 | of 18,150 official and OSM-tagged buildings the rule would hit | 31 (0.17 %) | 8 (0.04 %) |
 
+### 500-3,000 m2 (second swap)
+The same rule plus `clean`: hardly any grey pixel inside, no grey roof under eight shifts of 15 m, and not much less green than the ring 8-30 m outside. All remaining hits were looked at; 213 stay buildings (`KEEP2`, among them 48 of 161 water hits that are roofs or shadows). Another 105 stay because of a second check (`src/buildings/fields_keep.json`, one reason per row): in an OSM construction, brownfield or greenfield area (45), a real building of similar height within 60 m (30, tested over 30 m only), or not green or wet any more in the mosaics of Q1/Q2 2026 (43); some have two reasons.
+- 1,030 rows: 932 vegetation, 98 water, 230 of them over 30 m, listed in `data/derived/bld_hidden_2.npy`, tiles in `bld_hidden_tiles_2.json`.
+- Pictures and footprints: the list rests on Q4 2023, 2024 and 2025, checked against Q1 and Q2 2026. The East Asian Buildings footprints were published in July 2023, the exact image years are not known; GlobalBuildingAtlas uses images of 2019. A tower begun after the last picture has no footprint in these sources.
+- Of 38,488 official and OSM-tagged buildings in this size class, the field rule with `clean` would hit 24 (0.06 %) and the water rule 14 (0.04 %).
+- Not testable: 304,417 machine-detected footprints of this size (mostly under 1,000 m2) have fewer than 3 inner pixels. They stay, and so does everything under 500 m2.
+- Swapped on 26 Dec 2026, 12:39 UTC. In the same step 42 rows of the first swap became buildings again, because the second check applies to them too (12 in construction or cleared areas, 30 not green or wet any more in 2026). `bld_hidden.npy` now lists all 1,662 hidden rows and the 17 measured heights.
+- All rows changed after the first swap, Macau included: `data/derived/bld_changed_1226.npy` (row, h_old, h_new), tiles in `bld_changed_1226_tiles.json`.
+- Backup: `data/backup/bld_items_1226` holds one full table from before the first swap and the row lists of the five steps; `src/buildings/from_backup.py` rebuilds the table at any step (`verify` compares it with the live files).
+
 ## Heights measured near KK100
 17 buildings in Luohu (`src/buildings/measured.json`) have heights from own observation, about 4 m uncertainty. `h_source` in `bld_ids.parquet` still names the older source of these rows.
+
+## Macau: levels above the sea
+All mapped heights of Macau (one OSM import, rounded to 0.1 m) are roof levels above the sea. They were used as heights above ground until 26 Dec 2026, 12:23 UTC. Zhuhai, the other mainland, Hong Kong and heights from floors do not have this error.
+- **Mapped rows** (`src/buildings/macau.py`): h = level - lowest `dem_10` value on the outline; 7,168 rows, models untouched. 28 rows are held at 2.6 m per mapped floor. For 447 rows the level fails (under 3 m, or under 5 m on more than 150 m2 between neighbours of 10 m and more); they have the median of at least 3 corrected neighbours within 100 m (332) or the model estimate (115), never above the mapped level, and q = 2.
+- **Estimated rows** (`macau_est.py`, `macau_q2.py`): the model had learned from the wrong levels, so q 2 and 3 were estimated again with corrected ones, only downwards; 5,298 rows changed, typically by -3.4 m.
+- **Lists:** `data/derived/bld_macau_both.npy` (all changed rows, old and new), tiles in `bld_macau_tiles.json`. `h_source` in `bld_ids.parquet` still says "osm height" for the 447 estimated rows.
+- **5-10 m terrain:** in the dense old town the terrain is probably a few metres too high. The roof level is right there, but the foot sits a little high and the building is correspondingly short (typically 4 m less than its mapped floors suggest).
+- **Rest of the region:** the wrong levels also raised the estimates elsewhere, by 0.2 to 0.4 m in the middle and 0.9 m within 10 km of Macau. This was measured on a 2 % sample and left as it is.

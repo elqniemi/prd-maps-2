@@ -28,6 +28,7 @@ if LIST:
         for f, (n, t) in a.items(): print(f"{n:>12} {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t / 1e9))} {os.path.relpath(f, A)}")
     print(f"# total {tot / 1e9:.2f} GB"); sys.exit()
 for d in ("derived", "models", "mesh", "cache"): os.makedirs(f"{S}/{d}", exist_ok=True)
+copy(A + "/src/renderer/model_numbers.json", f"{S}/models/order.json")   # fixed numbers of models and stations, see docs/renderer.md
 keep = set(); bad = 0
 for g in GROUPS:
     for k in range(20):

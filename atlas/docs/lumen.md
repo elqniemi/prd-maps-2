@@ -34,12 +34,12 @@ of them changed; the tracer deletes old tiles by itself when the stamp of the sc
 ## Night light data (data/derived)
 Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in lumen; intensity = power/π/60 for a cut-off lamp.
 - `night_30.tif` f4, nW cm⁻² sr⁻¹: mean of five cloud-free monthly composites (Oct 2024 – Feb 2025).
-- `lights.npy` 4,459,498 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
+- `lights.npy` 4,459,472 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
   kinds: 0 street, 2 pitch, 3 airport, 4 port, 6 beacon, 9 rail platform.
-  q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,389 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
+  q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,363 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
   Roads without a `lit` tag burn in sections of about 300 m (200–425 m, cut at crossings where there is one), and only where the mean radiance of the section reaches 1.0 to 1.3 nW; `lit=yes` always, `lit=no` never.
 - Wider extent for the page corners (x from −158,520, y from −135,540) in `data/staging_edge`: `night30.py --edge <months>` copies the old cells unchanged; `lights.py --edge` keeps the old records first and appends the lamps of the strips (needs the lines, areas, buildings and terrain of the strips there).
-- `signs.npy` 131,868 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
+- `signs.npy` 131,495 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
   flags: 1 projecting and two-sided, 2 vertical text, 4 position from the official signboard database, 8 free letters, 16 LED.
 - `region_30.tif` 0 mainland, 1 Hong Kong, 2 Macau.
 
@@ -59,7 +59,7 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 ### What is real and what is a rule
 - Names, places and the walls they stand on are real. Position on the wall, size, colour and type of a sign are rules by trade and region (q 2); in Hong Kong 19,031 panels use the
   official position and size (q 1). Plain lettering, no logos. LED screens show abstract colour fields only.
-- Rule boards are at most 8 × 5 m (stores and hotels excepted) and never hang above 6 m on photographed walls, where the real lettering is in the photograph. Signs that would cut a wall are moved out of it. Official panels wider than
+- Rule boards are at most 8 × 5 m (stores and hotels excepted) and never above the roof of their building, never hang above 6 m on photographed walls, where the real lettering is in the photograph. Signs that would cut a wall are moved out of it. Official panels wider than
   8 m or higher than 5.5 m carry no name, because the shop inside is not known to own them. Names of practices under a private person's name are left out. The builder stops if any lettering would read mirrored. Boards that would be hidden, cross each other or hang close behind another one are dropped; hanging boards are cut to the free height above the ground.
 - Goods and fittings in lit shop windows, and passengers in buses, are generated (q 3).
 - Lamps: Hong Kong rule lamps are 95 % LED (Highways Department); posts of the rule stand at irregular distances; lamps over open water without bridge, pier or breakwater are dropped. On mainland river fronts in bright, paved districts a row of low
