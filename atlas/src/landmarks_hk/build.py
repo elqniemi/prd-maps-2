@@ -2,7 +2,7 @@
 import re, importlib, time
 from kit import *
 import view, lsd_build
-MODS = [m for m in ('hk_proc', 'hk_bridges', 'mo_casinos', 'mo_other') if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m+'.py'))]
+MODS = [m for m in ('hk_proc', 'hk_bridges', 'mo_casinos', 'mo_other', 'mo_towers') if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m+'.py'))]
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith('--')]; rx = re.compile(a[0] if a else '.'); out = A+'/data/models/'
     opt = lambda n, d: next((x[len(n)+3:] for x in sys.argv if x.startswith(f'--{n}=')), d)

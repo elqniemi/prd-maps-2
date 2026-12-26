@@ -67,8 +67,8 @@ impl<'a> Ctx<'a> {
     }
     /// street lamps are far smaller than a pixel: visibility is traced and their light added directly to the film. (x, y, radiance*pixels, radius)
     pub fn splats(&self) -> Vec<[f32; 6]> {
-        let cam = &self.sc.cam; let ps = 2.0 * cam.t / cam.w as f32; let mut o = vec![]; for l in &self.sc.lamps { let v = l.p - cam.p; let z = v.dot(cam.f); if z < 2.0 { continue } let (x, y) = (v.dot(cam.r) / z / ps + cam.w as f32 * cam.cx, cam.h as f32 * cam.cy - v.dot(cam.u) / z / ps); if x < -20.0 || y < -20.0 || x > cam.w as f32 + 20.0 || y > cam.h as f32 + 20.0 { continue }
+        let cam = &self.sc.cam; let ps = 2.0 * cam.t / cam.w as f32; let mut o = vec![]; for l in &self.sc.lamps { if l.r < 0.05 { continue } /* hidden in a crown: only its light */ let v = l.p - cam.p; let z = v.dot(cam.f); if z < 2.0 { continue } let (x, y) = (v.dot(cam.r) / z / ps + cam.w as f32 * cam.cx, cam.h as f32 * cam.cy - v.dot(cam.u) / z / ps); if x < -20.0 || y < -20.0 || x > cam.w as f32 + 20.0 || y > cam.h as f32 + 20.0 { continue }
             let dist = v.len(); let d = v / dist; let (a, b) = basis(d); let mut vis = 0.0; for k in 0..6 { let q = l.p + (a * [0.0, 0.8, -0.8, 0.0, 0.5, -0.5][k] + b * [0.0, 0.0, 0.0, 0.8, -0.5, 0.5][k]) * l.r; let w = q - cam.p; let t = w.len(); if !self.sc.blocked(cam.p, w / t, 0.3, t - 0.8) { vis += 1.0 / 6.0 } } if vis <= 0.0 { continue }
-            let (tr, _) = self.sky.haze(cam.p.z, d, dist); let om = ps * ps * (z / dist).powi(3); let e = l.inten(-d) * tr * (vis / (dist * dist) / om); if e.lum() > 1e-4 { o.push([x, y, e.x, e.y, e.z, l.r / dist / ps]) } } o
+            let (tr, _) = self.sky.haze(cam.p.z, d, dist); let om = ps * ps * (z / dist).powi(3); let e = l.inten(-d) * tr * (self.sc.splat * vis / (dist * dist) / om); if e.lum() > 1e-4 { o.push([x, y, e.x, e.y, e.z, l.r / dist / ps]) } } o
     }
 }

@@ -58,6 +58,17 @@ podiums that the official mesh does not contain. Switched off without mesh: 21 (
 Order after a rebuild: `tiles.py` / `lsd_build.py`, `dupfaces.py` (twice), `own.py`, `dedupe.py`, `link_items.py --write`, `check.py`, `check_all.py`, `dark.py`.
 Tools: `check.py` (every model loads, pages present, missing tiles), `check_all.py` (buildings inside their sheet, nothing twice, all files load), `dedupe.py` (each replaced footprint belongs to one model).
 
+### Macau at night (26 Dec)
+- `night.py` holds one definition per Macau model: casino main fronts .5-1.5 of a lit office window with floor lines, fins and edges; entrances and light boxes 1-3; crowns, domes and LED skins 2-4; monuments .6-1. Warm gold base, with the documented accents (see `night.sources` in the index). No signs or logos. `night.py --gz` writes the two Zhuhai models (opera house, Hengqin IFC) into `index_gz.json` (only their `night` entry).
+- Project pages of the lighting designers could not be opened; they were read as search summaries and are marked so. Without a source (q=2, typical everyday light): Wynn Macau, Wynn Palace, Venetian, Grand Lisboa Palace, Hotel Lisboa, Sands, Altira, Bank of China, Four Seasons, L'Arc, Macau Tower and the monuments. StarWorld: LED glass skin documented, colours and pattern typical. Sai Van Bridge is shown in its steady warm yellow light, not in the colour show of 2024.
+- Order after a rebuild: `build.py <slug>`, then `night.py <slug>`; a later run of `src/landmarks_gz/night.py` keeps faces that already have light.
+- New models in `mo_towers.py`, all q=2: StarWorld (161.8 m; block division estimated), L'Arc (213.8 m OSM, 217 m Wikipedia; arch positions estimated), Four Seasons with Grand Suites (156.3 and 86.5 m, podium 26.7 m; window pattern estimated). Not built, because no source gives height and shape: Raffles and Andaz at Galaxy, Lisboeta; Grand Emperor, New Orient Landmark, Rio and Presidente have a height only.
+- Course of light (`course`, `rooms`, `roofs` in `night.py`): stone fronts are brightest just above each cornice and darker at the corners; each window is one lit or dark room; roof edges are kept at about half the level of the first version. These patterns and the share of lit rooms are assumed.
+- Podiums: Galaxy (23.8 m), Venetian (33.1 m), Parisian (34.8 m) and City of Dreams (32.9 m) are now part of the models, outline and height from OSM; cornices and windows are modelled. The pools on the roofs of Galaxy and Studio City have their mapped outline; timber deck, trees, parasols and lamps around them are typical, as is all roof plant, skylights included. No pool is drawn on the Venetian podium: the mapped ones lie beside it.
+- City of Dreams: south front with curving colonnade and light boxes; length and height follow a search summary (illumination Physics), the spacing is estimated.
+- Bridges: a chain of lamps every 10 m along both railings; the spacing is typical, not surveyed.
+- Wynn Macau and Wynn Palace: fountains now stand inside the mapped outline of the Performance Lakes; the former model basins beside them are removed.
+
 ### Bridges
 Tsing Ma, Kap Shui Mun, Ting Kau, Stonecutters: decks, approach viaducts and pylons are official meshes. The official data has no cables: `cables.py` adds them (Highways Department fact sheets: Ting Kau 384 stays,
 Kap Shui Mun 176; Stonecutters 224 stays, Tsing Ma cable sag, anchor heights and hanger spacing are estimated, q=2). The masts of the north and centre Ting Kau tower end at deck level in the official data and are completed after the south tower.
@@ -72,7 +83,7 @@ The index still gives the old triangle count (54,101; the file has 52,881); the 
 | Peak Galleria, Disneyland castle, Festival Walk, Chi Lin (parts without photograph or with a repeating texture) | 3-4 |
 | Bridges (official deck and pylons, cables added) | 4 |
 | PLA building, Ocean Park Tower, lighthouses, quay cranes (procedural) | 3 |
-| Macau (27, procedural) | 3-4 |
+| Macau (30, procedural) | 3-4 |
 | City tiles, photographed buildings | 4 |
 | City tiles, sampled colours | 3 near, 4 at map scale |
 
@@ -94,6 +105,7 @@ The index still gives the old triangle count (54,101; the file has 52,881); the 
 - Night light: extent and levels are typical everyday values (q=2 unless a source is named in the index).
 
 ## Blocked hosts (not used)
+- Macau night light, project pages: www.ledsmagazine.com, www.arc-magazine.com, www.acclaimlighting.com, www.ligman.com (name not resolved in this session; facts from search summaries).
 | host | dataset |
 |---|---|
 | 3d.map.gov.hk | download API of the 3D Visualisation Map |

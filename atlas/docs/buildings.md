@@ -36,6 +36,8 @@ Contract of SPEC.md. `bld_items.npy` sorted by 2 km tile of the bbox centre (row
 - Landmark ids: `replaces` list plus footprints covered ≥ 70 % by the mesh; meshes of bridges never clear buildings. `hk_roofs.py` (after `merge`) applies OSM roof tags matched to official Hong Kong outlines (4,540 roofs).
 - `qa.py [list]` prints overlaps, floating volumes, the 200 most slender buildings and large single extrusions per city; `towers_check.py` compares known towers.
 
+- Planted roofs (`planted.py`, list in `planted.json`): four large roofs that no source tags have roof material 12, judged by eye in the Sentinel-2 mosaic (green at 10 m, NDVI 0.58–0.74) and by their names: Link CentralWalk in Futian, Hong Kong Wetland Park Visitor Centre, the fresh water service reservoirs Tuen Mun North and Sha Tin North. A rule alone does not work: of 488 large footprints that are green in the mosaic, 460 are untagged "industrial" outlines, and most of those looked at are fields. `planted.py apply` has to run again after a rebuild.
+
 ## Height validation
 Two tests on buildings with known height: *spatial hold-out* (all tags of a 2 km cell hidden) and *in-fill* (only the building itself hidden – the usual case in the cities).
 
@@ -91,3 +93,20 @@ The downloads are deleted; `data/raw/buildings_edge/blk` and `feat` are kept, so
 - Seam: 3 doubles removed; 2 pairs still overlap by 75 and 108 m2 (neighbouring houses drawn overlapping in the source). Buildings per 1,000 built-up 10 m cells: 113 in the strip, 137 in the equally wide strip east of it.
 - GBA thins out in the west on both sides of the old edge; there heights come from the model alone (q3).
 - After a new main run, run `append` and `check` again.
+
+## False halls (fields and ponds seen as buildings)
+`src/buildings/fields.py table | local | sat big | sat small | apply` finds machine-detected footprints that are fields, woods or open water in Q4 2023, 2024 and 2025 (10 m satellite mosaics, inner pixels at least 6 m inside the outline). Rows are never deleted or renumbered: a hidden row has `h = h0 = 0`, which every renderer skips.
+- Only rows from machine detection without tag, name, official record, part relation or landmark. OSM and official buildings are never touched, which also protects the planted roofs 1537859, 1181599, 895560 and 851844.
+- Vegetation: NDVI at least 0.40 in each year and 0.55 on average, 10 % quantile at least 0.35, red reflectance at most 0.09, near infrared at least 0.15, local green minus blue at least 27. NDVI alone also hits pale green and cyan painted roofs.
+- Water: NDWI above 0.1 in each year, near infrared below 0.09 (90 % quantile below 0.12).
+- Every hit over 3,000 m2 was looked at; the 24 doubtful ones are in `KEEP`.
+- `data/derived/bld_hidden.npy`: row, kind (1 field, 2 water, 3 measured height), old h and h0, new h. `data/derived/bld_hidden_tiles.json`: tiles touched, from `src/buildings/hidden_tiles.py`. Old files: `data/backup/bld_items_1226`.
+- `canopy_4` is blank under the hidden outlines, so in woodland a treeless patch stays.
+
+| First swap (26 Dec 2026), over 3,000 m2 | Vegetation | Water |
+|---|---|---|
+| hidden rows | 497 | 177 |
+| of 18,150 official and OSM-tagged buildings the rule would hit | 31 (0.17 %) | 8 (0.04 %) |
+
+## Heights measured near KK100
+17 buildings in Luohu (`src/buildings/measured.json`) have heights from own observation, about 4 m uncertainty. `h_source` in `bld_ids.parquet` still names the older source of these rows.

@@ -5,7 +5,7 @@ S0=240                                                     # colour slots 240-25
 PAIR=[(0x4f7d5c,0xa5604a),(0x47708f,0x5a8060),(0xa8674c,0x52785a),(0x557f58,0x3f6350),(0x4a7398,0x99604c)]   # field, surround
 def lut(l):
     for i,(a,b) in enumerate(PAIR):
-        for j,h in enumerate((a,b)): l[S0+2*i+j]=(h>>16&255,h>>8&255,h&255,0 if j else 0)
+        for j,h in enumerate((a,b)): l[S0+2*i+j]=(h>>16&255,h>>8&255,h&255,8)
     l[S0+10]=(228,229,224,0); l[S0+11]=(172,184,170,0)     # line paint, and line paint thinner than a cell
 def frame(g):
     """centre, long axis, length and width of the smallest rectangle around the court"""
@@ -33,7 +33,7 @@ def lines(sport,L,W):
     elif sport==8: o+=[[[0,-b],[0,b]],arc(0,0,1.8,0,360,28)]
     return o
 def ok(cls,sport,L,W): return (cls==6 and L<70 and W>4) or (cls==5 and sport in(2,10) and L>36 and W>18)
-def paint(items,res):
+def paint(items,res,hw=None):
     """items: (polygon, class, sport, seed); returns (geometry, slot) lists for areas and for lines"""
     ar,ln=[],[]
     for g,c,sp,sd in items:
@@ -42,7 +42,7 @@ def paint(items,res):
         n=np.array([-u[1],u[0]]); p=int(sd)%len(PAIR)
         if c==6: ar.append((-1,g.buffer(2.6,join_style='mitre'),S0+2*p+1)); ar.append((0,g,S0+2*p))
         if (sp or c==5) and res<1:
-            for q in lines(sp,L,W): q=np.asarray(q,float); ln.append((shapely.LineString(m+q[:,:1]*u+q[:,1:]*n).buffer(max(.10,res)*.5,cap_style='flat',quad_segs=1),S0+(10 if res<.3 else 11)))
+            for q in lines(sp,L,W): q=np.asarray(q,float); ln.append((shapely.LineString(m+q[:,:1]*u+q[:,1:]*n).buffer(hw or max(.10,res)*.5,cap_style='flat',quad_segs=1),S0+(10 if res<.3 else 11)))
     ar.sort(key=lambda t:t[0]); return [(g,k) for _,g,k in ar],ln
 def furniture(items,zat,obox,pm,hx,far=1100.):
     """items in scene coordinates with the camera at the distance d: (polygon, class, sport, seed, d)"""

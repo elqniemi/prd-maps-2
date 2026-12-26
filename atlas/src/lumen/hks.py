@@ -62,6 +62,21 @@ def symbol(code):
     elif code==115: im=Image.new('L',(48,120),0); ImageDraw.Draw(im).polygon([(1,1),(47,1),(24,119)],outline=255,width=6)
     _c[code]=None if im is None else np.asarray(im)
     return _c[code]
+_p={}
+def symbol_polys(cam,P,A,far=700.):
+    """road symbols as polygons (outline of the drawn symbol, 2.5 cm cells smoothed)"""
+    from rasterio.features import shapes
+    o=[]
+    for i in np.nonzero((P['cls']==50)&(np.hypot(P['x']-cam[0],P['y']-cam[1])<far)&np.isfinite(A['dir']))[0]:
+        c=int(A['sub'][i]); im=symbol(c)
+        if im is None: continue
+        if c not in _p:
+            H,W=im.shape; m=(im>110).astype('u1'); g=shapely.union_all([shapely.geometry.shape(q) for q,v in shapes(np.pad(m,1),mask=np.pad(m,1)>0) if v]); _p[c]=[shapely.transform(q.simplify(.9),lambda v: np.c_[(v[:,0]-1-W/2)/40,(H/2+1-v[:,1])/40]) for q in shapely.get_parts(g) if q.area>12]
+        a=np.radians(float(A['dir'][i])); u=np.array([np.cos(a),np.sin(a)])
+        if c==135: u=np.array([u[1],-u[0]])
+        if c==136: u=np.array([-u[1],u[0]])
+        r=np.array([u[1],-u[0]]); z=np.array([float(P['x'][i]),float(P['y'][i])]); o+=[(shapely.transform(q,lambda v: z+v[:,:1]*r+v[:,1:]*u),201) for q in _p[c]]
+    return o
 def symbols(idx,x0,y1,res,cam,P,A,far=260.):
     n=idx.shape[0]; m=np.nonzero((P['cls']==50)&(np.hypot(P['x']-cam[0],P['y']-cam[1])<far)&np.isfinite(A['dir']))[0]; k_=0
     for i in m:

@@ -24,6 +24,13 @@ def figures(p,near,still,rn,ix):
         used={g[b] for b in B[a]}; kid=not still[q[a]] and D_.shape[1]>1 and D_[a,1]<2.5 and rn.random()<.12 and not used&set(people.RARE); s_=people.RARE if kid else people.STAND if still[q[a]] else W
         o=[k for k in s_ if k not in used] or [k for k in W+people.STAND if k not in people.RARE and k not in used] or s_; g[a]=o[int(rn.integers(len(o)))]
     f[q]=[ix('walker%d'%k) for k in g]; return f
+def kerbstone(c,a,w):
+    """kerbs as sloping bars: both ends stand on the terrain, so that neighbouring pieces meet without steps"""
+    if not len(a): return
+    m=c['pm'](c['hx'](0xb4aea4)); t=a[:,2:4]; e=(a[:,4]+.005)[:,None]; nn=np.stack([-t[:,1],t[:,0]],1); E=[]
+    for s in(-1,1): p=a[:,:2]+t*e*s; z=c['zat'](p[:,0],p[:,1]); E+= [np.c_[p+nn*w,z-.15],np.c_[p+nn*w,z+.15],np.c_[p-nn*w,z+.15],np.c_[p-nn*w,z-.15]]
+    for i,j in((0,1),(1,2),(2,3)): A,B,C_,D=E[i],E[j],E[j+4],E[i+4]; c['add'](np.concatenate([np.stack([A,B,C_],1),np.stack([A,C_,D],1)]),0,m)
+    for o in(0,4): c['add'](np.concatenate([np.stack([E[o],E[o+1],E[o+2]],1),np.stack([E[o],E[o+2],E[o+3]],1)]),0,m)
 def street(c):
     C,O,V,infr,zat,pm,obox,inst,names,rn,hx=[c[k] for k in('C','O','V','infr','zat','pm','obox','inst','names','rn','hx')]; ix=names.index; P,A=c['PTI'],c['PTA']; n={}
     x,y=P['x']-O[0],P['y']-O[1]; d=np.hypot(x-C[0],y-C[1]); fr=infr(x,y,30.); cl=P['cls']; dr=np.where(np.isfinite(A['dir']),np.radians(A['dir']),0.)
@@ -47,7 +54,7 @@ def street(c):
     k=np.nonzero(near&((cl==22)|(cl==3))&(d<1800))[0]
     if len(k):
         h=np.where(P['h'][k]>1.5,P['h'][k]*rn.uniform(.96,1.04,len(k)),7.5*rn.uniform(.85,1.2,len(k))); su=A['sub'][k]; mp=(cl[k]==3)&(A['len'][k]>.5); w=np.where(mp,np.clip(np.nan_to_num(A['len'][k])/.66,h*.45,h*2.4),h*1.05); zt=zat(x[k],y[k])
-        Q=np.c_[x[k],y[k]]-C; al,ac=Q@c['hv'],np.abs(Q@c['rv']); ok=~((al>0)&(al<V.get('clear',70.))&(ac<al*c['T']*1.15+w*.33)&(zt+h>c['cz']-al*.25))&(np.hypot(*Q.T)>w*.33+3)
+        Q=np.c_[x[k],y[k]]-C; al,ac=Q@c['hv'],np.abs(Q@c['rv']); ok=~((al>0)&(al<V.get('clear',70.))&(ac<al*c['T']*1.15+w*.33)&(zt+h>c['cz']-al*.25))&(np.hypot(*Q.T)>w*.33+3)&~c['intr'](x[k],y[k])
         m=np.where(mp&(su==2),7,np.where(mp&(su==4),6,np.where(mp&(su==5),5,np.where(d[k]<V.get('neartrees',170.),16+k%3,k%5)))); inst(np.c_[x[k],y[k],zt-.1][ok],rn.random(ok.sum())*6.28,w[ok],h[ok]*1.06,m[ok],(k%100003)[ok]); n['mapped trees']=int(ok.sum())
     k=np.nonzero(infr(x,y,30.)&(cl==1)&(d<9000)&(d>60))[0]
     if len(k): h=np.where(P['h'][k]>12,P['h'][k],38.); inst(np.c_[x[k],y[k],zat(x[k],y[k])-.5],dr[k],h,h,ix('pylon'),0); n['pylons']=len(k)
@@ -73,7 +80,7 @@ def street(c):
     if HK: # surveyed kerb lines, railings, barriers, planters and walls
         a=HK.kerbs(c['O'],C,KR)
         if len(a):
-            nn=np.stack([-a[:,3],a[:,2]],1); s1=c['gcls'](*(a[:,:2]+nn*.45).T)==2; s2=c['gcls'](*(a[:,:2]-nn*.45).T)==2; m=(s1!=s2)&infr(a[:,0],a[:,1],10.); a=a[m]; z=zat(a[:,0],a[:,1]); obox(np.c_[a[:,:2],z+.04],np.c_[a[:,4]+.01,np.full(len(a),.075),np.full(len(a),.11)],a[:,2],a[:,3],pm(hx(0xb4aea4))); n['surveyed kerbs']=len(a)
+            nn=np.stack([-a[:,3],a[:,2]],1); s1=c['gcls'](*(a[:,:2]+nn*.45).T)==2; s2=c['gcls'](*(a[:,:2]-nn*.45).T)==2; m=(s1!=s2)&infr(a[:,0],a[:,1],10.); a=a[m]; kerbstone(c,a,.075); n['surveyed kerbs']=len(a)
         mt=pm(hx(0x8f9a96),m=2); cn=pm(hx(0xa9a59b)); wl=pm(hx(0xb7b0a2)); fe=pm(hx(0x5d6a62),m=2)
         def run(cls,far,st):
             a=HK.lines(c['O'],C,cls,far,st); return a[infr(a[:,0],a[:,1],10.)] if len(a) else a
@@ -88,7 +95,7 @@ def street(c):
         for cls,h,t,mat,nm in((124,.60,.04,mt,'barrier'),(125,.32,.09,cn,'planter wall'),(129,1.05,.10,wl,'wall'),(127,.1,.3,cn,'sea wall')):
             a=run(cls,KR*2,3.)
             if len(a): bar(a,h,t,.15 if cls==124 else h,mat); n[nm]=len(a)
-    if kb: a=np.concatenate(kb); z=zat(a[:,0],a[:,1]); m=len(a); obox(np.c_[a[:,:2],z+.04],np.c_[np.full(m,1.),np.full(m,.09),np.full(m,.11)],a[:,2],a[:,3],pm(hx(0xb4aea4))); n['kerbs']=m
+    if kb: a=np.concatenate(kb); z=zat(a[:,0],a[:,1]); m=len(a); kerbstone(c,np.c_[a[:,:4],np.full(m,1.)],.09); n['kerbs']=m
     if rl:
         a=np.concatenate(rl); z=zat(a[:,0],a[:,1]); m=len(a); g=pm(hx(0x8f9a96),m=2)
         for h in(.55,1.08): obox(np.c_[a[:,:2],z+h],np.c_[np.full(m,1.),np.full(m,.025),np.full(m,.025)],a[:,2],a[:,3],g)

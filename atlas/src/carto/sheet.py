@@ -2,7 +2,7 @@
   sheet.py info                                     sizes of all sheets, windows and tile ranges for the renderer
   sheet.py tiles                                    tile lists of all grids for the renderer → products/tiles.json
   sheet.py place NAME                               labels for a sheet (place.py)
-  sheet.py panel NAME MODE NIGHT PLANNED B3|all     PDF per panel: trim size + 10 mm paper, crop marks, 3 mm bleed
+  sheet.py panel NAME MODE NIGHT PLANNED B3|all [dpi]     PDF per panel: trim size + 10 mm paper, crop marks, 3 mm bleed
   sheet.py parts NAME MODE NIGHT PLANNED A2|all     the same with the sheet cut into 2 × 2
   sheet.py whole NAME MODE NIGHT PLANNED [dpi]      one PDF when no side is over 5 m
   sheet.py jpg   NAME MODE NIGHT PLANNED WIDTH_PX   one picture
@@ -26,13 +26,21 @@ CREDIT = ['Hong Kong map data from CSDI Portal (portal.csdi.gov.hk), © The Gove
 CREDIT_N = 'VIIRS day/night band, Earth Observation Group (CC BY 4.0)'
 class Sheet:
     def __init__(s, name):
-        c = s.c = dict(margins=[40, 40, 40, 100], band=.77, ribbon_mm=2.4, **{}) | C[name]; s.name = name; s.S = c['S']; s.nc, s.nr = c['panels']; s.pw, s.ph = c['paper']; s.W, s.H = s.nc*s.pw, s.nr*s.ph
+        c = s.c = dict(margins=[40, 40, 40, 152], band=1.23, ribbon_mm=2.4, **({'lines': dict(ribbon_mm=3.8, station=(1.5, 1.7))} if C[name]['S'] < 15 and name != 'proof' else {})) | C[name]; s.name = name; s.S = c['S']; s.nc, s.nr = c['panels']; s.pw, s.ph = c['paper']; s.W, s.H = s.nc*s.pw, s.nr*s.ph
         l, t, r, b = c['margins']; s.w, s.h = s.W-l-r, s.H-t-b; s.ox, s.oy = l, t; g = c['mpp']; u, v = c['centre']
         s.u0 = round((u*1000-s.w*s.S/2)/g)*g; s.v0 = round((v*1000+s.h*s.S/2)/g)*g                       # top left of the picture, on whole pixels
         s.lab = T+'sheets/'+name; s.k = s.S/g                                                            # px per mm
     def product(s):
         os.makedirs(s.lab, exist_ok=True); L = s.layers(); f = s.lab+'/product.json'
-        json.dump(dict(camera=dict(heading=12, phi=55, S=s.S, ve=1., u0=s.u0, v0=s.v0), size_mm=[s.w, s.h], ribbon_mm=s.c['ribbon_mm'], **({'ribbon_r_mm': s.c['ribbon_r_mm']} if 'ribbon_r_mm' in s.c else {}), layers={k: v for k, v in dict(base=L.base, cut=L.cut).items() if v}, out=s.lab), open(f, 'w')); return f
+        json.dump(dict(camera=dict(heading=12, phi=55, S=s.S, ve=1., u0=s.u0, v0=s.v0), size_mm=[s.w, s.h], ribbon_mm=s.c['ribbon_mm'], **({'areas': s.name} if s.S < 15 and s.name != 'proof' else {}), **({'ribbon_r_mm': s.c['ribbon_r_mm']} if 'ribbon_r_mm' in s.c else {}), layers={k: v for k, v in dict(base=L.base, cut=L.cut).items() if v}, out=s.lab), open(f, 'w')); return f
+    def place(s):
+        """labels; city sheets in two runs: larger station names above wider ribbons for the editions with lines, the normal ones for the others"""
+        import subprocess; f = s.product(); run = lambda f: subprocess.run([H_+'run.sh', 'place.py', f], check=True)
+        if 'lines' not in s.c or s.S > 15: return run(f)
+        P = json.load(open(f)); O = []
+        for n, q in (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=12, r0names=1))):
+            q['layers'] = P['layers'] | ({k: v for k, v in (('net', s.layers().net), ('net_cut', s.layers().netc)) if v and os.path.exists(v+'/anchors.json')} if n == 'L' else {}); o = f'{s.lab}/{n}'; os.makedirs(o, exist_ok=True); json.dump(P | q | {'out': o}, open(o+'/product.json', 'w')); run(o+'/product.json'); O.append(open(o+'/labels.jsonl').read())
+        open(s.lab+'/labels.jsonl.t', 'w').write(''.join(O)); os.replace(s.lab+'/labels.jsonl.t', s.lab+'/labels.jsonl')
     def layers(s): return Layers(s.c['layers'])
     def labels(s, mode, pl): return [o for o in sel([json.loads(l) for l in open(s.lab+'/labels.jsonl')], mode, pl)]
     # ---- frame, in sheet mm
@@ -47,7 +55,7 @@ class Sheet:
         O += sub; wt = max(width(s.c['zh'], hz, reg, 'B'), width(s.c['en'], he, 0, 'R'), x-hs*1.4-x0 if sub else 0)
         R_ = 24*b; step = {5: (250, 4), 20: (1000, 5), 110: (5000, 4)}[s.S]; U_ = step[0]/s.S*step[1]
         # credits: one line, wrapped where the sheet is narrower
-        cr = ' · '.join(CREDIT+([CREDIT_N] if night else [])); fs = 3.4*b if s.w > 600 else 1.25; L2 = ['']
+        cr = ' · '.join(CREDIT+([CREDIT_N] if night else [])); fs = 3.4*(b if s.S > 15 else .77) if s.w > 600 else 1.25; L2 = ['']
         for q in cr.split(' '):
             t = (L2[-1]+' '+q).strip()
             if width(t, fs, 0, 'R') > s.w: L2[-1] = L2[-1].rstrip(' ·'); L2.append('' if q == '·' else q)
@@ -86,7 +94,7 @@ class Sheet:
             if l['cls'] == 'hsr': continue
             k = (l['badge'], l['zh'].split(' ')[0], l['colour'])
             if k not in seen: seen.add(k); G.setdefault(l['system'], []).append((l['badge'], l['colour'], l['zh'].split(' ')[0], l['en'], q, hk(l)))
-        HD = dict(HK=('香港', 'Hong Kong'), MO=('澳門', 'Macau'), SZ=('深圳', 'Shenzhen'), GZ=('广州', 'Guangzhou'), FS=('佛山', 'Foshan'), DG=('东莞', 'Dongguan'), IC=('城际铁路', 'Intercity')); E = [e for k in ('HK', 'MO', 'SZ', 'GZ', 'FS', 'DG', 'HZ', 'ZH', 'ZS', 'QY', 'IC') for e in ([HD[k]] if len(G.get(k, [])) > 1 and len(G) > 1 and k in HD else [])+G.get(k, [])+([None] if k not in ('HZ', 'ZH', 'ZS') else [])]; E = E[:-1]+([None, ('', '#3C4650', '高速鐵路' if s.name.startswith(('hk', 'macau', 'proof')) else '高速铁路', 'High-speed rail', 'O' if 'O' in hsr else 'U', s.name.startswith(('hk', 'macau', 'proof')))] if hsr else [])
+        HD = dict(HK=('香港', 'Hong Kong'), MO=('澳門', 'Macau'), SZ=('深圳', 'Shenzhen'), GZ=('广州', 'Guangzhou'), FS=('佛山', 'Foshan'), DG=('东莞', 'Dongguan'), IC=('城际铁路', 'Intercity')); E = [e for k in ('HK', 'MO', 'SZ', 'GZ', 'FS', 'DG', 'HZ', 'ZH', 'ZS', 'QY', 'IC') for e in ([HD[k]] if len(G.get(k, [])) > 1 and len(G) > 1 and k in HD else [])+G.get(k, [])+([None] if k not in ('HZ', 'ZH', 'ZS') else [])]; E = E[:-1]+([None, ('', '#737A80' if s.name == 'overview' else '#3C4650', '高速鐵路' if s.name.startswith(('hk', 'macau', 'proof')) else '高速铁路', 'High-speed rail', 'O' if 'O' in hsr else 'U', s.name.startswith(('hk', 'macau', 'proof')))] if hsr else [])
         states = {e[4] for e in E if e and len(e) == 6}; reg = 1 if s.name.startswith(('hk', 'macau', 'proof')) else 0
         key = [('O', ('營運中', '运营'), 'Open')]*('U' in states or 'P' in states)+[('U', ('興建中', '在建'), 'Under construction')]*('U' in states)+[('P', ('規劃中', '规划'), 'Planned')]*('P' in states)
         from text import on
@@ -114,7 +122,7 @@ class Sheet:
                         c = '#5F7A8A'; q = {'O': [(0, 1)], 'U': [(0, .30), (.36, .66), (.72, 1)], 'P': [(.02, .14), (.24, .36), (.46, .58), (.68, .80), (.90, 1)]}[e[0]]; put.append(['r', x, y+h*.22, bw, h*.56, h*.28, 'white', c if e[0] == 'O' else None, h*.05, None]); put += [['r', x+a*bw, y+h*.29, (d-a)*bw, h*.42, h*.21 if e[0] == 'O' else h*.04, c, None, 0, None] for a, d in q]
                     elif e[0]:
                         w = width(e[0], h*.78, 0, 'B'); st = e[4]; put.append(['r', x+h*.04, y+h*.02, bw-h*.08, h*.96, h*.16, e[1] if st == 'O' else 'plate', None if st == 'O' else e[1], h*.09, [h*.22, h*.14] if st == 'P' else None]); put.append(['t', x+(bw-w)/2, y+h*.5+h*.285, h*.78, 'B', 0, e[0], on(e[1] if len(e[1]) > 4 else '#'+''.join(v*2 for v in e[1][1:])) if st == 'O' else 'ink', 0, None])
-                    else: put.append(['r', x, y+h*.28, bw, h*.44, h*.22, e[1], 'white' if e[1] == '#3C4650' else None, h*.05, None])
+                    else: put.append(['r', x, y+h*.28, bw, h*.44, h*.22, e[1], 'white' if e[1] in ('#3C4650', '#737A80') else None, h*.05, None])
                     put.append(['t', x+bw+h*.45, y+h*.87, h, 'M', r, zh, 'ink', 0, None]); put.append(['t', x+bw+h*.45+wz+h*.4, y+h*.87, h*.82, 'R', 0, en, 'soft', 0, None])
                 x += cw+h*1.4
             return x-h*1.4-x0
@@ -138,14 +146,15 @@ def _pdf(f, w, h, title):
     st = skia.FILEWStream(f); m = skia.PDF.Metadata(); m.fTitle = title; m.fRasterDPI = 300; return st, skia.PDF.MakeDocument(st, m)
 K = 72/25.4
 def fname(s, mode, night, pl): return f"{s.name}_{mode}{'_planned' if pl else ''}_{'night' if night else 'day'}"
-def panel(s, mode, night, pl, which):
+def panel(s, mode, night, pl, which, dpi=None):
+    kq = min(1., dpi/25.4/s.k) if dpi else 1.
     o = A+f'out/final/{s.name}/panels_{fname(s, mode, night, pl)}/'; os.makedirs(o, exist_ok=True); L = s.labels(mode, pl)
     for j in range(s.nr):
         for i in range(s.nc):
             n = 'ABCDEFGHIJKLMNOP'[j]+str(i+1)
             if which not in ('all', n): continue
             x, y = i*s.pw, j*s.ph; W, H = s.pw+2*MARK, s.ph+2*MARK; f = o+f'{s.name}_{n}.pdf'; st, doc = _pdf(f+'.part', W, H, f"{s.c['en']} {n}"); cv = doc.beginPage(W*K, H*K); cv.scale(K, K)
-            cv.save(); cv.translate(MARK-x, MARK-y); r = (x-BLEED, y-BLEED, x+s.pw+BLEED, y+s.ph+BLEED); cv.clipRect(skia.Rect.MakeLTRB(*r)); s.page(cv, r, mode, night, pl, L); cv.restore()
+            cv.save(); cv.translate(MARK-x, MARK-y); r = (x-BLEED, y-BLEED, x+s.pw+BLEED, y+s.ph+BLEED); cv.clipRect(skia.Rect.MakeLTRB(*r)); s.page(cv, r, mode, night, pl, L, kq); cv.restore()
             m = []; e = MARK-BLEED-1                                                                       # crop marks and panel number stay outside the trim
             for cx, sx in ((MARK, -1), (W-MARK, 1)):
                 for cy, sy in ((MARK, -1), (H-MARK, 1)): m += [['l', '#000000', .15, [[cx+sx*(BLEED+1), cy], [cx+sx*MARK*.95, cy]]], ['l', '#000000', .15, [[cx, cy+sy*(BLEED+1)], [cx, cy+sy*MARK*.95]]]]
@@ -207,11 +216,11 @@ if __name__ == '__main__':
     elif a[0] == 'tiles': tilelists()
     else:
         s = Sheet(a[1])
-        if a[0] == 'place': import subprocess; subprocess.run([H_+'run.sh', 'place.py', s.product()], check=True)
+        if a[0] == 'place': s.place()
         else:
             m, n, p = a[2], int(a[3]), int(a[4])
             if a[0] == 'parts': s.nc = s.nr = 2; s.pw, s.ph = s.W/2, s.H/2
-            if a[0] in ('panel', 'parts'): panel(s, m, n, p, a[5])
+            if a[0] in ('panel', 'parts'): panel(s, m, n, p, a[5], float(a[6]) if len(a) > 6 else None)
             elif a[0] == 'overlay': overlay(s, m, n, p)
             elif a[0] == 'png': png(s, m, n, p)
             elif a[0] == 'whole': whole(s, m, n, p, float(a[5]) if len(a) > 5 else None)

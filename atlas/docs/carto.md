@@ -9,7 +9,7 @@ SLOT_SHORT=1 SLOT_MEM=1500 src/common/slot.sh python3 src/carto/gather.py      #
 src/carto/run.sh sheet.py info                       # sheets, windows, sizes
 src/carto/run.sh sheet.py tiles                      # tile lists for the renderer → src/carto/products/tiles.json
 src/carto/run.sh sheet.py place NAME                 # labels of a sheet → data/tmp_carto/sheets/NAME/labels.jsonl
-src/carto/run.sh sheet.py panel NAME MODE NIGHT PLANNED B3|all
+src/carto/run.sh sheet.py panel NAME MODE NIGHT PLANNED B3|all    # parts instead of panel: the sheet cut into 2 × 2 at full resolution
 src/carto/run.sh sheet.py whole|overlay|png NAME MODE NIGHT PLANNED ;  sheet.py jpg NAME MODE NIGHT PLANNED WIDTH
 src/carto/run.sh missing.py NAME ;  overlaps.py NAME…   # stations without a name; names that cover each other
 src/carto/run.sh flat.py PRODUCT.json K MODE NIGHT PLANNED out.png [X Y W H]    # draft on plain ground before the picture exists; where.py gives the window of a station
@@ -46,6 +46,9 @@ other labels block. Order: large landmarks' roofs, exits and platforms (to 1:10,
 the renderer) is left out; exits behind buildings are drawn dimmed. A building drawn as glass while stations are open has a lighter name at its foot in L and R and its usual name at the roof in L0 and R0; names of removed buildings are left out in L and R. Labels that exist only with or only without openings do not block each other. Sizes in mm and lowest rank per scale are in table `KIND`.
 Stations at 1:50,000 and smaller: large interchanges first, then city names, other metro and rail stations, then trams, light rail and future stations. A metro station without room gets smaller type, a longer line, then the place of a
 neighbour that finds another one, at last its Chinese name alone; trams and light rail may stay without a name. Best-known towers (`LAND`) are named on every scale if there is room.
+Overview (`anneal.py`): all station names are placed together. Each station gets a list of places (type size, side, leader up to 11.5 mm that touches no name or foreign marker and crosses at most one ribbon); simulated annealing with a fixed seed looks for the cheapest
+choice on the whole sheet, then important names without room take the place that costs their neighbours least. Classes: 3 interchanges, high-speed stations, line ends, well-known stops (`KNOWN`), never left out; 2 other open metro stations; 1 trams, light rail, future stations. A name stands in both languages
+or not at all. The program prints `important without full name`, which has to be empty. Districts and quarters are set in small spaced grey type there.
 Markers: one per station, drawn here and not by the renderer: circle for one stop, white capsule with dark edge along the stops of a complex (planned stops only in planned editions). Stops more than 450 m apart are not joined. No marker over a shown opening.
 Openings: every `data/stations/mesh/*_cut.json`; the station is found by its slug in rail.json, otherwise the nearest one within 200 m. Tags take position and termini from the renderer's `anchors.json`, before that exists from rail.json; up to two termini per direction, ring lines show the next station.
 Names of mapped areas (parks, water, campuses …) at 1:20,000 and larger: the place where the text covers most of the area's own open ground, judged from its outline and the renderer's height tiles; without tiles only the outline counts, so sheets are placed again once the tiles exist. Parks of 50 m radius and more come before buildings at 1:5,000.
@@ -66,6 +69,9 @@ Sheet picture = whole pixels of the grid. Panels: A0 trim, 10 mm paper around it
 Wall map: tiles more than 11 km from every line and station are rendered at 3.2 instead of 1.6 m/px. Overview is 1:110,000 because the network does not fit on 4A0 at 1:100,000.
 Whole-sheet PDFs: picture as JPEG blocks of 2048 px, quality `CARTO_Q` (91), full colour resolution only in blocks with ribbons or tracks; names and frame are vectors.
 Grading (`grade.py`, values in `products/grade.json`): overview at full strength, wall at a third, city sheets none; the renderer's tiles are not changed. `run.sh grade.py prep overview` builds the reduced fields (1/8: night glow of 200 m and 1 km, day relief from the elevation model, water) in `data/derived/carto_grade/overview` and must run again after new overview tiles; the wall uses the same fields. Order: picture, grading, ribbons (thin dark edge at night), names. Water comes from the renderer's `_w.png`.
+City sheets (`products/grade_city.json`): day unchanged, night a light version: more light from lamps, windows and signs and a narrow glow, dark land and water as rendered.
+Lines editions of the overview (`products/grade_lines.json`): after grading the ground is calmed (night: light 55 %, half the saturation; day: 65 % saturation, 80 % contrast; water keeps its colour) and at night the ribbons light their surroundings in their own colour. Wider ribbons come from the
+renderer's folder `lines2` (`net` in `layers.json`): metro 1.6 mm, high-speed and intercity rail 0.9 mm below everything else. The editions without lines use `real` (`tracks`): thin tracks 0.8 and 0.55 mm, translucent below ground, solid on the surface, with one thin edge, white by day, dark at night.
 Missing tiles are filled with a flat colour. `shenzhen-xl` (6×3) is `shenzhen` (6×2) with one more row in the north; both use the same tiles.
 
 ## Viewer

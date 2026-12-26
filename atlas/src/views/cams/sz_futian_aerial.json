@@ -20,5 +20,10 @@
   0.046,
   0.034
  ],
- "vis_day": 140000
+ "vis_day": 230000,
+ "clutter": 2600,
+ "glow": 1.6,
+ "ev_day": 0.84,
+ "con_day": 1.22,
+ "mood": "skyline"
 }

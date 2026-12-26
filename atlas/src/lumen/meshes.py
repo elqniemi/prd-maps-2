@@ -9,7 +9,7 @@ class PM:
         if k not in s.d: s.d[k]=len(s.l); s.l.append(k)
         return s.d[k]
     def many(s,c,e,m,seed=0):
-        c=np.array(c,float); a=np.c_[np.where(c<.1,np.round(c,3),np.round(c/.02)*.02),np.round(e,2),m,np.full(len(m),seed)]; u,i=np.unique(a,axis=0,return_inverse=True); j=np.array([s(q[:3],q[3:6],q[6],q[7]) for q in u]); return j[i.ravel()]
+        c=np.array(c,float); a=np.c_[np.where(c<.1,np.round(c,3),np.round(c/.02)*.02),np.where(np.max(e,1,keepdims=True)<.12,np.round(np.round(np.asarray(e,float)/.002)*.002,3),np.round(e,2)),m,np.full(len(m),seed)]; u,i=np.unique(a,axis=0,return_inverse=True); j=np.array([s(q[:3],q[3:6],q[6],q[7]) for q in u]); return j[i.ravel()]
     def save(s,p): a=np.zeros(len(s.l),dtype=[('c','f4',3),('e','f4',3),('m','u4'),('s','u4')]); z=np.array(s.l,float); a['c']=z[:,:3]; a['e']=z[:,3:6]; a['m']=z[:,6]; a['s']=z[:,7]; a.tofile(p)
 def hx(h): c=np.array([h>>16&255,h>>8&255,h&255])/255.; return tuple(np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4))
 def box(x0,y0,z0,x1,y1,z1,p,tx=0,ty=0):
@@ -37,7 +37,7 @@ def crown(rn,kind,pm):
         n=int(64 if kind!='cone' else 46); u=rn.normal(size=(n,3)); u/=np.linalg.norm(u,axis=1)[:,None]; u=u[u[:,2]>-.75]; n=len(u); C=c+u*np.array([r,r,h])*rn.uniform(.80,1.04,(n,1)); N=u+rn.normal(size=(n,3))*.45; N/=np.linalg.norm(N,axis=1)[:,None]; t=np.cross(N,rn.normal(size=(n,3))); t/=np.linalg.norm(t,axis=1)[:,None]; b=np.cross(N,t); s=rn.uniform(.030,.055,(n,1))*(r/.16); q=[C-t*s-b*s*.6,C+t*s*.9-b*s*.7,C+t*s+b*s*.8,C-t*s*.8+b*s]; mid=C+N*s*.35
         for i in range(4): T.append(np.stack([q[i],q[(i+1)%4],mid],1)); P.append(np.array(pl)[rn.integers(0,4,n)])
     L.append((np.concatenate(T),np.concatenate(P))); return join(L)
-def crown_near(rn,kind,pm):
+def crown_near(rn,kind,pm,bare=None):
     """tree for the first 160 m: limbs, many small sprays of leaves; crown starts at a quarter of the height"""
     L=[]; bark=pm(hx(0x5f5042)); pl=np.array([pm(hx(c),m=5) for c in(0x4b7538,0x587f40,0x3d6432,0x68894c,0x466b3a)]); n,R,zc,zh={'broad':(30,.33,.62,.25),'round':(22,.23,.58,.30),'tall':(20,.15,.56,.36),'cone':(22,.2,.55,.3)}[kind]
     def limb(a,b,r0,r1):
@@ -48,10 +48,43 @@ def crown_near(rn,kind,pm):
     if kind=='cone': lob=[(np.array([np.cos(i*2.399)*(1-i/n)*.13,np.sin(i*2.399)*(1-i/n)*.13,.16+.80*i/n]),.035+.085*(1-i/n)) for i in range(n)]
     if kind=='tall': lob=[(c+[0,0,rn.uniform(-.10,.14)],r*.92) for c,r in lob]
     for i in range(0,n,3): c=lob[i][0]; m=f+(c-f)*.5+np.array([0,0,-.03]); limb(f,m,.010,.006); limb(m,c,.006,.002)
+    if bare is not None: bare+=lob; return join(L)
     T=[];P=[]
     for c,r in lob:
         k=300; u=rn.normal(size=(k,3)); u/=np.linalg.norm(u,axis=1)[:,None]; u=u[u[:,2]>-.7]; k=len(u); C=c+u*np.array([r,r,r*.72])*(rn.random((k,1))**.35); N=u*.7+rn.normal(size=(k,3))*.6+[0,0,.4]; N/=np.linalg.norm(N,axis=1)[:,None]; t=np.cross(N,rn.normal(size=(k,3))); t/=np.linalg.norm(t,axis=1)[:,None]; b=np.cross(N,t); s=rn.uniform(.0085,.0155,(k,1)); a0=C-b*s*1.3; a1=C+t*s*.62-b*s*.1-N*s*.18; a2=C+b*s*1.3-N*s*.4; a3=C-t*s*.62-b*s*.1-N*s*.18; m=pl[rn.integers(0,5,k)]; T+= [np.stack([a0,a1,a2],1),np.stack([a0,a2,a3],1)]; P+= [m,m]
     L.append((np.concatenate(T),np.concatenate(P))); return join(L)
+def crown_fine(rn,kind,pm):
+    """tree for the first 250 m of the large pictures: five times as many leaves as crown_near, each half as long, folded along the middle and bent"""
+    L=[]; T0,P0=crown_near(rn,kind,pm,L); T=[];P=[]; pl=np.array([pm(hx(c),m=5) for c in(0x4b7538,0x587f40,0x3d6432,0x68894c,0x466b3a,0x5b7c36)])
+    for c,r in L:
+        k=1700; u=rn.normal(size=(k,3)); u/=np.linalg.norm(u,axis=1)[:,None]; u=u[u[:,2]>-.7]; k=len(u); tw=rn.integers(0,90,k); q=rn.normal(size=(90,3))*.10   # leaves sit in tufts on twigs
+        C=c+(u*(rn.random((k,1))**.33)*.93+q[tw])*np.array([r,r,r*.72]); N=u*.7+rn.normal(size=(k,3))*.5+[0,0,.45]; N/=np.linalg.norm(N,axis=1)[:,None]; t=np.cross(N,rn.normal(size=(k,3))); t/=np.linalg.norm(t,axis=1)[:,None]; b=np.cross(N,t); s=rn.uniform(.0040,.0072,(k,1)); a0=C-b*s*1.5; a4=C+b*s*1.5-N*s*.9; mi=C+b*s*.1-N*s*.12; a1=C+t*s*.62+N*s*.16; a3=C-t*s*.62+N*s*.16; m=pl[rn.integers(0,6,k)]
+        T+= [np.stack([a0,a1,mi],1),np.stack([a1,a4,mi],1),np.stack([a4,a3,mi],1),np.stack([a3,a0,mi],1)]; P+= [m]*4
+    return join([(T0,P0),(np.concatenate(T),np.concatenate(P))])
+def crown_open(rn,kind,pm):
+    """light crown close to the camera: limbs and twigs that end in feathered sprays of leaflets, open towards the edge, closed towards the middle"""
+    L=[]; T0,P0=crown_near(rn,kind,pm,L); T=[];P=[]; pl=np.array([pm(hx(c),m=5) for c in(0x4b7538,0x587f40,0x3d6432,0x68894c)]); bark=pm(hx(0x5f5042)); mid=np.mean([c for c,r in L],0)
+    for c,r in L:
+        for j in range(int(rn.integers(9,14))):
+            e=c+rn.normal(size=3)*np.array([r,r,r*.7])*.62; d=e-mid; d/=np.linalg.norm(d)+1e-9; w=np.cross(e-c,[.2,.3,1.]); w/=np.linalg.norm(w); T.append(np.array([[c-w*.0018,c+w*.0018,e]])); P.append(np.full(1,bark))
+            for v in range(6): # sprays: a stem of .3 m, leaflets in pairs, tips hanging
+                a=d*.8+rn.normal(size=3)*.75; a/=np.linalg.norm(a); l=rn.uniform(.030,.052); k=8; u=np.linspace(.15,1.,k)[:,None]; S=e+a*l*u-np.array([0,0,1.])*(l*.45*u**2); n=np.cross(a,rn.normal(size=3)); n/=np.linalg.norm(n); m=pl[rn.integers(0,4)]; T.append(np.array([[e-n*.0007,e+n*.0007,S[-1]]])); P.append(np.full(1,bark))
+                for g in(-1,1): q=(n*g+a*.75)[None]*np.ones((k,1))+rn.normal(size=(k,3))*.16-[0,0,.18]; q/=np.linalg.norm(q,axis=1)[:,None]; s_=rn.uniform(.011,.016,(k,1))*(1.05-.35*u); f_=np.cross(q,a+rn.normal(size=(k,3))*.5); f_/=np.linalg.norm(f_,axis=1)[:,None]; h_=S+q*s_*.45; tip=S+q*s_; T+=[np.stack([S,h_+f_*s_*.17,tip],1),np.stack([S,tip,h_-f_*s_*.17],1)]; P+=[np.full(k,m)]*2
+    return join([(T0,P0),(np.concatenate(T),np.concatenate(P))])
+def palm_near(rn,pm):
+    """palm with feathered fronds: every leaflet is a narrow bent strip"""
+    L=[]; bark=pm(hx(0x7a7064)); rib=pm(hx(0x6f8040)); pl=np.array([pm(hx(c),m=5) for c in(0x4d7a34,0x5b8a3e,0x446c30)]); A=np.linspace(0,2*np.pi,8)
+    for z0,z1,r0,r1 in((0,.06,.026,.017),(.06,.55,.017,.014),(.55,.74,.014,.013),(.74,.82,.016,.010)):
+        for p,q in zip(A[:-1],A[1:]): e=lambda w,r,z: np.array([np.cos(w)*r,np.sin(w)*r,z]); L.append(quad(e(p,r0,z0),e(q,r0,z0),e(q,r1,z1),e(p,r1,z1),bark if z0<.7 else rib))
+    T=[];P=[]
+    for i in range(24):
+        a=i*2.399+rn.random()*.3; e=1.25-1.65*(i/24)+rn.normal()*.08; l=rn.uniform(.30,.38); d=np.array([np.cos(a),np.sin(a),0]); s=np.array([-d[1],d[0],0]); f=lambda t: np.array([0,0,.815])+d*(l*t*np.cos(e*.7))+np.array([0,0,1.])*(l*t*np.sin(e)-.50*l*t*t*1.5); pt=[f(t) for t in np.linspace(0,1,9)]
+        for p,q in zip(pt[:-1],pt[1:]): L.append(quad(p-s*.0022,p+s*.0022,q+s*.0016,q-s*.0016,rib))
+        for t in np.linspace(.10,.99,46):
+            c=f(t); g=f(min(t+.02,1.02))-c; g/=np.linalg.norm(g); w=.105*np.sin(np.pi*min(.16+.80*t,1))**.7+.012
+            for sg in(-1,1):
+                o=g*.62+s*sg*.80+np.array([0,0,.22]); o/=np.linalg.norm(o); m1=c+o*w*.55; m2=c+o*w+np.array([0,0,-w*.42]); h=g*.0042; k=pl[rn.integers(0,3)]; T+= [np.stack([c-h*.6,c+h*.6,m1+h]),np.stack([c-h*.6,m1+h,m1-h]),np.stack([m1-h,m1+h,m2])]; P+= [k]*3
+    L.append((np.array(T),np.array(P))); return join(L)
 def vehicle(kind,pm,left):
     """x forward, metres. body paint = material with seed 1 (colour chosen per instance)"""
     gl=pm((.03,.035,.04),m=1); ty=pm((.02,.02,.022)); hl=pm((.8,.8,.8),(60,56,48)); tl=pm((.4,.02,.02),(9,.35,.15)); L=[]
@@ -128,4 +161,9 @@ def make(pm,left):
     for k,m in zip(people.NAMES,people.people(pm)): M.append(m); names.append(k)   # detailed figures for close views
     for k,m in zip(vehicles.NAMES,vehicles.vehicles(pm,left)): M.append(m); names.append(k)   # vehicles for close views
     for k in('tall','cone'): M.append(crown_near(rn,k,pm)); names.append('near_'+k)
+    for i,k in enumerate(('broad','broad','round','tall','cone')): M.append(crown_fine(rn,k,pm)); names.append('fine%d'%i)
+    M.append(palm_near(rn,pm)); names.append('near_palm')
+    for i,k in enumerate(('broad','round')): M.append(crown_open(np.random.default_rng(21+i),k,pm)); names.append('open%d'%i)
+    import boats
+    for k,m in zip(boats.NAMES,boats.boats(pm)): M.append(m); names.append(k)   # moored craft
     return M,names

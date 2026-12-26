@@ -120,8 +120,15 @@ impl<'a> Tile<'a> {
             let p0 = self.planes.len() as u32; let rh = (if it.roofh > 0.05 { it.roofh as f64 } else { (hw * 0.55).min(4.5) }).min(it.h as f64 * 0.8) * veb; let mut roof = it.roof; if roof > 0 && roof < 4 { // concave roofs = minimum of planes
                 let mut pl = |nx: f64, ny: f64, half: f64, ridge: f64| { let k = rh / (half - ridge).max(0.3); self.planes.push([-nx * k, -ny * k, hi - rh + k * half + k * (nx * bx + ny * by)]) };
                 match roof { 1 => { pl(-ay, ax, hw, 0.0); pl(ay, -ax, hw, 0.0) } 2 => { pl(-ay, ax, hw, 0.0); pl(ay, -ax, hw, 0.0); pl(ax, ay, hl, (hl - hw).max(0.0)); pl(-ax, -ay, hl, (hl - hw).max(0.0)) } _ => { pl(-ay, ax, hw, 0.0); pl(ay, -ax, hw, 0.0); pl(ax, ay, hl, 0.0); pl(-ax, -ay, hl, 0.0) } } } else if roof != 4 { roof = 0 }
+            /* planted: lawn, paths and shrubs (roof material 12) */ if roof == 0 && it.cls != 12 && w.battr.as_ref().map_or(false, |a| a.u1(i, "rmat") == 12) { roof = 5 }
             let np = self.planes.len() as u32 - p0; let sd = it.seed ^ hash2((cx * 2.0) as i32, (cy * 2.0) as i32, 61); if it.fc == [0; 3] { if let Some(q) = crate::facade::district(it.cls, it.h, sd, cx as f64, cy as f64) { it.fc = q } } let bd = Bld { item: i as u32, r0, nr: self.rings.len() as u32 - r0, zb, lo, hi: if roof == 4 { hi - rh } else { hi }, p0, np, h: it.h, cls: it.cls, seed: sd, fc: it.fc, rc: it.rc, cx: bx, cy: by, ax: ax as f32, ay: ay as f32, hl: hl as f32, hw: hw as f32, area: (a2.abs() * 0.5) as f32, unit: 0, roof };
-            if gls { if it.h >= 14.0 { self.glass.push(bd) } continue } self.blds.push(bd); if bd.cls == 12 { self.site(bd, self.gds, veb); continue } if w.cfg.layers.rooftop && roof == 0 { self.units(bd, self.gds, veb) } }
+            if gls { if it.h >= 14.0 { self.glass.push(bd) } continue } self.blds.push(bd); if bd.cls == 12 { self.site(bd, self.gds, veb); continue } if w.cfg.layers.rooftop && roof == 0 { self.units(bd, self.gds, veb) } if w.cfg.layers.trees && roof == 5 { self.planted(bd, self.gds, veb) } }
+    }
+    /// shrubs and small trees on a planted roof, in groups, off the paths and away from the edge
+    fn planted(&mut self, b: Bld, ds: f64, veb: f64) {
+        if ds > 1.2 || b.area < 400.0 || b.h < 5.0 { return } let rings: Vec<Vec<(f64, f64)>> = (b.r0..b.r0 + b.nr).map(|k| { let (s, n, _) = self.rings[k as usize]; self.pts[s as usize..(s + n) as usize].to_vec() }).collect(); let (ax, ay) = (b.ax as f64, b.ay as f64); let c = 5.0; let (nx, ny) = ((b.hl as f64 / c).ceil() as i32, (b.hw as f64 / c).ceil() as i32); if nx as i64 * ny as i64 > 20000 { return }
+        for i in -nx..=nx { for j in -ny..=ny { let h = hash2(i, j, b.seed); let (a, o) = ((i as f64 + 0.7 * f01(h) as f64) * c, (j as f64 + 0.7 * f01(hash1(h)) as f64) * c); let (x, y) = (b.cx + ax * a - ay * o, b.cy + ay * a + ax * o); if f01(hash1(h ^ 0x31)) > 0.10 + 0.85 * smooth(0.50, 0.62, vnoise(x as f32 / 19.0, y as f32 / 19.0, b.seed)) { continue } let r = 0.9 + 1.5 * f01(hash1(h ^ 0x77)).powi(2) as f64; if !inside(&rings[0], x, y) || rings[1..].iter().any(|q| inside(q, x, y)) || rings.iter().any(|q| ring_dist(q, x, y) < 6.4 + r) || crate::facade::roof_path(&b, a as f32, o as f32) < r as f32 + 0.3 { continue }
+            let rz = r * 0.9 * veb; self.trees.push(Tree { x, y, z: b.hi + rz * 0.75, r: r as f32, rz: rz as f32, seed: h, kind: 0 }) } }
     }
     /// building site: column stubs, a hoist and, for large footprints, a tower crane
     fn site(&mut self, b: Bld, ds: f64, veb: f64) {
@@ -307,3 +314,6 @@ pub fn stroke(v: &View, a: [f32; 3], b: [f32; 3], hw: f32, mut f: impl FnMut(usi
     for i in i0..i1 { let x = i as f64 + 0.5; // clip the column to the slab around the segment
         let (mut lo, mut hi) = (ay.min(by) - m, ay.max(by) + m); if dx.abs() > 1e-9 { let yc = ay + (x - ax) * dy / dx; let e = m * (l2.sqrt() / dx.abs()); lo = lo.max(yc - e); hi = hi.min(yc + e) } let j0 = lo.floor().max(0.0) as i64; let j1 = (hi.ceil() as i64).min(v.ny as i64);
         for j in j0..j1 { let y = j as f64 + 0.5; let t = (((x - ax) * dx + (y - ay) * dy) / l2).clamp(0.0, 1.0); let (ex, ey) = (x - ax - dx * t, y - ay - dy * t); let d = (ex * ex + ey * ey).sqrt() - r; if d < 1.0 { f(i as usize * v.ny + j as usize, d as f32) } } } }
+
+/// distance to the line of a closed ring
+fn ring_dist(p: &[(f64, f64)], x: f64, y: f64) -> f64 { let mut m = f64::MAX; let mut a = p[p.len() - 1]; for &q in p { let (dx, dy) = (q.0 - a.0, q.1 - a.1); let f = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0); m = m.min((x - a.0 - f * dx).hypot(y - a.1 - f * dy)); a = q } m }

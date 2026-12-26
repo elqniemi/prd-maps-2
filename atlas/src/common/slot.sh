@@ -1,5 +1,6 @@
 #!/bin/bash
 # usage: slot.sh cmd args…   runs cmd in one of 2 machine-wide slots for heavy jobs.
+# SLOT_SHORT=1 also uses slot 2 while no heavy job is waiting.
 # SLOT_SHORT=1: extra lane for jobs under ~10 min that others wait for (1 at a time, stopped after 15 min).
 # data/locks/prio: while this file exists, only commands matching its regular expression (one line) may start in slots 1 and 2.
 # SLOT_MEM (MB, default 3000): expected peak. The job starts only when that much + 700 MB is available; a guard stops it if it grows beyond SLOT_MEM*1.3.
@@ -7,14 +8,16 @@ A=/home/user/prd-atlas/data/locks; mkdir -p $A; M=${SLOT_MEM:-3000}; L='1 2'; T=
 avail(){ awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 # first come, first served: every waiting job holds a ticket (time.pid); only the oldest living, allowed one of its lane may start.
 Q=$A/queue_${L// /}; mkdir -p $Q; K=$Q/$(date +%s%N).$$; echo "$*" >$K; trap 'rm -f "$K"' EXIT
-first(){ local t p; for t in $(ls $Q | sort -n); do p=${t##*.}; [ "$Q/$t" = "$K" ] && return 0
+# data/locks/first: while this file exists, waiting jobs matching its regular expression go ahead of the others in their lane.
+order(){ local a; if [ -s $A/first ]; then a=$(cd $Q && grep -lE -- "$(cat $A/first)" * 2>/dev/null | sort -n); echo "$a"; ls $Q | sort -n | grep -vxF -- "${a:-none}"; else ls $Q | sort -n; fi; }
+first(){ local t p; for t in $(order); do p=${t##*.}; [ "$Q/$t" = "$K" ] && return 0
   kill -0 $p 2>/dev/null || { rm -f "$Q/$t"; continue; }
   if [ -z "$SLOT_SHORT" ] && [ -s $A/prio ] && ! grep -qE -- "$(cat $A/prio)" "$Q/$t" 2>/dev/null; then continue; fi; return 1; done; return 0; }
 tree(){ local p; echo "$1"; for p in $(pgrep -P "$1"); do tree "$p"; done; }
-while :; do if [ -z "$SLOT_SHORT" ] && [ -s $A/prio ] && ! grep -qE -- "$(cat $A/prio)" <<<"$*"; then sleep 5; continue; fi; first || { sleep 3; continue; }; for i in $L; do exec 9>$A/slot$i
+while :; do if [ -z "$SLOT_SHORT" ] && [ -s $A/prio ] && ! grep -qE -- "$(cat $A/prio)" <<<"$*"; then sleep 5; continue; fi; first || { sleep 3; continue; }; X=; [ -n "$SLOT_SHORT" ] && [ -z "$(ls $A/queue_12)" ] && [ ! -s $A/prio ] && X=2; for i in $L $X; do exec 9>$A/slot$i
   if flock -n 9; then
     if [ "$(avail)" -ge $((M+700)) ]; then
-      rm -f "$K"; nice -n 10 "$@" 9>&- & J=$!; S0=$SECONDS
+      rm -f "$K"; nice -n $((10-$(nice))) "$@" 9>&- & J=$!; S0=$SECONDS
       while kill -0 $J 2>/dev/null; do
         R=0; for p in $(tree $J); do r=$(awk '/RssAnon/{print int($2/1024)}' /proc/$p/status 2>/dev/null); R=$((R+${r:-0})); done
         if [ $R -gt $((M*13/10)) ]; then echo "slot.sh: stopped, job uses $R MB, declared SLOT_MEM=$M" >&2; kill $(tree $J) 2>/dev/null; wait $J; exit 137; fi

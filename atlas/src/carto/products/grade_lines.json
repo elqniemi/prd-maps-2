@@ -1,1 +1,1 @@
-{"night": {"light": 0.55, "saturation": 0.5, "tint": [0.97, 1.0, 1.06], "glow": 1.1, "sigma_px": 26}, "day": {"saturation": 0.65, "contrast": 0.8, "centre": 0.86}}
+{"night": {"light": 0.55, "saturation": 0.5, "tint": [0.97, 1.0, 1.06], "glow": 1.1, "sigma_px": 26}, "day": {"saturation": 0.63, "contrast": 0.66, "centre": 0.92, "halo": 0.62, "halo_px": 40, "halo_colour": [0.955, 0.955, 0.94], "halo_water": 0.45}}

@@ -14,12 +14,15 @@
   262,
   25
  ],
- "dusk": 0.85,
+ "dusk": 0.5,
  "body": [
   0.01,
   0.04,
   0.044
  ],
  "vis_day": 130000,
- "wind_night": 0.5
+ "wind_night": 0.18,
+ "ev_night": 1.23,
+ "glow": 1.0,
+ "mood": "skyline"
 }

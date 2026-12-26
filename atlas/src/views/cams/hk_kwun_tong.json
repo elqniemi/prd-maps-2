@@ -1,20 +1,20 @@
 {
  "title": "Kwun Tong Road with the elevated Kwun Tong line",
- "lon": 114.2221,
- "lat": 22.31415,
+ "lon": 114.2209,
+ "lat": 22.3147,
  "look": [
   114.226,
   22.31245,
-  12
+  -30
  ],
- "hfov": 60,
+ "hfov": 48,
  "range": 7000,
  "near": 350,
  "sun": [
   262,
   38
  ],
- "z": 34,
+ "z": 66,
  "train_at": [
   [
    114.2229,
@@ -30,5 +30,6 @@
   0.01,
   0.04,
   0.044
- ]
+ ],
+ "mood": "skyline"
 }

@@ -45,13 +45,13 @@ Each finished tile stores three hashes: `code` (renderer sources, style, scene s
 - Only `files` differs: the tile is gathered without shading and rendered again only if `content` changed.
 - Interrupted runs continue where they stopped; `--force` renders everything.
 
-After an exchange of input files do not start a finished product again as a whole: longer rasters begin at another corner, which changes the last digits of all heights and so every `content` hash. Render the tiles that show the change with their own tile list and `--force`, then mark the rest as current with `python3 src/renderer/stamp.py FRESH.sig DIR...` (`FRESH.sig` is the fingerprint of any tile rendered with the present inputs).
+After an exchange of input files do not start a finished product again as a whole: longer rasters begin at another corner, which changes the last digits of all heights and so every `content` hash. Render the tiles that show the change with their own tile list and `--force`, then mark the rest as current with `python3 src/renderer/stamp.py FRESH.sig DIR...` (`FRESH.sig` is the fingerprint of any tile rendered with the present inputs). `python3 src/renderer/affected.py ROWS PRODUCT OUT.json` writes that tile list for given rows of the building table, with their shadows.
 
 ### Frozen inputs
 `python3 src/renderer/snapshot.py` copies all inputs to `data/tmp_renderer/snap` (later runs copy only changed files; station meshes and the Hong Kong and Macau models are hard links). The proof scenes read from there. Do this before every render that takes longer than a few minutes: if another module writes a file during a run, neighbouring tiles see different data, or the run crashes on a half-written file. `bld_ids.npy` is refreshed in the same step.
 
 ### Long runs
-`src/renderer/run.sh` is the one start command. With `fresh` it takes the snapshot, prepares it (`atlasr bake`: rasters and models in the form in which they are read, about 9 GB in `snap/cache/bake`; only changed files are prepared again, files no longer used are removed) and renders the scenes in order. Without `fresh` it goes on: the frozen inputs are not touched, finished tiles are skipped by their fingerprint. All state is on disk. `snap/COPIED` and `snap/READY` mark the finished steps, logs are `data/tmp_renderer/run_*.log`, the inputs of a run are listed in `run_inputs.txt` (also `snapshot.py --list`) and their checksums in `run_inputs.md5` (check: `cd data/tmp_renderer/snap; md5sum -c --quiet ../run_inputs.md5`). The renderer is started with a higher priority (`nice -n -10`), otherwise it gets a share per login session only. A scene renders a rectangle of the page grid, or with `out.tiles` (a tiles.json) and `out.set` the listed tiles of named products. `grid.sh` starts a crashed render again, at most three times.
+`src/renderer/run.sh` is the one start command. With `fresh` it takes the snapshot, prepares it (`atlasr bake`: rasters and models in the form in which they are read, about 9 GB in `snap/cache/bake`; only changed files are prepared again, files no longer used are removed) and renders the scenes in order. Without `fresh` it goes on: the frozen inputs are not touched, finished tiles are skipped by their fingerprint. All state is on disk. `snap/COPIED` and `snap/READY` mark the finished steps, logs are `data/tmp_renderer/run_*.log`, the inputs of a run are listed in `run_inputs.txt` (also `snapshot.py --list`) and their checksums in `run_inputs.md5` (check: `cd data/tmp_renderer/snap; md5sum -c --quiet ../run_inputs.md5`). The renderer runs at the low priority of `slot.sh` (nice 10). A scene renders a rectangle of the page grid, or with `out.tiles` (a tiles.json) and `out.set` the listed tiles of named products. `grid.sh` starts a crashed render again, at most three times.
 
 ### Page corners beyond the data area
 The pages are turned by 12 degrees, so two corners of the overview and the wall reach past x −150000 and y −120000 (overview 1.5 % of the picture, wall 0.9 %; the other sheets not at all). The modules supply longer files for x from −158520 and y from −135540 in `data/staging_edge`. They never replace `data/derived`, because other modules use fixed origins. The frozen inputs take them by themselves: `snapshot.py` prefers a file of the same name in `data/staging_edge`.
@@ -69,7 +69,15 @@ THREADS=4 src/renderer/run.sh wall_s4_base wall_s4_cut
 ```
 
 ### Ribbons alone
-`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES]` draws only `lines`, `uc` and `planned`, without pictures, in the bold style of the overview (`out.bold`): opaque line colour with a thin light edge; two lines side by side get 7/8 of the width, three and more 0.72; high-speed rail 0.72 and quieter; tram, people mover and funicular 0.56; planned lines dashed with open gaps (3.1 and 1.9 widths). The style exists in the program `atlasr_lines`; `atlasr_final` is the frozen program of all pictures, its sources are kept in `data/tmp_renderer/src_final`. A tile's fingerprint contains the sources, so pictures have to be continued with `atlasr_final`.
+`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES] [real]` draws only network layers, without pictures. The style exists in `atlasr_lines`, built from the present source; `atlasr_final` is the frozen program of all pictures (its sources: `data/tmp_renderer/src_final`). A fingerprint contains the sources, so pictures have to be continued with `atlasr_final`. 280 overview tiles take about 110 s with 2 threads.
+```
+src/renderer/lines.sh overview 1.6 out/tiles/overview/lines2            # editions with lines
+src/renderer/lines.sh overview 0.8 out/tiles/overview/real "" real      # editions without lines
+```
+- Bold style (`out.bold`), layers from below: `rail` (open high-speed and mainline rail), `planned`, `uc`, `lines`. Opaque line colour with a thin light edge. Metro and light rail full width, all rail and other systems 0.56 of it. Two lines side by side get 7/8 of the width, three and more 0.72. High-speed rail is one mid grey; other lines keep their own colour.
+- `real` (`out.plain`): colour only, nothing hides it. `ghost*` holds the stretches below ground, `track*` the others; each pixel belongs to one of them. Width for tram and rail 0.69 of the metro.
+- The order in a bundle is decided once per common stretch, so lines do not swap sides in a bend.
+- Dashes of lines that are not open run along the whole line, not per piece of track: one dash lies centred on every station, at least one gap between two stations, a full dash at the ends of a line. Dash and gap are stretched alike to fit (planned 3.1 and 1.9 widths, under construction 2.3 and 0.9). Stations closer than 0.45 of a period share a dash. Loose pieces shorter than a dash are left out.
 
 ### Compositing
 Base tiles are rendered once with `layers.stations=false`. Cut tiles come from a second scene with `layers.stations=true` and `out.sparse=true`, which writes only tiles touched by an opened station. Take the picture **and** its network layers from the cut folder where the tile exists there: ribbons and tunnels leave out the inside of an opening.
@@ -99,7 +107,7 @@ JSON; every field is optional, unknown fields are an error.
 | `closed` | names of station meshes whose opening stays closed (none) |
 | `cuts` | own openings: `poly` or `box`, bottom `z`; `keep` true makes a block diagram |
 | `xray`, `meshes`, `background`, `transparent`, `near_m`, `far_m`, `studio` | transparency of buildings, extra meshes, sky colour, alpha output, clip distances for skylines, neutral floor for single models |
-| `out` | `dir`, `prefix`, `grid`, `sparse`, `jpeg` quality (0 = PNG), `jpeg_night` 95, `aux`, `aux_div`, `id`, `symbols`, `ribbon_mm` 2.4, `bold` (false), `tiles` and `set`: tile list and the grids of it to render |
+| `out` | `dir`, `prefix`, `grid`, `sparse`, `jpeg` quality (0 = PNG), `jpeg_night` 95, `aux`, `aux_div`, `id`, `symbols`, `ribbon_mm` 2.4, `bold` and `plain` (false, see Ribbons alone), `tiles` and `set`: tile list and the grids of it to render |
 
 ## Heights
 `dem_hk5.tif` first, `dem_10.tif` outside it with a blended edge (`data.dem`, missing files are skipped). Models stand on `z0` where the index has it (`zref: "msl"` for bridges), otherwise on the ground below them. Station meshes are fitted from the ground file named in their `ground_ref` to the ground that is drawn; a changed file time gives a warning. Depth contours are drawn only where `dem_q_30.tif` says 4 (seabed detail there is about 460 m) and at intervals of 5 m or more. A line fades out with the share of surveyed cells within 80 and 150 m, so no short pieces are left between other sources.
@@ -124,6 +132,8 @@ JSON; every field is optional, unknown fields are an error.
 | Hong Kong harbour cut | 92 | 750 s | 8.2 s | 321 MB | 2.4 GB |
 | Guangzhou base | 330 | 1,919 s | 5.8 s | 1,117 MB | 2.2 GB |
 | Guangzhou cut | 95 | 503 s | 5.3 s | 354 MB | 2.2 GB |
+| Shenzhen base | 465 | 3,860 s | 8.3 s | 1,229 MB | 2.1 GB |
+| Shenzhen cut | 35 | 306 s | 8.7 s | 140 MB | 2.0 GB |
 | preparing all inputs | - | 143 s | - | 8.9 GB | - |
 
 The overview takes longest per tile because one tile covers 13 x 16 km with every building in it.
@@ -133,6 +143,7 @@ The overview takes longest per tile because one tile covers 13 x 16 km with ever
 - Light is direct sun or lamps, sky visibility and one mirror at the water level. There is no light bounced between buildings, and glass façades do not mirror their real surroundings.
 - Reflections at night leave out lights more than 195 m above the water and shores that lie outside the gathered strip of 298 m of page.
 - Names on small signs are too small to read below 3 px of letter height; those boards stay plain.
+- Rows of the building table with `h` and `h0` = 0 are left out: no walls, roof, shadow or id. Do not set `nring` to 0 for that.
 - Buildings without a model are extruded outlines with a flat or simple roof; their windows are drawn in (see below).
 
 ## What is measured and what is drawn in
@@ -141,6 +152,8 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | Drawn in | Rule |
 |---|---|
 | windows, balconies, air conditioners, façade rhythm, shop fronts | from building class, material tag, height and seed |
+| window grid on measured Hong Kong models | runs along the common direction of each flat wall (2.5 degrees), not along single triangles. The Hong Kong harbour sheet was drawn before this; its window columns are off by more than 0.3 m on about half of the measured wall area in two sampled sheets, visible only when enlarged |
+| planted roofs (roof material 12) | that a roof is planted comes from the building table; lawn, paths, beds and shrubs on it are drawn in, not surveyed. Hong Kong harbour and Guangzhou were drawn before this surface existed |
 | rooftop plant, water tanks, stair heads | from class and roof size; helipads only where mapped |
 | building sites | shell up to min(35 % of the final height, 42 m), hoarding and crane; only for buildings tagged as under construction |
 | road vehicles, lane marks, crossings | on mapped roads; crossings only where mapped |

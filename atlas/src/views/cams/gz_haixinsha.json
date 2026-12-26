@@ -2,14 +2,13 @@
  "title": "Zhujiang New Town from the south bank",
  "lon": 113.3226,
  "lat": 23.1098,
- "h": 12,
  "look": [
   113.3219,
   23.119,
   100
  ],
  "level": 1,
- "cy": 0.8,
+ "cy": 0.74,
  "hfov": 80,
  "aspect": 2.4,
  "range": 7000,
@@ -23,5 +22,13 @@
   0.052,
   0.058,
   0.03
+ ],
+ "z": 34,
+ "mood": "skyline",
+ "eve": [
+  0.55,
+  0,
+  0.45,
+  268
  ]
 }

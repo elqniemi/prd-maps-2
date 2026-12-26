@@ -45,6 +45,7 @@ def areas():
     m=(C==47)&~np.isfinite(H); H[m]=np.clip(0.55*np.sqrt(a[m]),5,18); o=np.lexsort((-a,pr)); G,C,S,H,L,a,pr=[z[o] for z in(G,C,S,H,L,a,pr)]
     G=shapely.orient_polygons(G,exterior_cw=False); _,co,(o1,o2)=shapely.to_ragged_array(G); rc=np.diff(o1)-1; keep=np.ones(len(co),bool); keep[o1[1:]-1]=False
     I=np.zeros(len(G),AIT); b=shapely.bounds(G); I['x0'],I['y0'],I['x1'],I['y1']=b.T; I['ring0']=o2[:-1]; I['nring']=np.minimum(np.diff(o2),65535); I['cls']=C; I['pr']=pr; I['area']=a; I['h']=np.nan_to_num(H); I['layer']=L; I['seed']=(S*2654435761)&0xffffffff; I['q']=1
+    for k,c in AR_FIX.items(): m=S==k; I['cls'][m]=c; I['pr'][m]=AR[c][2]
     save('ar_verts.npy',co[keep].astype('f4')); save('ar_rings.npy',np.column_stack([np.r_[0,np.cumsum(rc)[:-1]],rc]).astype('u4')); save('ar_items.npy',I); tileindex(I,'ar')
     k=[z for z,i in enumerate(o) if N[i][0]]; pq.write_table(pa.table(dict(i=pa.array(k,pa.uint32()),osm_area_id=pa.array(S[k]),name=[N[o[z]][0] for z in k],name_en=[N[o[z]][1] for z in k])),D+'ar_names.parquet',compression='zstd')
     say('areas',len(I)); u,n=np.unique(C,return_counts=True); print({AR[x][0]:int(y) for x,y in zip(u,n)})

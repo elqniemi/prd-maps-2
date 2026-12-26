@@ -3,13 +3,29 @@ import json, os, math, glob, functools, numpy as np, grade
 from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 A = '/home/user/prd-atlas/'; SRC = json.load(open(os.environ.get('CARTO_LAYERS') or os.path.dirname(os.path.abspath(__file__))+'/products/layers.json'))
-NET = dict(L=('planned', 'uc', 'lines'), L0=('planned', 'uc', 'lines'), R=('ghost_planned', 'ghost_uc', 'ghost'), R0=('ghost_planned', 'ghost_uc', 'ghost'))
+NET = dict(L=('rail', 'planned', 'uc', 'lines'), L0=('rail', 'planned', 'uc', 'lines'), R=('ghost_planned', 'ghost_uc', 'ghost'), R0=('ghost_planned', 'ghost_uc', 'ghost'))
 def over(im, a):
     q = np.asarray(a); al = q[..., 3:].astype('u2'); m = al[..., 0] > 0
     if m.any(): im[m] = ((q[..., :3][m]*al[m]+im[m]*(255-al[m])+127)//255).astype('u1')
+def trace(rgb, night):
+    """opacity of an underground line: .5 for colours that stand out from the city, up to .76 for those close to its grey; grey railways stay weak"""
+    def lab(v): v = v/255.; v = np.where(v > .04045, ((v+.055)/1.055)**2.4, v/12.92)@np.array([[.4124, .2126, .0193], [.3576, .7152, .1192], [.1805, .0722, .9505]])/[.9505, 1., 1.089]; v = np.cbrt(np.maximum(v, 1e-6)); return np.stack([1.16*v[:, 1]-.16, 5*(v[:, 0]-v[:, 1]), 2*(v[:, 1]-v[:, 2])], 1)*100
+    q, i = np.unique(rgb >> 2, axis=0, return_inverse=True); q = q.astype('f8')*4+2; g = lab(np.array([[112, 96, 80.] if night else [178, 173, 164.]])); L = lab(q); d = np.sqrt(((L-g)**2*[.6, 1, 1]).sum(1)); o = np.clip(.76-(d-20)/45*.26, .5, .76); o[np.hypot(L[:, 1], L[:, 2]) < 7] = .5
+    return o[i.ravel()].astype('f4')
+@functools.lru_cache(10)
+def _png(f): return np.asarray(Image.open(f).convert('RGBA'))
+@functools.lru_cache(4000)
+def _rims(d, layers, c, r, pl, e):
+    """outer e px of the ribbons' opacity: top, bottom, left, right"""
+    o = None
+    for y in layers:
+        f = f'{d}/{y}_{c}_{r}.png'
+        if ('planned' in y and not pl) or not os.path.exists(f): continue
+        a = _png(f)[..., 3]; q = [a[:e].copy(), a[-e:].copy(), a[:, :e].copy(), a[:, -e:].copy()]; o = q if o is None else [np.maximum(u, v) for u, v in zip(o, q)]
+    return o
 class Layers:
     def __init__(s, name, strength=None):
-        s.name, s.strength = name, strength; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.net = q.get('net') and _dir(q['net'], 0); s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
+        s.name, s.strength = name, strength; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
         s.m = m and dict(u0=m['camera']['u0'], v0=m['camera']['v0'], g=m['m_per_px'], n=m['tile'])
     @functools.lru_cache(12)
     def tile(s, c, r, mode, night, pl):
@@ -19,31 +35,36 @@ class Layers:
             f = d and f"{d}/{p}{'n' if night else ''}_{c}_{r}.jpg"
             if f and os.path.exists(f):
                 G = grade.of(s.name) if s.strength != 0 else None; im = s.graded(G, d, p, f, c, r, night) if G else np.array(Image.open(f).convert('RGB'))
-                e = s.net if s.net and mode[0] == 'L' else d                # the overview has wider ribbons of its own
-                if s.net and mode[0] == 'L' and G: im = grade.calm(im, G.wet(None, c, r, None), s.lights(c, r, mode, pl, im.shape[0]) if night else None, night, (c+999)*4000+r+3)
+                e = (s.netc or d if p == 'cut' else s.net if night else s.netd) if s.net and mode[0] == 'L' else d                # the overview has wider ribbons of its own
+                if s.calm and s.net and mode[0] == 'L' and G: im = grade.calm(im, G.wet(None, c, r, None), s.lights(c, r, mode, pl, im.shape[0], night), night, (c+999)*4000+r+3)
                 if G and night and mode[0] == 'L' and G.k*(1 if s.strength is None else s.strength) > .2: s.edge(im, e, c, r, NET[mode], pl)
                 if s.tracks and mode[0] == 'R': s.real(im, c, r, pl, night); return im
                 for y in NET[mode]:
                     if 'planned' in y and not pl: continue
                     g = f'{e}/{y}_{c}_{r}.png'
-                    if os.path.exists(g): over(im, Image.open(g).convert('RGBA'))
+                    if not os.path.exists(g): continue
+                    a = _png(g)
+                    if y[:5] == 'ghost': a = a.copy(); m = a[..., 3] > 0; a[m, 3] = np.minimum(a[m, 3]*(trace(a[m, :3], night)*2), 255)      # tubes close to the grey of the city a little denser
+                    over(im, a)
                 return im
-    @functools.lru_cache(60)
-    def _low(s, c, r, mode, pl):
+    @functools.lru_cache(None)
+    def _low(s, c, r, mode, pl, night):
         a = np.zeros((256, 256, 3), 'f4')
         for y in NET[mode]:
             f = f'{s.net}/{y}_{c}_{r}.png'
             if ('planned' in y and not pl) or not os.path.exists(f): continue
-            q = np.asarray(Image.open(f).convert('RGBA')); k = q.shape[0]//256; al = q[..., 3:]/255.; v = grade.LIN[q[..., :3]]; t = v.max(-1, keepdims=True); v = v*(.15+.85*np.clip((t-v.min(-1, keepdims=True))/np.maximum(t, 1e-3)*1.6, 0, 1))*al      # grey railways shine less
+            q = _png(f); k = q.shape[0]//256
+            if not night: a = np.maximum(a, (q[..., 3]/255.).reshape(256, k, 256, k).mean((1, 3))[..., None]); continue
+            al = q[..., 3:]/255.; v = grade.LIN[q[..., :3]]; t = v.max(-1, keepdims=True); v = v*(.15+.85*np.clip((t-v.min(-1, keepdims=True))/np.maximum(t, 1e-3)*1.6, 0, 1))*al      # grey railways shine less
             al, v = (z.reshape(256, k, 256, k, -1).mean((1, 3)) for z in (al, v)); a = a*(1-al)+v
-        return a.astype('f4')
-    def lights(s, c, r, mode, pl, n):
-        """soft light of the ribbons in their own colour"""
+        return a.astype('f2')
+    def lights(s, c, r, mode, pl, n, night=1):
+        """night: soft light of the ribbons in their own colour; day: how close the ribbons are"""
         from scipy import ndimage as nd
-        v = grade.LCFG['night']['sigma_px']*256/n; e = math.ceil(3*v)+4; M = np.zeros((256+2*e, 256+2*e, 3), 'f4')
+        v = (grade.LCFG['night']['sigma_px'] if night else grade.LCFG['day']['halo_px'])*256/n; e = math.ceil(3*v)+4; M = np.zeros((256+2*e, 256+2*e, 3), 'f4')
         for j in (-1, 0, 1):
             for i in (-1, 0, 1):
-                X, Y = i*256+e, j*256+e; x0, y0, x1, y1 = max(X, 0), max(Y, 0), min(X+256, 256+2*e), min(Y+256, 256+2*e); M[y0:y1, x0:x1] = s._low(c+i, r+j, mode, pl)[y0-Y:y1-Y, x0-X:x1-X]
+                X, Y = i*256+e, j*256+e; x0, y0, x1, y1 = max(X, 0), max(Y, 0), min(X+256, 256+2*e), min(Y+256, 256+2*e); M[y0:y1, x0:x1] = s._low(c+i, r+j, mode, pl, night)[y0-Y:y1-Y, x0-X:x1-X]
         return grade.up(np.dstack([nd.gaussian_filter(M[..., k], v, truncate=3) for k in range(3)]), e, e, 256, n//2) if M.any() else None
     def graded(s, G, d, p, f, c, r, night):
         """graded picture; those of the overview are kept in data/tmp_carto/graded, because every edition needs them"""
@@ -54,25 +75,46 @@ class Layers:
         return im
     def edge(s, im, d, c, r, layers, pl, tone=0, k=.8, e=2):
         """thin edge around ribbons, dark on the night picture, light on the day picture; the rim of the neighbours takes part"""
-        n = im.shape[0]; a = np.zeros((n+2*e, n+2*e), 'u1')
-        for j in (-1, 0, 1):
-            for i in (-1, 0, 1):
-                for y in layers:
-                    f = f'{d}/{y}_{c+i}_{r+j}.png'
-                    if ('planned' in y and not pl) or not os.path.exists(f): continue
-                    b = Image.open(f).convert('RGBA'); X, Y = i*n+e, j*n+e; x0, y0, x1, y1 = max(-X, 0), max(-Y, 0), min(n+2*e-X, n), min(n+2*e-Y, n); q = np.asarray(b.getchannel('A').crop((x0, y0, x1, y1))); v = a[Y+y0:Y+y1, X+x0:X+x1]; np.maximum(v, q, out=v)
+        n = im.shape[0]; a = np.zeros((n+2*e, n+2*e), 'u1'); M = a[e:-e, e:-e]; I = slice(e, -e)
+        for y in layers:
+            f = f'{d}/{y}_{c}_{r}.png'
+            if ('planned' in y and not pl) or not os.path.exists(f): continue
+            np.maximum(M, _png(f)[..., 3], out=M)
+        R = lambda i, j: _rims(d, tuple(layers), c+i, r+j, pl, e)
+        for i, j, t, k_ in ((0, -1, np.s_[:e, I], 1), (0, 1, np.s_[-e:, I], 0), (-1, 0, np.s_[I, :e], 3), (1, 0, np.s_[I, -e:], 2)):
+            q = R(i, j)
+            if q: a[t] = q[k_]
+        for i, j, t in ((-1, -1, np.s_[:e, :e]), (1, -1, np.s_[:e, -e:]), (-1, 1, np.s_[-e:, :e]), (1, 1, np.s_[-e:, -e:])):
+            q = R(i, j)
+            if q: v = q[1 if j < 0 else 0]; a[t] = v[:, -e:] if i < 0 else v[:, :e]
         if a.any():
             q = np.asarray(Image.fromarray(a).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.BoxBlur(1)))[e:-e, e:-e]; m = q > 0; w = k*(q[m]/255.)[:, None]; im[m] = (im[m]*(1-w)+tone*w).astype('u1')
     def real(s, im, c, r, pl, night):
-        """overview without the line ribbons: thin tracks, translucent where they run underground, solid on the surface, followable everywhere"""
-        for g, op, ed in (('ghost', .66, .55), ('track', 1., .8)):
-            ls = [f'{g}{y}' for y in ('_planned', '_uc', '') if pl or 'planned' not in y]; s.edge(im, s.tracks, c, r, ls, pl, 8 if night else 255, ed)
-            for y in ls:
+        """overview without the line ribbons: a quiet trace where a line runs underground, a narrow track structure (deck, edges, core in the line colour) on the surface"""
+        for g in ('ghost', 'track'):
+            for y in [f'{g}{y}' for y in ('_planned', '_uc', '') if pl or 'planned' not in y]:
                 f = f'{s.tracks}/{y}_{c}_{r}.png'
                 if not os.path.exists(f): continue
-                a = np.array(Image.open(f).convert('RGBA')); a[..., 3] = (a[..., 3]*op).astype('u1')
-                if night: t = a[..., :3].astype('f4'); a[..., :3] = t+(255-t)*.16      # a little lighter, so that dark blue and brown stay readable
+                a = _png(f).copy(); deck = g == 'track' and 'planned' not in y
+                if not deck: m = a[..., 3] > 0; a[m, 3] = a[m, 3]*trace(a[m, :3], night)*(.85 if 'planned' in y else 1)
+                if night:      # colours a little lighter, so that dark blue and brown stay readable; the light deck turns to dusk
+                    t = a[..., :3].astype('f4'); q = t+(255-t)*.16
+                    if deck: w = np.clip((t.max(-1)-t.min(-1)-16)/40, 0, 1)[..., None]; q = q*w+t*.36*(1-w)
+                    a[..., :3] = q
                 over(im, a)
+    def split(s, c, r, night):
+        """viewer, overview with ribbons of its own: calm picture, ribbon layers and thin tracks (without and with planned lines) as separate pictures"""
+        f = f"{s.base}/base{'n' if night else ''}_{c}_{r}.jpg"; G = grade.of(s.name); im = s.graded(G, s.base, 'base', f, c, r, night); e = s.net if night else s.netd; o = {}
+        q = grade.calm(im, G.wet(None, c, r, None), s.lights(c, r, 'L', 0, im.shape[0], night), night, (c+999)*4000+r+3)
+        if night: s.edge(q, e, c, r, NET['L'], 0)
+        o['l'] = q
+        for y in NET['L']:
+            if os.path.exists(f'{e}/{y}_{c}_{r}.png'): o[y] = _png(f'{e}/{y}_{c}_{r}.png')
+        for pl in (0, 1):                                                                   # colour and opacity from the same drawing on black and on white
+            a = np.zeros_like(im); b = np.full_like(im, 255); s.real(a, c, r, pl, night); s.real(b, c, r, pl, night)
+            t = 255-(b.astype('i2')-a).mean(-1); m = t > 2; v = np.zeros((*t.shape, 4), 'u1'); v[m, :3] = np.clip(a[m]*(255/t[m])[:, None], 0, 255); v[m, 3] = t[m]
+            if m.any(): o[f'real{pl}'] = v
+        return o
     def there(s, c, r): return any(d and os.path.exists(f'{d}/{p}_{c}_{r}.jpg') for d, p in ((s.base, 'base'), (s.cut, 'cut')))
     def ribbons(s, u0, v0, w, h, g, mode, pl):
         """does the window hold ribbons or tracks of the network layers"""

@@ -1,7 +1,8 @@
 """Registry + context. A model function gets (m: kit.M, c: Ctx) and builds in local metres around the anchor footprint centroid."""
-import json, os, time, numpy as np, shapely
+import json, os, sys, time, numpy as np, shapely
 from shapely.geometry import Polygon, Point
 import geo, kit, night
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/common'); import nightdoc   # night light described in sources, shared with landmarks_gz
 A = geo.A; MODELS = {}
 NOEQ = {'sz_seaworld_cac', 'sz_dafen', 'sz_qianhai_museum', 'sz_art_museum_new', 'sz_guomao', 'sz_link_east_island', 'sz_convention_center', 'sz_library_concert', 'sz_childrens_palace', 'sz_airport_atc', 'sz_wutong_tower', 'sz_baoan_culture', 'dg_basketball', 'dg_yulan'}   # clean roofs are the design
 NOLOB = {'sz_kk100', 'sz_cr_tower', 'sz_bay_glory', 'sz_wow_eiffel', 'sz_wutong_tower', 'sz_airport_atc', 'sz_yantian_cranes', 'sz_shekou_cranes', 'sz_dachan_cranes', 'dg_shiziyang', 'sz_civic_center'}
@@ -35,7 +36,7 @@ def build(slug, save=True):
         import tw
         for p in m.slice(): (m.lobby(p, 8.4) if p.area < 4200 and e['h'] > 100 else tw.shop(m, kit.ring_of(p)))
     if e['zref'] == 'ground' and slug[:5] not in ('sz_t_', 'dg_ox', 'dg_ke') and slug not in NOEQ: m.equip(cap=e['h'])
-    e['h'] = getattr(e['fn'], 'h', e['h']); night.geom(m, slug, e['h'], sum(map(ord, slug))*7919 % 100003); v, f, col, k = m.arrays(); em = night.faces(slug, v, f, col, k, m.earr)
+    e['h'] = getattr(e['fn'], 'h', e['h']); night.geom(m, slug, e['h'], sum(map(ord, slug))*7919 % 100003); v, f, col, k = m.arrays(); em = nightdoc.faces(slug, v, f, col, k, night.faces(slug, v, f, col, k, m.earr))
     if e['q'] == 2 and not slug.startswith('sz_t_'): e['h'] = round(max(e['h'], float(v[:, 2].max())), 1)      # estimated heights follow the mesh
     # footprints covered by the model but not declared -> replaced when > 60 % under it
     for a in e['also']: c.fp(a)
@@ -53,7 +54,7 @@ def build(slug, save=True):
             elif hit > .12: print(f"   ! {slug}: overlaps {b['id'][:8]} {b['n'] or ''} {hit:.0%} (h={b['h']},fl={b['fl']})")
     rep = list(c.used)+auto
     if save:
-        os.makedirs(A+'/data/models', exist_ok=True); np.savez_compressed(f"{A}/data/models/{slug}.npz", v=v.astype('f4'), f=f.astype('u4'), c=col, m=k, **({'e': em.astype('f2')} if em.any() else {})); ent = dict(slug=slug, id=0, zh=e['zh'], en=e['en'], lon=round(c.lon, 7), lat=round(c.lat, 7), rot=0, height_m=e['h'], replaces=rep, q=e['q'], sources=e['src'] or ['OSM via Overture 2026-12-16'], height_source=e['hs'], note=e['note'], zref=e['zref'], rating=e['rate'], tris=len(f), top_m=round(float(v[:, 2].max()), 1), **({'night': dict(mode='static', palette='white 3000-6500 K' if not slug in ('sz_bay_glory', 'dg_basketball', 'sz_civic_center') else 'white + own colours', description='facade lighting, weekday evening', sources=['sz.gov.cn (Futian light programme, 43 linked buildings)'] if slug[3:] in night.AXIS or slug in ('sz_pingan', 'sz_civic_center') else [], q=2)} if em.any() else {}))
+        os.makedirs(A+'/data/models', exist_ok=True); np.savez_compressed(f"{A}/data/models/{slug}.npz", v=v.astype('f4'), f=f.astype('u4'), c=col, m=k, **({'e': em.astype('f2')} if em.any() else {})); ent = dict(slug=slug, id=0, zh=e['zh'], en=e['en'], lon=round(c.lon, 7), lat=round(c.lat, 7), rot=0, height_m=e['h'], replaces=rep, q=e['q'], sources=e['src'] or ['OSM via Overture 2026-12-16'], height_source=e['hs'], note=e['note'], zref=e['zref'], rating=e['rate'], tris=len(f), top_m=round(float(v[:, 2].max()), 1), **({'night': dict(mode='static', palette='white 3000-6500 K' if not slug in ('sz_bay_glory', 'dg_basketball', 'sz_civic_center') else 'white + own colours', description='facade lighting, weekday evening', sources=['sz.gov.cn (Futian light programme, 43 linked buildings)'] if slug[3:] in night.AXIS or slug in ('sz_pingan', 'sz_civic_center') else [], q=2)} if em.any() else {})); ent.update({'night': nightdoc.note(slug)} if slug in nightdoc.R else {})
         import fcntl; lk = open(geo.C+'/index.lock', 'w'); fcntl.flock(lk, fcntl.LOCK_EX)
         p = A+'/data/models/index_sz.json'; ix = {x['slug']: x for x in (json.load(open(p)) if os.path.exists(p) else [])}; ix[slug] = ent; L = [ix[k] for k in sorted(ix)]
         for i, x in enumerate(L): x['id'] = 2000+i

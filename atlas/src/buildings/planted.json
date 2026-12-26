@@ -1,0 +1,54 @@
+[
+{
+"row": 1537859,
+"name": "Link CentralWalk",
+"key": [
+954623679,
+36399.39,
+-40073.46
+],
+"area": 28349,
+"h": 9.6,
+"cls": 5,
+"ndvi": 0.7
+},
+{
+"row": 1181599,
+"name": "Hong Kong Wetland Park Visitor Centre",
+"key": [
+185793658,
+31310.51,
+-47820.59
+],
+"area": 14952,
+"h": 7.6,
+"cls": 6,
+"ndvi": 0.74
+},
+{
+"row": 895560,
+"name": "Tuen Mun North Fresh Water Service Reservoir",
+"key": [
+3008130117,
+26798.19,
+-55623.19
+],
+"area": 10486,
+"h": 3.2,
+"cls": 6,
+"ndvi": 0.58
+},
+{
+"row": 851844,
+"name": "Sha Tin North Service Reservoir",
+"key": [
+2097519473,
+49316.48,
+-57211.54
+],
+"area": 5732,
+"h": 3.2,
+"cls": 6,
+"ndvi": 0.62
+}
+]

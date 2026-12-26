@@ -78,10 +78,11 @@ def _calm(im, W, F, lin, enc, P, seed, out):
                     v = lin[im[i, j, k]]; q = (m+(v-m)*P[2])*P[1]*P[3+k]; q = q+(v-q)*w; g = max(_half(F, i, j, k), 0.)*P[6]; out[i, j, k] = int(min(255., enc[int(min(q+g*(1-min(q, 1.))/(1+g), 1.)*65536+.5)]+d))
             else:
                 m = (.3*im[i, j, 0]+.59*im[i, j, 1]+.11*im[i, j, 2])/255.
-                for k in range(3): v = im[i, j, k]/255.; q = P[3]+(m+(v-m)*P[1]-P[3])*P[2]; out[i, j, k] = int(min(255., max(0., (q+(v-q)*w)*255+d)))
+                f = min(max(_half(F, i, j, 0), 0.)*1.7, 1.)*(P[4]+(P[5]-P[4])*w)      # light halo that calms the ground beside the lines
+                for k in range(3): v = im[i, j, k]/255.; q = P[3]+(m+(v-m)*P[1]-P[3])*P[2]; q = q+(v-q)*w; out[i, j, k] = int(min(255., max(0., (q+(P[6+k]-q)*f)*255+d)))
 def calm(im, W, glow, night, seed):
     """ground of the Lines edition of the overview: quieter, so that the network comes first; water keeps its colour. glow: light of the ribbons (linear, half size with a rim of one px)"""
-    P = LCFG['night' if night else 'day']; out = np.empty_like(im); q = [1, P['light'], P['saturation'], *P['tint'], P['glow']] if night else [0, P['saturation'], P['contrast'], P['centre'], 0, 0, 0]
+    P = LCFG['night' if night else 'day']; out = np.empty_like(im); q = [1, P['light'], P['saturation'], *P['tint'], P['glow']] if night else [0, P['saturation'], P['contrast'], P['centre'], P['halo'], P['halo_water'], *P['halo_colour']]
     _calm(im, W, glow if glow is not None else np.zeros((im.shape[0]//2+2, im.shape[1]//2+2, 3), 'f4'), LIN, ENC, np.array(q, 'f4'), seed, out); return out
 @numba.njit(cache=True, fastmath=True)
 def _city(im, day, F, W, lin, surf, enc, P, seed, out):

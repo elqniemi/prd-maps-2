@@ -33,6 +33,11 @@ def scale(r, k, ky=None, c=None):
 def inset(r, d):                                             # offset polygon inward (d>0), keeps vertex count (mitre)
     r = ccw(r); e = np.roll(r, -1, 0)-r; e /= np.maximum(np.hypot(*e.T), 1e-9)[:, None]; n = np.stack([-e[:, 1], e[:, 0]], 1)
     p = np.roll(n, 1, 0); k = 1+(n*p).sum(1); return r+d*(n+p)/np.maximum(k, .25)[:, None]
+def corners(r, at=(2.5, 7)):                                    # extra points near the ends of long edges (corner strips can take their own light)
+    r = ccw(r); P = []
+    for a, b in zip(r, np.roll(r, -1, 0)):
+        L = np.hypot(*(b-a)); P += [a]+([a+(b-a)*t for t in [q/L for q in at]+[1-q/L for q in at[::-1]]] if L > 2.6*at[-1] else [])
+    return np.array(P)
 def resample(r, step):                                       # split long edges
     r = ccw(r); o = []
     for a, b in zip(r, np.roll(r, -1, 0)):
@@ -148,10 +153,10 @@ class Mesh:
                     Q += [np.stack([l0, r_0, r_1, l1], 1), np.stack([L0, l0, l1, L1], 1), np.stack([r_0, R0, R1, r_1], 1)]
             if Q: s.quads(np.concatenate(Q), mc or span or glass, 2 if mat == 1 else mat)
         if top: s.cap(f(z1), z1, top, topmat)
-    def windows(s, r, z0, z1, fl, bay, wall, win, ww=.6, wh=.6, sill=.25, edges=None, d=.06, mat=0, wmat=1, top=None, walls=True):
+    def windows(s, r, z0, z1, fl, bay, wall, win, ww=.6, wh=.6, sill=.25, edges=None, d=.06, mat=0, wmat=1, top=None, walls=True, split=False):
         """punched windows: wall + window quads slightly proud"""
         r = ccw(r)
-        if walls: s.loft(r, z0, r, z1, wall, mat)
+        if walls: q = corners(r) if split else r; s.loft(q, z0, q, z1, wall, mat)
         nf = max(1, int(round((z1-z0)/fl))); h = (z1-z0)/nf; Q = []
         for i in range(len(r)):
             if edges is not None and i not in edges: continue

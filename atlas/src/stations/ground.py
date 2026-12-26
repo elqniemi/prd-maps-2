@@ -239,6 +239,7 @@ def buildings(S, area):
     I, R, V = bitems(); B = bbox4(); x0, y0, x1, y1 = area.bounds; k = np.flatnonzero((B[0] < x1+S['ox']) & (B[2] > x0+S['ox']) & (B[1] < y1+S['oy']) & (B[3] > y0+S['oy'])); out = []
     for i in k:
         it = I[i]
+        if float(it['h']) <= .3: continue                              # rows switched off: fields and ponds taken for houses
         if hk(S) and not it['lm'] and int(i) in tiles()[0]: it = it.copy(); it['lm'] = tiles()[0][int(i)]
         rr = [np.array(V[int(a):int(a)+int(n)], float)-(S['ox'], S['oy']) for a, n in R[int(it['ring0']):int(it['ring0'])+int(it['nring'])]]
         if len(rr[0]) < 3: continue

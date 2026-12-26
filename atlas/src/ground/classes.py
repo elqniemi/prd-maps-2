@@ -87,3 +87,5 @@ def line_class(k,t):
     if g('natural')=='cliff': return 42
     if g('natural')=='tree_row': return 43
     return 0
+# single areas whose OSM tag does not show what stands there (OSM id -> class): reclaimed land tagged natural=sand is a building site, not a beach. Class and priority change after sorting, so order and row numbers stay.
+AR_FIX={24254219:39,1601822976:39}   # Macau: New Urban Zone A; storage and building land beside the Taipa ferry terminal

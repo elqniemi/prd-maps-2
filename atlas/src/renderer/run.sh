@@ -15,4 +15,4 @@ if [ "$1" = bake_edge -o "$1" = bake ]; then slot $B bake $A/src/renderer/scenes
 [ -f $S/COPIED ] || { echo "no frozen inputs: start with run.sh fresh"; exit 1; }
 if [ ! -f $S/READY ]; then slot $B bake $A/src/renderer/scenes/$1.json --threads 2 > $T/run_bake.log 2>&1 && ! grep -E "No such file|is missing|^error" $T/run_bake.log && touch $S/READY || { echo "bake failed, see $T/run_bake.log"; exit 1; }; fi
 [ "$P" = prepare ] && { echo PREPARED; exit 0; }
-r=0; for n in "$@"; do slot $A/src/renderer/grid.sh $A/src/renderer/scenes/$n.json $T/run_$n.log $B; c=$?; echo "$n rc $c"; [ $c = 0 ] || r=1; done; echo RUN_DONE; exit $r
+r=0; for n in "$@"; do python3 $A/src/renderer/cache_limit.py ${CACHE_MB:-1000}; slot $A/src/renderer/grid.sh $A/src/renderer/scenes/$n.json $T/run_$n.log $B; c=$?; echo "$n rc $c"; [ $c = 0 ] || r=1; done; echo RUN_DONE; exit $r

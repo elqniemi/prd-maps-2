@@ -27,6 +27,8 @@ Sky and haze: `vis_day` m (haze coefficient = 3 / vis_day; default 120000 here, 
 Land use: `fields` radius m, `fields_az` row direction, `bamboo` [[lon, lat]…]. `crop_day`, `crop_night` [top, bottom]: shares of the picture height that run.sh cuts off after rendering (Tsim Sha Tsui: less water by day, all of it by night for the reflections). `extras`: list of {type: railing (line, z, in) | junk (at) | cship (at, size) | led (line, z [low, high], out, cell, e)}.
 The other keys (near, signs, ground, terrain, trees, boats_at) are described in docs/lumen.md.
 
+Night: `wind_night` (waves at night, else `wind`), `ev_night` (factor on the automatic exposure), `glow` (light scattered over the city, 1 = normal). `peoplefrom` (no person nearer than this, 12 m).
+
 ## Test of the camera position
 Against buildings (distance to the outline and roof height), terrain (dem_30, dem_hk5), tree height (canopy_4) and the distance to the nearest visible surface. "free" = at least 6 m from every
 building or above its roof, 1.6 m above the ground and 2 m above the trees. Aerial views are positions in free air; street views are at the height of the upper deck of a bus.

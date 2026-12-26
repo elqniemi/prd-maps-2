@@ -19,8 +19,21 @@ def car(kind,end,M,rich):
     L,W,H,nd=KIND[kind]; h=W/2; l=L/2-.25; Q=[];P=[]
     def add(q,m): Q.extend(q); P.extend([m]*len(q))
     nose=(3.6 if kind=='hs' else .55) if end else 0.; x1=l-nose
-    add(box(-l,-h,.95,x1,h,H-.45,0,.05),M['body']); add(box(-l,-h+.05,H-.45,x1,h-.05,H,.0,.55),M['roof']); add(box(-l+1,-h+.25,.35,x1-.6,h-.25,.95),M['dark'])
-    if nose:                                                   # sloping front with windscreen
+    add(box(-l,-h,.95,x1,h,H-.45,0,.05),M['body']); rp=np.array([(-h+.05+.62*(1-np.cos(t)),H-.45+.36*np.sin(t)) for t in np.linspace(0,np.pi/2,6)]+[(y*(h-.67),H-.09+.09*(1-y*y)) for y in(-.6,-.2)]); rp=np.r_[rp,rp[::-1]*[-1,1]]; add([[(-l,*b),(x1,*b),(x1,*a),(-l,*a)][::-1] for a,b in zip(rp[:-1],rp[1:])],M['roof']); add([[(x_,*a),(x_,*b),(x_,0.,H-.45),(x_,0.,H-.45)] for x_ in(-l,x1) for a,b in zip(rp[:-1],rp[1:])],M['roof']); add(box(-l+1,-h+.25,.35,x1-.6,h-.25,.95),M['dark'])
+    if nose and kind not in('hs','tram_hk'):                   # rounded front: corners and upper edge bent, dark front with windscreen and destination display
+        zb=.95; zt=H-.45; N_=nose+(.25 if rich else 0); nx_=16 if rich else 8; ys=np.linspace(-1,1,nx_+1); ys=np.sign(ys)*np.abs(ys)**.8; zs=[zb,zb+.14,1.25,1.52,1.80,1.90,2.45,2.80,2.92,zt]; zs=[z for z in zs if z<zt-.02 or z==zt]
+        fx=lambda y,z: x1+N_*(1-np.abs(y)**3.4)**.62*(1-.62*max(0.,(z-1.3)/(zt-1.3))**1.7)
+        P_=[[(fx(y,z),y*(h-.05*max(0,(z-zb)/(zt-zb))),z) for y in ys] for z in zs]
+        for t in np.linspace(0,np.pi/2,6)[1:]: w_=h-.05-.62*(1-np.cos(t)); P_.append([(x1+(fx(y,zt)-x1)*np.cos(t)**.8,y*w_,H-.45+.36*np.sin(t)+(.09*(1-y*y) if t>1.5 else .09*(1-y*y)*np.sin(t))) for y in ys])
+        for a in range(len(P_)-1):
+            z=(P_[a][0][2]+P_[a+1][0][2])/2
+            for b in range(nx_):
+                y=abs(ys[b]+ys[b+1])/2; m_='line' if a==0 else 'roof' if a>=len(zs)-1 else 'body' if z<1.80 or y>.90 else 'dest' if z>2.80 and y<.45 else 'scr' if 1.90<z<2.80 and y<.80 else 'mask'
+                add([(P_[a][b],P_[a][b+1],P_[a+1][b+1],P_[a+1][b])],M[m_])
+        for s in(-1,1):
+            y0,y1=s*.58,s*.80; q=[(fx(y,z)+.02,y*h,z) for y,z in((y0,1.27),(y1,1.27),(y1,1.47),(y0,1.47))]; add([q if s>0 else q[::-1]],M['tail'] if end==2 else M['head'])
+        add([[(l*0+fx(0,zb)-.3,-.35,.42),(fx(0,zb)+.12,-.12,.55),(fx(0,zb)+.12,.12,.55),(fx(0,zb)-.3,.35,.42)]],M['dark'])
+    elif nose:                                                 # sloping front with windscreen
         zt,zb=H-.2,1.0; k=.55 if kind!='hs' else .35; add([[(x1,-h+.05,H-.45),(x1,h-.05,H-.45),(x1,h-.6,H),(x1,-h+.6,H)],[(x1,-h,zb),(l,-h*k,zb),(l,-h*k,zb+.9),(x1,-h+.05,H-.45)],[(l,h*k,zb),(x1,h,zb),(x1,h-.05,H-.45),(l,h*k,zb+.9)],[(l,-h*k,zb),(l,h*k,zb),(l,h*k,zb+.9),(l,-h*k,zb+.9)]],M['body']); a=np.array([(l,-h*k,zb+.9),(l,h*k,zb+.9),(x1,h-.05,H-.45),(x1,-h+.05,H-.45)]); add([a],M['mask']); f=lambda y0,y1,u0,u1,o=.012: [[(l+(x1-l)*u+o,y*(h*k+(h-.05-h*k)*u)/h,zb+.9+(H-.45-zb-.9)*u+o*.4) for y,u in((y0,u0),(y1,u0),(y1,u1),(y0,u1))]]; add(f(-.45*h,.45*h,.80,.95),M['dest']); add(f(-.80*h,.80*h,.12,.74),M['scr'])   # dark front with windscreen and destination display
         add([[(l+.012,-h*k,zb+.0),(l+.012,h*k,zb+.0),(l+.012,h*k,zb+.13),(l+.012,-h*k,zb+.13)],[(x1+.012,-h-.006,zb),(l+.012,-h*k-.006,zb),(l+.012,-h*k-.006,zb+.13),(x1+.012,-h-.006,zb+.13)],[(l+.012,h*k+.006,zb),(x1+.012,h+.006,zb),(x1+.012,h+.006,zb+.13),(l+.012,h*k+.006,zb+.13)]],M['line']); add([[(x1,-h+.05,H-.45),(x1,h-.05,H-.45),(x1,h-.6,H),(x1,-h+.6,H)]],M['roof'])
         for s in(-1,1): add([[(l+.02,s*h*k*.75-.14,1.25),(l+.02,s*h*k*.75+.14,1.25),(l+.02,s*h*k*.75+.14,1.5),(l+.02,s*h*k*.75-.14,1.5)]],M['tail'] if end==2 else M['head'])
@@ -220,7 +233,7 @@ def rails(X):
             for i in range(n):
                 a,b=outline(x3,np.array([s0+i*L+L*.15,s0+i*L+L*.85])); j=np.clip(np.searchsorted(q['s'],s0+(i+.5)*L)-1,0,len(q['a'])-2)
                 if q['a'][j]==1: continue
-                t=b-a; t/=np.linalg.norm(t); mid=(a+b)/2; e=1 if i==hd else 2 if i in(0,n-1) else 0; B,PP=tram(mt) if kind=='tram_hk' and d<500 else car(kind,e,mt,d<900); 
+                t=b-a; t/=np.linalg.norm(t); mid=(a+b)/2; e=1 if i==hd else 2 if i in(0,n-1) else 0; B,PP=tram(mt) if kind=='tram_hk' and d<500 else car(kind,e,mt,d<1400); 
                 if i==0 and n>1: B=B*[-1,1,1]
                 nx=np.array([-t[1],t[0],0.]); nx/=np.linalg.norm(nx); zz=np.cross(t,nx); W=mid+B[...,:1]*t+B[...,1:2]*nx+B[...,2:]*zz; T.append(np.concatenate([W[:,[0,1,2]],W[:,[0,2,3]]])); K.append(np.r_[PP,PP]); ok=1
                 if i==hd and d<2500: LGT.append((*(b+t*L*.17+[0,0,1.4]),*t) if not fl else (*(a-t*L*.17+[0,0,1.4]),*-t))

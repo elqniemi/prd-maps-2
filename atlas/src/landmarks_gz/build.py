@@ -1,6 +1,7 @@
 """build.py [slug-regex ...] [-s sheet-name] : build models, write npz + index_gz.json, contact sheets out/preview/gz_<sheet>.png"""
 import sys,re,json,os,time,importlib,glob,numpy as np
 from kit import *; import prev
+sys.path.append(A+'/src/common'); import nightdoc   # night light described in sources, shared with landmarks_sz
 OUT=A+'/data/models/'; IX=OUT+'index_gz.json'
 def mods():
     for f in sorted(glob.glob(os.path.dirname(os.path.abspath(__file__))+'/m_*.py')): importlib.import_module(os.path.basename(f)[:-3])
@@ -8,6 +9,7 @@ def build(e):
     M=Mesh(int(hashlib.md5(e['slug'].encode()).hexdigest()[:6],16)); c=Ctx(e); e['fn'](M,c); a=M.arrays()
     x=dict(v=a[0],f=a[1],c=a[2],m=a[3])
     import night; M.e,nn=night.apply(e['slug'],a[0],a[1],a[2],a[3],M.e); M.night=getattr(M,'night',None) or nn
+    if e['slug'] in nightdoc.R: M.e=nightdoc.faces(e['slug'],a[0],a[1],a[2],a[3],M.e); M.night=nightdoc.note(e['slug'])   # lighting described in a source
     if M.e.any(): x['e']=M.e.astype('f2')
     np.savez_compressed(OUT+e['slug']+'.npz',**x); e['has_e']=bool(M.e.any()); e['night']=getattr(M,'night',None); return a,c
 if __name__=='__main__':

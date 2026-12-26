@@ -39,7 +39,7 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
   q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,389 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
   Roads without a `lit` tag burn in sections of about 300 m (200–425 m, cut at crossings where there is one), and only where the mean radiance of the section reaches 1.0 to 1.3 nW; `lit=yes` always, `lit=no` never.
 - Wider extent for the page corners (x from −158,520, y from −135,540) in `data/staging_edge`: `night30.py --edge <months>` copies the old cells unchanged; `lights.py --edge` keeps the old records first and appends the lamps of the strips (needs the lines, areas, buildings and terrain of the strips there).
-- `signs.npy` 131,869 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
+- `signs.npy` 131,868 signs with centre, normal, size, kind (0 fascia or light box, 1 vertical blade, 2 neon, 3 LED screen, 4 rooftop letters), colours, light, text id, building, q; text in `signs.parquet`.
   flags: 1 projecting and two-sided, 2 vertical text, 4 position from the official signboard database, 8 free letters, 16 LED.
 - `region_30.tif` 0 mainland, 1 Hong Kong, 2 Macau.
 
@@ -81,6 +81,30 @@ The models of 25 suspension and cable-stayed bridges carry an even glow on tower
 Positions, colour and strength are assumptions, not surveyed. Arch bridges keep their baked light. `python3 src/lumen/bridge_light.py` lists the lamps of every bridge.
 
 Photographed surfaces: glass reflection and lit floors are only used where the photograph shows windows, so concrete stays matt and even.
+
+### Courts, lawns, floodlight masts
+
+- `courts.py`: courts and pitches of `ar_items` (class 5, 6). Outline and sport are mapped (OpenStreetMap). Lines follow the rules of the sport, fitted to the mapped size. Rule only: colours, surround, fence, hoops, nets, goals.
+- Tree cells of the 10 m land cover inside parks and pitches count as woodland only where the canopy raster shows crowns (over 3 m, smoothed); elsewhere they are lawn.
+- Floodlights of pitches, aprons and the port stand on masts (up to 2.5 km from the camera); mast and lamp frame are rule.
+
+### Windows at night on photographed walls
+
+- Curtain glass (from `curtain.py`): panes of 1.5 m, floors of 4 m, light zones of 8 to 18 m, 9 % of the floors fully lit, 27 % dark.
+- Other walls count as homes: windows of 1.6 m, floors of 2.95 m, rooms of two windows, 40 % lit, faint stairwells.
+- These are rules; which window is lit is not surveyed. Homes at Union Square that the building data class as commercial are listed in `curtain.py`.
+
+### Ordinary glass offices
+
+Five kinds of glass (blue-grey, green-grey, bronze, light, dark), floor heights of 3.8 to 4.5 m, spandrels of glass or panel, plain or ribbed: chosen by the seed of the building, not surveyed.
+
+### Single models (`model_light.py`)
+
+- Futian towers: four keep their vertical light strips, about a third keep the lit crown (rule).
+- Civic Center: floodlights at the foot of the red and the yellow tower, lamps along the roof edge (rule).
+- Convention and Exhibition Center Shenzhen: hall light through glass front and skylights (rule).
+- Ping An Finance Centre: ribs as matt light stone in the views, because bare metal only mirrored the sky.
+- Hong Kong Convention and Exhibition Centre: light line along the open edge of the shell roof (rule).
 
 ## Tracer
 Rust, one binary. BVH8 with AVX2 for triangles, oriented boxes and instanced meshes. Paths of up to four segments.

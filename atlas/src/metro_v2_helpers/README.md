@@ -1,0 +1,2 @@
+Helper scripts used while building rail map version 2: trial fixes to the network (merge, patch, post, snap, topo, warm), queries and quick views (co, dl, dump, ext, hz, online, ovl, prev_e, pv, q) and the packing script pack.sh.
+Set V2_WORK to a working folder with src/ and data/ of version 2 and, for pack.sh, V2_OUT to the output folder; run the Python scripts from src/ of the working folder, because they import modules from there.

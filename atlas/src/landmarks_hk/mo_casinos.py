@@ -5,20 +5,67 @@ def ellipse(a, b, n=40, p=2.0):                               # superellipse rin
     t = np.arange(n)*2*np.pi/n; c, s = np.cos(t), np.sin(t); return np.stack([a*np.sign(c)*abs(c)**(2/p), b*np.sign(s)*abs(s)**(2/p)], 1)
 def frame(m, s, k, near=0):                                   # push oriented frame of a footprint; returns ring in it, w, d
     q = big(s.g(k)); c = obb(q, near); m.push(c[0], c[1], 0, c[2]); return loc(s.r(k, .4), *c[:3]), c[3], c[4]
-def dress(m, r, h, seed=1, avoid=()):
-    """schematic roof plant on wide podium roofs: units, duct runs, skylights; keeps clear of towers"""
-    P = big(Polygon(r).buffer(-6)); rng = np.random.default_rng(seed); no = shapely.union_all([shapely.make_valid(Polygon(a)).buffer(5) for a in avoid]) if len(avoid) else Point(1e9, 1e9); a = obb(P); x0, y0, x1, y1 = P.bounds; t = math.radians(a[2]); u, w = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)]); n = int(P.area/420)
-    for _ in range(n):
-        p = np.array([rng.uniform(x0, x1), rng.uniform(y0, y1)]); sx, sy = rng.uniform(3, 12), rng.uniform(2.5, 6); k = rng.random(); q = ccw([p-u*sx/2-w*sy/2, p+u*sx/2-w*sy/2, p+u*sx/2+w*sy/2, p-u*sx/2+w*sy/2])
-        if not P.contains(Polygon(q)) or no.intersects(Polygon(q)): continue
-        if k < .55: m.prism(q, h, h+rng.uniform(1.6, 3.6), ['#c9c8c2', '#b4b6b5', '#dcdad2'][rng.integers(3)], 0, '#a5a7a6')
-        elif k < .75: m.prism(q, h, h+.7, '#8fb0bd', 1, '#8fb0bd', 1)
-        elif k < .9:
-            for j in range(3): c = p+u*(j-1)*4; m.cyl(c[0], c[1], 1.3, h, h+2.2, '#d3d5d3', 2, 10); m.cyl(c[0], c[1], .9, h+2.2, h+2.35, '#6f7476', 0, 10)
-        else: e = p+u*rng.uniform(14, 34); m.beam([*p, h+1], [*e, h+1], 1.0, '#c4c7c6', 2) if P.contains(LineString([p, e])) and not no.intersects(LineString([p, e])) else None
+def parapet(m, r, h, H, w, c, mt=0): m.parapet(r, h, H, w, c, mt); q = ccw(inset(ccw(r), w+.02)); m.loft(q[::-1], h, q[::-1], h+H, shade(c, .80), mt)      # inner side in its own tone: stays dark at night
+def lamp(m, x, y, z, h=4.): m.cyl(x, y, .09, z, z+h, '#6b6f70', 2, 4); m.box(x, y, .7, .7, z+h, z+h+.3, '#fff1d6', 3)
+def dress(m, r, h, seed=1, avoid=(), deck=None, roof='#a9a89f'):
+    """schematic roof content of wide podiums on a grid along the main axis: chillers, ducts, skylights, stair heads, walkways; keeps clear of towers and pool decks"""
+    P = big(Polygon(r).buffer(-4)) if isinstance(r, np.ndarray) else big(r.buffer(-4)); rng = np.random.default_rng(seed); no = [shapely.make_valid(Polygon(a) if isinstance(a, np.ndarray) else a).buffer(4) for a in avoid]+([deck.buffer(3)] if deck is not None else []); F = P.difference(shapely.union_all(no)) if no else P
+    a = obb(P); m.push(a[0], a[1], 0, a[2]); F = shapely.transform(F, lambda c: loc(c, *a[:3])); shapely.prepare(F); GX, GY = 27, 21; nx, ny = int(a[3]/GX)+1, int(a[4]/GY)+1
+    ok = lambda x, y, w, d: F.contains(sbox(x-w/2, y-d/2, x+w/2, y+d/2))
+    free = rng.random((nx//3+1, ny//3+1)) < .34                      # whole areas of plain roof
+    for _ in range(int(nx*ny*.16)):                               # few roof fields of different size, almost in the tone of the roof
+        w, d = rng.uniform(14, 62), rng.uniform(10, 38); x, y = rng.uniform(-.5, .5)*a[3], rng.uniform(-.5, .5)*a[4]
+        if ok(x, y, w, d): m.prism(rect(w, d, x, y), h, h+.06+.02*rng.random(), shade(roof, rng.choice([.965, .98, 1.025])))
+    for i in range(nx):
+        for j in range(ny):
+            x, y = (i-(nx-1)/2)*GX+rng.uniform(-3, 3), (j-(ny-1)/2)*GY+rng.uniform(-2.5, 2.5); k = rng.random()
+            if free[i//3, j//3]: continue
+            if ok(x, y, GX-3, GY-3):
+                if rng.random() < .30: lamp(m, x-GX/2, y-GY/2, h)
+                if k < .34:                                       # bank of chillers with fans, screen on two sides
+                    nu = rng.integers(3, 6)
+                    for q in range(nu):
+                        for v in (-1, 1): X, Y = x+(q-(nu-1)/2)*4.4, y+v*3.6; m.box(X, Y, 3.6, 5.4, h, h+2.6, '#cfd1cc', 0, top='#b8bab6'); [m.cyl(X, Y+o, 1.1, h+2.6, h+2.95, '#e2e3df', 2, 8, top='#565a5c') for o in (-1.35, 1.35)]
+                    m.box(x, y+8.4, nu*4.4+2, .3, h, h+3.4, '#9ea3a2')
+                elif k < .46:                                     # ridged skylights
+                    gl = '#8fb0bd' if rng.random() < .3 else '#86a5b1'      # lit | dark at night
+                    for v in (-1, 0, 1):
+                        X0, X1, Y = x-9.5, x+9.5, y+v*5.6; m.box(x, Y, 19.4, 3.8, h, h+.6, '#d8d8d2'); m.quads([[[X0, Y-1.7, h+.6], [X1, Y-1.7, h+.6], [X1, Y, h+1.9], [X0, Y, h+1.9]], [[X0, Y, h+1.9], [X1, Y, h+1.9], [X1, Y+1.7, h+.6], [X0, Y+1.7, h+.6]]], gl, 1); m.tris([[[X0, Y+1.7, h+.6], [X0, Y-1.7, h+.6], [X0, Y, h+1.9]], [[X1, Y-1.7, h+.6], [X1, Y+1.7, h+.6], [X1, Y, h+1.9]]], gl, 1)
+                elif k < .68:                                     # air handling units with ducts
+                    m.box(x-6, y, 7, 4.4, h, h+3.2, '#d6d4cb', 0, top='#b7b8b3'); m.box(x+5, y+4, 5, 3.4, h, h+2.4, '#c2c5c3', 0, top='#a9adab'); m.beam([x-2.5, y, h+1.3], [x+11, y, h+1.3], 1.1, '#dfe1de', 2); m.beam([x+5, y, h+1.3], [x+5, y+2.4, h+1.3], 1.1, '#dfe1de', 2); m.beam([x-6, y-2.2, h+1.1], [x-6, y-9, h+1.1], 1., '#dfe1de', 2)
+                elif k < .77:                                     # stair head with lit door, tank
+                    m.box(x, y, 7, 4.6, h, h+3.4, '#dcd9cf', 0, top='#b4b3ab'); m.quads([[[x-1, y-2.34, h+.1], [x+.2, y-2.34, h+.1], [x+.2, y-2.34, h+2.2], [x-1, y-2.34, h+2.2]]], '#ffe9c2', 0); m.cyl(x+8, y+2, 2.1, h, h+3.2, '#c9cdcc', 2, 14)
+            else:
+                X, Y = x+rng.uniform(-6, 6), y+rng.uniform(-4, 4)
+                if ok(X, Y, 6, 5) and k < .6: m.box(X, Y, rng.uniform(3, 5), rng.uniform(2.6, 4), h, h+rng.uniform(1.8, 3), '#cbcac3', 0, top='#aeb0ab')
+    m.pop()
+def pooldeck(m, pool, area, h, seed=2):                         # mapped pool on a podium roof: water, edge, timber deck, parasols, trees and lamps
+    rng = np.random.default_rng(seed); D_ = area; m.prism(D_, h, h+.3, '#cbb894', 0); m.prism(pool.buffer(1.4), h+.3, h+.7, '#efe9dc', 0); m.cap(pool, h+.74, '#5fc4cc', 0); shapely.prepare(D_)
+    for q, st in ((pool.buffer(4.2), 5.), (pool.buffer(8.5), 6.5)):
+        for x, y in resample(ring(big(q)).copy(), st):
+            if D_.contains(Point(x, y).buffer(1.6)): k = rng.random(); k < .45 and (m.cyl(x, y, 1.5, h+2.3, h+2.9, '#f2efe6', 0, 8, .1), m.cyl(x, y, .06, h+.3, h+2.3, '#8a7a63', 0, 4)); .45 <= k < .7 and lamp(m, x, y, h+.3, 3.2)
+    x0, y0, x1, y1 = D_.bounds
+    for x in np.arange(x0, x1, 6.5):
+        for y in np.arange(y0, y1, 6.5):
+            X, Y = x+rng.uniform(-2, 2), y+rng.uniform(-2, 2); p = Point(X, Y)
+            if D_.contains(p.buffer(1.5)) and pool.distance(p) > 11 and rng.random() < .62: m.tree(X, Y, h+.3, rng.uniform(4, 8), int(rng.integers(99)))
+            elif D_.contains(p.buffer(1.5)) and pool.distance(p) > 11 and rng.random() < .3: lamp(m, X, Y, h+.3)
+def pod(m, s, k, h, wall, band, fl=6, glass=None, seed=1, avoid=(), pool=None):      # podium from its mapped outline with cornices, roof edge and roof content
+    g = s.g(k)
+    for p in polys(g):
+        r = ring(p.simplify(.8))
+        if p.area < 400: m.prism(p, 0, h, wall, 0, '#b0aca0'); continue
+        m.prism(p, 0, h, wall, 0, '#a9a89f'); m.windows(corners(r), 1, h-2, 6.6, 5.2, wall, glass or '#7f7a6c', .56, .66, walls=False); m.bands(r, 0, h, fl*2, .9, .6, band, lo=fl*2-1.4)
+    P = big(g); no = [s.g(a) if isinstance(a, str) else a for a in avoid]; dk = None
+    if pool: q = big(s.g(pool) if isinstance(pool, str) else pool); dk = big(q.buffer(24).intersection(P.buffer(-5)).difference(shapely.union_all([a.buffer(2) for a in no]))); pooldeck(m, q, dk, h, seed)
+    parapet(m, ring(P.simplify(.8)), h, 1.4, .5, band); dress(m, P, h, seed, no, dk)
 def podium(m, r, h, wall, roof, band=None, glass=None, fl=6):
-    m.facade(r, 0, h, fl, glass or wall, band or shade(wall, 1.15), .35, mat=0 if not glass else 1, smat=0, top=roof); m.parapet(r, h, 1.4, .6, band or shade(wall, 1.1))
+    m.facade(r, 0, h, fl, glass or wall, band or shade(wall, 1.15), .35, mat=0 if not glass else 1, smat=0, top=roof); parapet(m, r, h, 1.4, .6, band or shade(wall, 1.1))
 
+def jets(m, s, lake, d, step):                                # fountains of the performance lake: two rows inside its real outline (OSM), water itself comes from the map
+    rng = np.random.default_rng(1); q = big(s.g(lake))
+    for k, (e, h) in enumerate(((d, 9), (2*d, 16))):
+        for x, y in resample(ring(big(q.buffer(-e)).simplify(1.5)), step*(1+k*.4)): z = h*(.8+.4*rng.random()); m.cyl(x, y, .75, -1, z, '#e8f5f8', 3, 6, .22); m.cyl(x, y, 1.3, 0, .4, '#dff0f4', 3, 8, .6)
 @model('mo_grand_lisboa', '新葡京酒店', 'Grand Lisboa', 'w192182404', 258, ['w192182404', 'w192182405'], src='height 258 m Skyscraper Center/Wikipedia; AECOM: crown cantilevers >20 m each side; '+OSM)
 def grand_lisboa(m, s):
     G, G2, GD = '#d9a63a', '#b57f22', '#7d5517'; r, w, d = frame(m, s, 'w192182404', 45)
@@ -59,22 +106,22 @@ def hotel_lisboa(m, s):
     for a in range(16): t = a*math.pi/8; m.tube([[22.5*math.cos(t), 22.5*math.sin(t), 39.5], [24*math.cos(t), 24*math.sin(t), 45], [20*math.cos(t), 20*math.sin(t), 51]], .5, '#f0c860', 2, 4); m.sphere(20*math.cos(t), 20*math.sin(t), 51.6, .9, '#ffd977', 2, 6, 4)
     m.cyl(0, 0, 3, 49.5, 55, W_, 0, 12); m.sphere(0, 0, 57, 2.6, '#ffd977', 2, 10, 6); m.pop()
     for k, h, col in (('w807699987', 37.3, Y), ('w807699988', 76.8, '#e9c67a')):
-        q = s.r(k); m.windows(q, 0, h, 3.1, 3.4, col, '#4d4438', .6, .5); m.bands(q, 6, h, 3.1, .55, .7, W_); m.cap(q, h, '#aaa294'); m.parapet(q, h, 1.8, .5, W_); m.plant(q, h, 5, seed=2, n=4)
+        q = s.r(k); m.windows(q, 0, h, 3.1, 3.4, col, '#4d4438', .6, .5); m.bands(q, 6, h, 3.1, .55, .7, W_); m.cap(q, h, '#aaa294'); parapet(m, q, h, 1.8, .5, W_); m.plant(q, h, 5, seed=2, n=4)
 
 @model('mo_wynn_macau', '永利澳門', 'Wynn Macau & Encore', 'r6279959', 177.5, ['r6279959', 'w192179929', 'w192179934', 'w378721696'], src='heights OSM; '+OSM)
 def wynn(m, s):
     B, C = '#7a4a2a', '#ead9b8'; g = s.g('r6279959'); m.prism(g, 0, 23, '#d8c39a', 0, '#b9b1a0')
-    q = ring(big(g)); m.bands(q, 3, 23, 6.6, .8, .6, '#f0e3c6'); dress(m, q, 23, 1, [s.r('w192179929'), s.r('w192179934'), s.r('w378721696')])
+    q = ring(big(g)); m.bands(q, 3, 23, 6.6, .8, .6, '#f0e3c6'); dress(m, big(g), 23, 1, [s.r('w192179929'), s.r('w192179934'), s.r('w378721696')], roof='#b9b1a0')
     for k, h, z0 in (('w192179929', 94.5, 15), ('w192179934', 177.5, 15)):
-        q = resample(s.r(k, .15), 9); m.facade(q, z0, h-4, 3.6, B, C, .28, mull=4.5, mc='#9b6a3f', mw=.35, md=.3, vary=.1); m.facade(q, h-4, h, 4, C, top='#8f8577', mat=0); m.parapet(q, h, 2.2, .6, C)
+        q = resample(s.r(k, .15), 9); m.facade(q, z0, h-4, 3.6, B, C, .28, mull=4.5, mc='#9b6a3f', mw=.35, md=.3, vary=.1); m.facade(q, h-4, h, 4, C, top='#8f8577', mat=0); parapet(m, q, h, 2.2, .6, C)
         i = inset(q, 5); 
         if Polygon(i).is_valid and Polygon(i).area > 100: m.prism(i, h, h+5, '#a58a62', 0, '#8f8577')
     m.prism(s.g('w378721696').difference(s.g('w192179934')), 0, 28, '#caa873', 0, '#a59c8b')
-    l = s.ll(113.5452, 22.1872); m.prism(ellipse(38, 22)+l, 0, .6, '#4f8f9f', 4, '#5aa0b0', 4)       # performance lake
+    jets(m, s, 'w192180036', 9, 5)
 
 @model('mo_mgm_macau', '澳門美高梅', 'MGM Macau', 'w192179915', 154, ['w192179915', 'w605485397'], src='three wave tiers gold/platinum/rose gold (Forbes Travel Guide); height 154 m unverified; '+OSM)
 def mgm(m, s):
-    r = s.r('w192179915', .6); podium(m, r, 20.3, '#b8a27c', '#a8a498', '#e2d3b4', '#6f7f86', 6.5); dress(m, r, 20.3, 2, [s.r('w605485397'), reg(24, 30, 0, *(np.array(obb(r, 23)[:2])))])
+    r = s.r('w192179915', .6); podium(m, r, 20.3, '#b8a27c', '#a8a498', '#e2d3b4', '#6f7f86', 6.5); dress(m, r, 20.3, 2, [s.r('w605485397'), reg(24, 30, 0, *(np.array(obb(r, 23)[:2])))], roof='#a8a498')
     q0 = loc(s.r('w605485397', .1), *obb(big(s.g('w605485397')), 23)[:3]); c = obb(big(s.g('w605485397')), 23); m.push(c[0], c[1], 0, c[2]); x = np.linspace(-60, 60, 41)
     for (z0, z1, ph, amp, gl, sp) in ((18, 62, 0, 4.2, '#b98a2f', '#f0ce7c'), (62, 106, 2.1, 4.2, '#8b98a0', '#dfe5e8'), (106, 150, 4.2, 4.2, '#a8694a', '#ecc0a0')):
         f = -8.5+amp*np.sin(x/60*math.pi*1.55+ph)*-1; b = 8.5+amp*.8*np.sin(x/60*math.pi*1.55+ph+.6); R = np.r_[np.c_[x, f], np.c_[x[::-1], b[::-1]]]; R = ccw(R)
@@ -86,18 +133,16 @@ def mgm(m, s):
 
 @model('mo_wynn_palace', '永利皇宮', 'Wynn Palace', 'w498346215', 140, ['w498346215', 'w441917249'], src='hotel height 117 m (OSM); '+OSM)
 def wynn_palace(m, s):
-    g = s.g('w498346215'); m.prism(g, 0, 21.7, '#e6d6b2', 0, '#c2b9a5'); q = ring(big(g).simplify(1)); m.bands(q, 2, 21, 6.5, .7, .5, '#f6ead0'); dress(m, q, 21.7, 3, [s.r('w441917249')])
-    r = resample(s.r('w441917249', .3), 10); m.facade(r, 15, 113, 3.6, '#8a5a34', '#efdcb6', .32, mull=5, mc='#c99c63', mw=.4, md=.35, vary=.08); m.facade(r, 113, 119, 6, '#f1e2c2', mat=0, top='#a39a88'); m.parapet(r, 119, 2, .8, '#f6ead0')
+    g = s.g('w498346215'); m.prism(g, 0, 21.7, '#e6d6b2', 0, '#c2b9a5'); q = ring(big(g).simplify(1)); m.bands(q, 2, 21, 6.5, .7, .5, '#f6ead0'); dress(m, big(g), 21.7, 3, [s.r('w441917249')], roof='#c2b9a5')
+    r = resample(s.r('w441917249', .3), 10); m.facade(r, 15, 113, 3.6, '#8a5a34', '#efdcb6', .32, mull=5, mc='#c99c63', mw=.4, md=.35, vary=.08); m.facade(r, 113, 119, 6, '#f1e2c2', mat=0, top='#a39a88'); parapet(m, r, 119, 2, .8, '#f6ead0')
     c = obb(big(s.g('w441917249'))); m.push(c[0], c[1], 0, c[2])
     for y in (-62, 0, 62): m.cyl(0, y, 8, 119, 124, '#e8d3a2', 0, 24); m.dome(0, y, 8, 124, 7, '#caa24f', 2, 24, 5)
     m.pop()
-    l = s.ll(113.5692, 22.1472); m.push(l[0], l[1], 0, obb(big(g))[2]); m.prism(ellipse(48, 92, 48, 2.6), 0, 1., '#e9dfc8', 0, '#4f93a3', 4); rng = np.random.default_rng(1)
-    for a in np.linspace(0, 2*math.pi, 26)[:-1]: m.cyl(34*math.cos(a), 72*math.sin(a), .5, 1, 12+8*rng.random(), '#e8f5f8', 3, 5, .1)
-    m.pop()
+    jets(m, s, 'w441917246', 14, 7.5)
 
 @model('mo_mgm_cotai', '美獅美高梅', 'MGM Cotai', 'w747484359', 155, ['w747484359', 'w747484368'], q=2, src='jewel-box massing (Architect Magazine); tower height estimated 155 m; '+OSM)
 def mgm_cotai(m, s):
-    g = s.g('w747484359'); m.prism(g, 0, 27, '#8f7a5a', 0, '#aaa496'); q = ring(big(g).simplify(1)); m.bands(q, 3, 27, 6, 1.0, .8, '#d9b36a', 2); dress(m, q, 27, 4, [s.r('w747484368')])
+    g = s.g('w747484359'); m.prism(g, 0, 27, '#8f7a5a', 0, '#aaa496'); q = ring(big(g).simplify(1)); m.bands(q, 3, 27, 6, 1.0, .8, '#d9b36a', 2); dress(m, big(g), 27, 4, [s.r('w747484368')], roof='#aaa496')
     c = obb(big(s.g('w747484368')), 90); r = loc(s.r('w747484368', .3), *c[:3]); m.push(c[0], c[1], 0, c[2]); P = Polygon(r); rng = np.random.default_rng(8); pal = [('#b8862f', '#f1d083'), ('#7c5a35', '#d8b27a'), ('#8f9aa0', '#e6e9ea'), ('#a36a3c', '#eab98a'), ('#5f6c74', '#c6ced2')]; xs = np.linspace(-116, 116, 9); z = 24
     for lv in range(7):                                           # shuffled, cantilevered boxes
         h = 18.5; sh = rng.uniform(-6, 6)
@@ -108,8 +153,9 @@ def mgm_cotai(m, s):
         z += h
     m.pop()
 
-@model('mo_galaxy', '澳門銀河', 'Galaxy Macau', 'w348538046', 190, ['w192095893', 'w333975741'], q=2, src='Galaxy/Banyan/Okura tower 115 m (OSM); phase 2 53 levels (OSM), height estimated 190 m; '+OSM)
+@model('mo_galaxy', '澳門銀河', 'Galaxy Macau', 'w348538046', 190, ['w192095893', 'w333975741', 'w333975805'], q=2, src='Galaxy/Banyan/Okura tower 115 m (OSM); phase 2 53 levels (OSM), height estimated 190 m; '+OSM)
 def galaxy(m, s):
+    pod(m, s, 'w333975805', 23.8, '#e6d3a8', '#f7ecd0', 6, seed=11, avoid=['w192095893', 'w333975741'], pool='w332707313')
     for k, h, near, xs in (('w192095893', 115.2, -30, (-84, 8, 84)), ('w333975741', 186, 17, (-96, -30, 30, 96))):
         r = resample(s.r(k, .3), 12); c = obb(big(s.g(k)), near); m.facade(r, 0, h, 3.6, '#a98242', '#fbf6e8', .5, mull=6, mc='#e5c77a', mw=.9, md=.5, vary=.06, smat=0); m.prism(inset(r, -1), h, h+3, '#fbf6e8', 0, '#c9c1ae'); m.push(c[0], c[1], 0, c[2]); P = Polygon(loc(r, *c[:3]))
         for x in xs:                                              # gilded cupolas
@@ -150,7 +196,7 @@ def lattice_morph(m, w, d, H):
                 z += st_
         draw(face, (-L, H-.6), (L, H-.6), .8)
 
-@model('mo_city_of_dreams', '新濠天地・摩珀斯', 'City of Dreams & Morpheus', 'w378848866', 160, ['w609387455', 'w192095897', 'w192095900', 'w667431690', 'w192095890'], src='Morpheus 160 m, 42 storeys, footprint 52x99 m (Azure); other towers OSM heights; '+OSM)
+@model('mo_city_of_dreams', '新濠天地・摩珀斯', 'City of Dreams & Morpheus', 'w378848866', 160, ['w609387455', 'w192095897', 'w192095900', 'w667431690', 'w192095890', 'w192095881'], src='Morpheus 160 m, 42 storeys, footprint 52x99 m (Azure); other towers OSM heights; '+OSM)
 def cod(m, s):
     c = obb(big(s.g('w609387455'))); m.push(c[0], c[1], 0, c[2]); lattice_morph(m, 99, 52, 160); m.pop()
     for k, h, gl, sp in (('w192095897', 133.9, '#5f7484', '#c9d2d6'), ('w192095900', 125.1, '#40566a', '#9fb0bb'), ('w192095890', 139, '#6a7a86', '#d5dadb')):
@@ -158,14 +204,22 @@ def cod(m, s):
         if k == 'w192095897':                                     # twin wave towers above a common podium
             m.prism(g, 0, 33, '#a9b3b8', 0, '#9a9d9b'); o = obb(big(g)); m.push(o[0], o[1], 0, o[2]); P = Polygon(loc(r, *o[:3])); 
             for a, b in ((-108, -10), (-8, 108)):
-                q = big(P.intersection(sbox(a, -90, b, 90)).buffer(-6).buffer(3)); y0, y1 = q.bounds[1], q.bounds[3]; x0, x1 = q.bounds[0], q.bounds[2]; xs = np.linspace(x0+4, x1-4, 25); R = ccw(np.r_[np.c_[xs, -14+8*np.sin((xs-x0)/(x1-x0)*6.28)+(0 if a < -50 else -52)], np.c_[xs[::-1], 12+8*np.sin((xs[::-1]-x0)/(x1-x0)*6.28)+(0 if a < -50 else -52)]]); m.facade(R, 33, h, 3.6, gl, sp, .3, mull=4, mc='#e2e8ea', mw=.3, md=.3, top='#9a9d9b', vary=.08); m.parapet(R, h, 2, .6, sp)
+                q = big(P.intersection(sbox(a, -90, b, 90)).buffer(-6).buffer(3)); y0, y1 = q.bounds[1], q.bounds[3]; x0, x1 = q.bounds[0], q.bounds[2]; xs = np.linspace(x0+4, x1-4, 25); R = ccw(np.r_[np.c_[xs, -14+8*np.sin((xs-x0)/(x1-x0)*6.28)+(0 if a < -50 else -52)], np.c_[xs[::-1], 12+8*np.sin((xs[::-1]-x0)/(x1-x0)*6.28)+(0 if a < -50 else -52)]]); m.facade(R, 33, h, 3.6, gl, sp, .3, mull=4, mc='#e2e8ea', mw=.3, md=.3, top='#9a9d9b', vary=.08); parapet(m, R, h, 2, .6, sp)
             m.pop()
-        else: m.facade(r, 0, h, 3.6, gl, sp, .28, mull=3.6, mc=sp, mw=.3, md=.3, top='#93999b', vary=.08); m.parapet(r, h, 3, .7, sp); m.plant(r, h, 5, seed=4, n=4)
-    r = s.r('w667431690'); m.facade(r, 0, 33, 5, '#6d7f8b', '#c5ccd0', .3, top='#a2a5a2')
+        else: m.facade(r, 0, h, 3.6, gl, sp, .28, mull=3.6, mc=sp, mw=.3, md=.3, top='#93999b', vary=.08); parapet(m, r, h, 3, .7, sp); m.plant(r, h, 5, seed=4, n=4)
+    r = s.r('w667431690'); m.facade(r, 0, 33, 5, '#6d7f8b', '#c5ccd0', .3, top='#a2a5a2'); dress(m, r, 33, 15, roof='#a2a5a2')
+    pod(m, s, 'w192095881', 32.9, '#a9b3b8', '#c5ccd0', 8, '#6d7f8b', 14, ['w609387455', 'w192095900', 'w192095890'])
+    U = big(shapely.union_all([s.g('w192095881').buffer(.4), s.g('w192095897').buffer(.4)])); o = s.g('w192095897').centroid; q = resample(ring(U.buffer(1.1, join_style=2).simplify(.8)), 2.8); n = 0     # curving colonnade of the south front: about 250 m long, 20 m high, light boxes behind the columns (illumination Physics)
+    for a, b in zip(q, np.roll(q, -1, 0)):
+        l = np.hypot(*(b-a)); e = (b-a)/max(l, 1e-6); nn = np.array([e[1], -e[0]]); c = (a+b)/2-[o.x, o.y]
+        if not (-150 < c[0] < 112 and nn[1] < -.35 and c[1] < -20 and l > 1): continue
+        n += 1; m.quads([[[*(a+e*.35), .4], [*(b-e*.35), .4], [*(b-e*.35), 18.2], [*(a+e*.35), 18.2]]], '#f4ecda' if (n//3) % 2 else '#eef2f6', 0); m.cyl(*(a+nn*1.1), .32, 0, 18.6, '#dfe3e4', 0, 6)
+        m.quads([[[*(a+nn*1.5), 18.6], [*(b+nn*1.5), 18.6], [*(b+nn*1.5), 20.4], [*(a+nn*1.5), 20.4]], [[*(a+nn*1.5), 20.4], [*(b+nn*1.5), 20.4], [*(b-nn*1.2), 20.4], [*(a-nn*1.2), 20.4]]], '#f7f8f6', 0)
+    print('   colonnade', n, 'boxes')
 
 @model('mo_studio_city', '新濠影滙', 'Studio City', 'w389178769', 157, ['w389178769', 'w389178768', 'w1585424440', 'w1585424441'], src='Golden Reel top 130 m (Studio City Macau); towers OSM heights 157 m; '+OSM)
 def studio(m, s):
-    ST, ST2, GLS = '#d8c29a', '#efe0bf', '#6e5a44'; g = s.g('w389178769'); m.prism(g, 0, 28, '#cdb68c', 0, '#b0a898'); q = ring(big(g).simplify(1.2)); m.bands(q, 4, 28, 7.5, 1., .7, ST2); dress(m, q, 28, 5, [s.r('w389178768'), s.r('w1585424440'), s.r('w1585424441')])
+    ST, ST2, GLS = '#d8c29a', '#efe0bf', '#6e5a44'; g = s.g('w389178769'); m.prism(g, 0, 28, '#cdb68c', 0, '#b0a898'); q = ring(big(g).simplify(1.2)); m.bands(q, 4, 28, 7.5, 1., .7, ST2); P0 = big(s.g('w389178769')); pq = big(s.g('w1194506328')); dk = big(pq.buffer(22).intersection(P0.buffer(-5)).difference(shapely.union_all([s.g(k).buffer(2) for k in ('w389178768', 'w1585424440', 'w1585424441')]))); pooldeck(m, pq, dk, 28, 5); dress(m, big(g), 28, 5, [s.r('w389178768'), s.r('w1585424440'), s.r('w1585424441')], dk, roof='#b0a898')
     c = obb(big(s.g('w389178768')), -2.6); r = loc(s.r('w389178768', .3), *c[:3]); m.push(c[0], c[1], 0, c[2]); P = Polygon(r); GAP = 21
     def tower(p, z0, z1, crown=True):
         R = resample(ring(big(p)), 7); m.facade(R, z0, z1, 3.7, GLS, ST, .38, mull=3.5, mc=ST2, mw=1.0, md=.7, smat=0, top='#a89f8c')
@@ -184,7 +238,7 @@ def studio(m, s):
     for i in range(17): t = i/17*2*math.pi; y, z = 17.2*math.sin(2*t)*.95, 99+31*math.cos(t); m.sphere(x-1.6, y, z, 2.1, '#6b4a2a', 2, 8, 6)
     m.pop()
     for k, h in (('w1585424440', 157.3), ('w1585424441', 155.6)):
-        R = resample(s.r(k, .3), 8); m.facade(R, 0, h, 3.7, '#5b6d7c', '#b9c4cb', .25, mull=3.7, mc='#dfe5e8', mw=.3, md=.35, vary=.1, top='#969c9e'); m.parapet(R, h, 3, .6, '#c9d2d6')
+        R = resample(s.r(k, .3), 8); m.facade(R, 0, h, 3.7, '#5b6d7c', '#b9c4cb', .25, mull=3.7, mc='#dfe5e8', mw=.3, md=.35, vary=.1, top='#969c9e'); parapet(m, R, h, 3, .6, '#c9d2d6')
 
 def arches(m, a, b, z0, z1, n, wall, dark):                      # row of pointed arch openings on a wall segment a->b
     a, b = np.array(a, float), np.array(b, float); L = np.hypot(*(b-a)); e = (b-a)/L; nn = np.array([e[1], -e[0]])*.12; w = L/n; T = []
@@ -192,10 +246,10 @@ def arches(m, a, b, z0, z1, n, wall, dark):                      # row of pointe
         o = a+e*(i+.5)*w+nn; hw = w*.34; zs = z0+(z1-z0)*.55; p = [(-hw, z0), (hw, z0), (hw, zs), (hw*.6, zs+(z1-zs)*.6), (0, z1), (-hw*.6, zs+(z1-zs)*.6), (-hw, zs)]; q = [[*(o+e*u), z] for u, z in p]; T += [[q[0], q[j], q[j+1]] for j in range(1, 6)]
     m.tris(T, dark, 0)
 
-@model('mo_venetian', '澳門威尼斯人', 'The Venetian Macao', 'w192095917', 144.7, ['w192095917', 'w424248221', 'w424248133', 'w1194508209'], src='tower 144.7 m, bell tower 96.5 m (OSM); '+OSM)
+@model('mo_venetian', '澳門威尼斯人', 'The Venetian Macao', 'w192095917', 144.7, ['w192095917', 'w192095915', 'w424248221', 'w424248133', 'w1194508209'], src='tower 144.7 m, bell tower 96.5 m (OSM); '+OSM)
 def venetian(m, s):
-    W_, C, D_ = '#f1e6cd', '#d9c49a', '#7b6a55'; r = resample(s.r('w192095917', .3), 9)
-    m.prism(r, 0, 12, C, 0); m.windows(r, 12, 134, 3.35, 3.6, W_, '#6f7f8a', .55, .55); m.bands(r, 12, 134, 20.3, 1.2, 1.0, '#fbf4e2'); m.prism(inset(r, -1.4), 134, 137, '#fbf4e2', 0, '#b7ab92'); q = big(Polygon(r).buffer(-4, join_style=2)); m.windows(ring(q), 137, 145, 4, 4.5, W_, '#5d6b75', .5, .6, top='#b7ab92')
+    W_, C, D_ = '#f1e6cd', '#d9c49a', '#7b6a55'; pod(m, s, 'w192095915', 33.1, '#ead9b8', '#fbf4e2', 8, seed=12, avoid=['w192095917', 'w424248221', 'w1194508209']); r = resample(s.r('w192095917', .3), 9)
+    m.prism(r, 0, 12, C, 0); m.windows(r, 12, 134, 3.35, 3.6, W_, '#6f7f8a', .55, .55, split=True); m.bands(r, 12, 134, 20.3, 1.2, 1.0, '#fbf4e2'); m.prism(inset(r, -1.4), 134, 137, '#fbf4e2', 0, '#b7ab92'); q = big(Polygon(r).buffer(-4, join_style=2)); m.windows(ring(q), 137, 145, 4, 4.5, W_, '#5d6b75', .5, .6, top='#b7ab92')
     c = obb(big(s.g('w192095917'))); m.push(c[0], c[1], 0, c[2]); m.cyl(-44, -.5, 13, 137, 150, W_, 0, 8, a0=math.pi/8); m.dome(-44, -.5, 13, 150, 14, '#b98a4c', 0, 24, 6); m.cyl(-44, -.5, 1.2, 164, 172, '#e8c066', 2, 8, .1); m.pop()
     p = s.g('w424248221').centroid; m.push(p.x, p.y, 0, -3)                                   # St Mark's campanile
     m.windows(rect(12, 12), 0, 58, 7, 3, '#b5654a', '#8d4a36', .35, .9, 0); m.box(0, 0, 14, 14, 0, 5, '#e6d9c0'); m.box(0, 0, 13.4, 13.4, 58, 60, '#f3ead6'); m.prism(rect(11.6, 11.6), 60, 69, '#f3ead6')
@@ -208,7 +262,7 @@ def venetian(m, s):
         for t in np.linspace(0, 1, 16): x, y = a+(b-a)*t; m.cyl(x, y, .5, 20, 23, '#fffaf0', 0, 4, .05)
     m.pop()
 
-@model('mo_parisian', '澳門巴黎人', 'The Parisian Macao & Eiffel Tower', 'w442462677', 162, ['w442462677', 'w442462676', 'w424248222'], src='half-scale Eiffel Tower replica (~162 m); hotel 149.7 m (OSM); '+OSM)
+@model('mo_parisian', '澳門巴黎人', 'The Parisian Macao & Eiffel Tower', 'w442462677', 162, ['w442462677', 'w442462676', 'w424248222', 'w442462674'], src='half-scale Eiffel Tower replica (~162 m); hotel 149.7 m (OSM); '+OSM)
 def parisian(m, s):
     c = obb(big(s.g('w442462677'))); K, K2 = '#8f7a55', '#b39a6c'; m.push(c[0], c[1], 0, c[2]); H = 162.; f = H/330. ; W0 = 29.
     zz = np.array([0, 15, 30, 57, 57.01, 80, 115, 115.01, 150, 200, 276, 300])*f; hw = np.array([62.5, 52, 43, 33.5, 32, 25, 18.5, 17.5, 12.2, 8., 4.8, 4.2])*W0/62.5; lw = np.array([25, 21, 18, 15, 13, 11.5, 10, 9.5, 9.5, 8, 4.8, 4.2])*W0/62.5
@@ -224,12 +278,13 @@ def parisian(m, s):
     for a, b in zip(up[:-1], up[1:]):
         p, q = ([np.array([sx*A_(z), sy*A_(z), z]) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z in (a, b))
         for i in range(4): j = (i+1) % 4; m.beam(p[i], q[i], .7, K); m.beam(p[i], q[j], .32, K2); m.beam(p[j], q[i], .32, K2); m.beam(q[i], q[j], .32, K)
-    for z, w, h in ((57*f, 35.5, 3.0), (115*f, 20, 2.4), (276*f, 9.5, 2.6)): m.box(0, 0, w*W0/31.25, w*W0/31.25, z, z+h, '#a48c60', 2, bottom=True); m.parapet(rect(w*W0/31.25+.8, w*W0/31.25+.8), z+h, 1.2, .3, '#c9b283', 2)
+    for z, w, h in ((57*f, 35.5, 3.0), (115*f, 20, 2.4), (276*f, 9.5, 2.6)): m.box(0, 0, w*W0/31.25, w*W0/31.25, z, z+h, '#a48c60', 2, bottom=True); parapet(m, rect(w*W0/31.25+.8, w*W0/31.25+.8), z+h, 1.2, .3, '#c9b283', 2)
     m.cyl(0, 0, 2.2, 279*f, 290*f, K, 2, 12); m.dome(0, 0, 2.2, 290*f, 2.4, K, 2, 12, 4); m.cyl(0, 0, .6, 292*f, H, '#c0a878', 2, 6, .15)
     for a in range(4):                                            # great arches between the legs
         m.push(deg=90*a); m.tube([[17.5*math.cos(t), -A_(4+15*math.sin(t))+.8, 3+17.5*math.sin(t)] for t in np.linspace(0, math.pi, 15)], .7, K2, 2, 4); m.pop()
     m.pop()
-    r = s.r('w442462676', .3); ST, RF = '#ead9b4', '#5b6772'; m.windows(r, 0, 136, 3.4, 3.6, ST, '#6c7780', .5, .62); m.bands(r, 6, 136, 32, 1.4, 1.0, '#f6ebd2'); m.prism(inset(r, -1), 136, 138, '#f6ebd2', 0)
+    pod(m, s, 'w442462674', 34.8, '#e6d6b4', '#f6ebd2', 8, seed=13, avoid=['w442462676', 'w424248222', 'w442462677'])
+    r = s.r('w442462676', .3); ST, RF = '#ead9b4', '#5b6772'; m.windows(r, 0, 136, 3.4, 3.6, ST, '#6c7780', .5, .62, split=True); m.bands(r, 6, 136, 32, 1.4, 1.0, '#f6ebd2'); m.prism(inset(r, -1), 136, 138, '#f6ebd2', 0)
     q = big(Polygon(r)); a = ring(q); b = inset(a, 5.); m.loft(a, 138, b, 148, RF, 0); m.cap(b, 148, shade(RF, .9)); o = obb(q); m.push(o[0], o[1], 0, o[2])   # mansard + pavilions
     for y in (-76, 76): m.box(0, y, 26, 22, 136, 143, ST); m.loft(rect(26, 22, 0, y), 143, rect(12, 9, 0, y), 157, RF); m.cap(rect(12, 9, 0, y), 157, '#4c5761')
     m.box(-8, 0, 26, 26, 136, 144, ST); m.loft(rect(26, 26, -8, 0), 144, rect(10, 10, -8, 0), 160, RF); m.cap(rect(10, 10, -8, 0), 160, '#4c5761'); m.pop()
@@ -237,9 +292,9 @@ def parisian(m, s):
 
 @model('mo_londoner', '澳門倫敦人', 'The Londoner Macao & Elizabeth Tower', 'w747481241', 160, ['w747481241', 'w378286618', 'w378286619', 'w378286620', 'w442794468', 'w1199335490'], src='full-size Elizabeth Tower replica 96 m; hotel towers 157-160 m (OSM); '+OSM)
 def londoner(m, s):
-    ST, SD, RF = '#d9bf8c', '#b99c69', '#56636a'; g = s.g('w747481241'); m.prism(g, 0, 32.7, '#cbb891', 0, '#aca696'); q = ring(big(g).simplify(1.2)); m.windows(q, 2, 32, 7.5, 5, '#cbb891', '#6a6a66', .45, .7, walls=False); m.bands(q, 8, 32, 12, 1, .6, '#e6d8b6'); dress(m, q, 32.7, 6, [s.r(k) for k in ('w378286618', 'w378286619', 'w378286620', 'w442794468')])
+    ST, SD, RF = '#d9bf8c', '#b99c69', '#56636a'; g = s.g('w747481241'); m.prism(g, 0, 32.7, '#cbb891', 0, '#aca696'); q = ring(big(g).simplify(1.2)); m.windows(q, 2, 32, 7.5, 5, '#cbb891', '#6a6a66', .45, .7, walls=False); m.bands(q, 8, 32, 12, 1, .6, '#e6d8b6'); dress(m, big(g), 32.7, 6, [s.r(k) for k in ('w378286618', 'w378286619', 'w378286620', 'w442794468')], roof='#aca696')
     for k, h, gl in (('w378286618', 157.3, '#4f6f86'), ('w378286619', 159.5, '#54748a'), ('w378286620', 157.6, '#54748a'), ('w442794468', 159.7, '#4f6f86')):
-        r = resample(s.r(k, .3), 14); m.facade(r, 20, h, 3.55, gl, '#a9bac4', .25, mull=3.7, mc='#cfd9de', mw=.3, md=.3, vary=.1, top='#8f979b'); m.parapet(r, h, 3, .6, '#b9c6cd'); m.plant(r, h, 5, seed=5, n=8)
+        r = resample(s.r(k, .3), 14); m.facade(r, 20, h, 3.55, gl, '#a9bac4', .25, mull=3.7, mc='#cfd9de', mw=.3, md=.3, vary=.1, top='#8f979b'); parapet(m, r, h, 3, .6, '#b9c6cd'); m.plant(r, h, 5, seed=5, n=8)
     p = s.g('w1199335490').centroid; m.push(p.x, p.y, 0, -2.7); w = 12.   # Elizabeth Tower
     m.box(0, 0, w+2, w+2, 0, 4, SD); m.prism(rect(w, w), 4, 55, ST)
     for a, b in zip(rect(w, w), np.roll(rect(w, w), -1, 0)):
@@ -259,9 +314,10 @@ def londoner(m, s):
 
 @model('mo_grand_lisboa_palace', '上葡京綜合度假村', 'Grand Lisboa Palace', 'w908131558', 135, ['w908131558'], q=2, src='massing after published photographs, tower height estimated 135 m; '+OSM)
 def glp(m, s):
-    c = obb(big(s.g('w908131558')), 14); r = loc(s.r('w908131558', .4), *c[:3]); m.push(c[0], c[1], 0, c[2]); W_, RF, GO = '#f3ead8', '#5f7680', '#d9ab4a'; m.windows(r, 0, 30, 7.5, 5, W_, '#8a8f92', .5, .65); m.bands(r, 7, 30, 11, 1, .8, '#fffaf0'); m.cap(r, 30, '#bdb6a6'); m.parapet(r, 30, 2, .6, '#fffaf0')
+    c = obb(big(s.g('w908131558')), 14); r = loc(s.r('w908131558', .4), *c[:3]); m.push(c[0], c[1], 0, c[2]); W_, RF, GO = '#f3ead8', '#5f7680', '#d9ab4a'; m.windows(r, 0, 30, 7.5, 5, W_, '#8a8f92', .5, .65); m.bands(r, 7, 30, 11, 1, .8, '#fffaf0'); m.cap(r, 30, '#aeaaa0'); parapet(m, r, 30, 2, .6, '#fffaf0')
+    m.pop(); dress(m, s.r('w908131558', .4), 30, 16, [shapely.transform(sbox(*q), lambda P: np.array([[c[0]+a*math.cos(math.radians(c[2]))-b*math.sin(math.radians(c[2])), c[1]+a*math.sin(math.radians(c[2]))+b*math.cos(math.radians(c[2]))] for a, b in P])) for q in ((-140, -54, -44, 42), (44, -54, 140, 42), (-50, -6, 50, 45), (-26, -112, 26, -60))], roof='#aeaaa0'); m.push(c[0], c[1], 0, c[2])
     def block(x, y, w, d, h):
-        R = rect(w, d, x, y); m.windows(R, 28, h, 3.5, 3.8, W_, '#76828a', .5, .62); m.bands(R, 36, h, 24, 1.2, .9, '#fffaf0'); m.box(x, y, w+2, d+2, h, h+1.5, '#fffaf0'); m.loft(rect(w, d, x, y), h+1.5, rect(w-9, max(d-9, 4), x, y), h+10, RF); m.cap(rect(w-9, max(d-9, 4), x, y), h+10, shade(RF, .85))
+        R = rect(w, d, x, y); m.windows(R, 28, h, 3.5, 3.8, W_, '#76828a', .5, .62, split=True); m.bands(R, 36, h, 24, 1.2, .9, '#fffaf0'); m.box(x, y, w+2, d+2, h, h+1.5, '#fffaf0'); m.loft(rect(w, d, x, y), h+1.5, rect(w-9, max(d-9, 4), x, y), h+10, RF); m.cap(rect(w-9, max(d-9, 4), x, y), h+10, shade(RF, .85))
     for x, w, h in ((-92, 92, 112), (92, 92, 112)): block(x, 8, w, 26, h); block(x-(33 if x < 0 else -33), -28, 26, 48, h)
     block(0, 26, 88, 30, 124)
     for x, y, h, R_ in ((0, 26, 134, 12), (-92, 8, 122, 8), (92, 8, 122, 8)): m.cyl(x, y, R_, h, h+8, W_, 0, 24); m.cyl(x, y, R_+.8, h+8, h+9.2, GO, 2, 24); m.dome(x, y, R_, h+9.2, R_*1.1, GO, 2, 24, 7); m.cyl(x, y, .7, h+9+R_*1.1, h+17+R_*1.1, GO, 2, 6, .1)
@@ -271,8 +327,8 @@ def glp(m, s):
 
 @model('mo_sands', '澳門金沙', 'Sands Macao', 'w164195448', 117, ['w164195448', 'w667429625', 'w1201888817'], src='heights OSM; '+OSM)
 def sands(m, s):
-    r = s.r('w164195448', .4); m.facade(r, 0, 46.7, 5.8, '#c08a34', '#e9c678', .3, mull=6, mc='#f3dca0', mw=.5, md=.4, vary=.12, top='#aaa08a'); m.parapet(r, 46.7, 2, .8, '#e9c678'); dress(m, r, 46.7, 7, [s.r('w667429625'), s.r('w1201888817')])
-    for k, h in (('w667429625', 100), ('w1201888817', 116.7)): q = s.r(k, .2); m.facade(q, 40, h, 3.6, '#a3742c', '#ecd08d', .3, mull=3.6, mc='#f3dca0', mw=.3, md=.3, vary=.1, top='#a59c88'); m.parapet(q, h, 2.5, .6, '#ecd08d')
+    r = s.r('w164195448', .4); m.facade(r, 0, 46.7, 5.8, '#c08a34', '#e9c678', .3, mull=6, mc='#f3dca0', mw=.5, md=.4, vary=.12, top='#aaa08a'); parapet(m, r, 46.7, 2, .8, '#e9c678'); dress(m, r, 46.7, 7, [s.r('w667429625'), s.r('w1201888817')], roof='#aaa08a')
+    for k, h in (('w667429625', 100), ('w1201888817', 116.7)): q = s.r(k, .2); m.facade(q, 40, h, 3.6, '#a3742c', '#ecd08d', .3, mull=3.6, mc='#f3dca0', mw=.3, md=.3, vary=.1, top='#a59c88'); parapet(m, q, h, 2.5, .6, '#ecd08d')
 
 @model('mo_altira', '新濠鋒', 'Altira Macau', 'w192095985', 155.2, ['w192095985', 'w192095878'], src='height 155.2 m (OSM); '+OSM)
 def altira(m, s):

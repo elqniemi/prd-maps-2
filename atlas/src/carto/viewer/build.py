@@ -14,6 +14,7 @@ A = '/home/user/prd-atlas/'; OUT = os.environ.get('VIEWER_OUT', A+'out/viewer').
 SRC = json.load(open(os.environ.get('CARTO_LAYERS') or H+'../products/layers.json')); D = A+'data/derived/'
 N = 512; G0 = .4; NZ = 9; U0, V0 = -157286.4, 104857.6; EXT = (22.2, 35.4, 272.2, 194.2)   # px of a tile, m/px of level 0, origin of the page grid (m), extent of the map in km from it
 NETS = ('lines', 'uc', 'planned', 'ghost', 'ghost_uc', 'ghost_planned')
+WIDE = [q+v for q in 'dn' for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real0', 'real1')]     # overview levels: calm picture, wide ribbons, thin tracks
 KPX = {0: 5, 1: 5, 2: 5, 3: 5, 4: 5.6, 5: 6.6, 6: 7.2, 7: 7.2, 8: 7.2}                     # css px per label mm at the level's own scale
 CH = 2048                                                                                # a label file covers CH × CH px of its level
 Q = int(os.environ.get('VIEWER_Q', 80))
@@ -45,7 +46,7 @@ def tiles(names):
             if not r: continue
             C, R = int(r[1]), int(r[2]); ids = [(i, j) for j in range(k) for i in range(k)]
             if low: ids = [(i, j) for i, j in ids if not all((2*(ox+C*k+i)+e, 2*(oy+R*k+j)+h) in low for e in (0, 1) for h in (0, 1))]      # a finer picture exists
-            for l, e in [('d', f'{s}_{C}_{R}.jpg'), ('n', f'{s}n_{C}_{R}.jpg')]+[(q, f'{q}_{C}_{R}.png') for q in NETS]:
+            for l, e in [('d', f'{s}_{C}_{R}.jpg'), ('n', f'{s}n_{C}_{R}.jpg')]+[(q, f'{q}_{C}_{R}.png') for q in NETS if n != 'overview']:
                 e = d+'/'+e; L = b+l
                 if not os.path.exists(e): continue
                 for i, j in ids: done[L, z].add((ox+C*k+i, oy+R*k+j))
@@ -58,12 +59,26 @@ def tiles(names):
                     p = path(L, z, ox+C*k+i, oy+R*k+j)
                     if not save(im.crop((i*N, j*N, i*N+N, j*N+N)), p, Q if im.mode == 'RGB' else 86) and os.path.exists(p): os.remove(p)
                 os.makedirs(os.path.dirname(mk), exist_ok=True); open(mk, 'w').close(); t0 += 1
+            if n == 'overview':
+                from tiles import Layers
+                K = tiles.K = getattr(tiles, 'K', None) or Layers(n)
+                for q in 'dn':
+                    e = K.net if q == 'n' else K.netd; mk = TMP+f'mark/wide{q}/{z}_{C}_{R}'; new = max(os.path.getmtime(v) for v in [f, H+'../products/grade_lines.json', K.tracks, *[f'{e}/{y}_{C}_{R}.png' for y in NETS[:3]+('rail',) if os.path.exists(f'{e}/{y}_{C}_{R}.png')]])
+                    for i, j in ids:
+                        for v in WIDE[:7] if q == 'd' else WIDE[7:]: done['b'+v, z].add((ox+C*k+i, oy+R*k+j))
+                    if os.path.exists(mk) and os.path.getmtime(mk) >= new: continue
+                    P = K.split(C, R, q == 'n')
+                    for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real0', 'real1'):
+                        for i, j in ids:
+                            p = path('b'+q+v, z, ox+C*k+i, oy+R*k+j); ok = v in P and save(Image.fromarray(P[v][j*N:j*N+N, i*N:i*N+N]), p, Q if v == 'l' else 86)
+                            if not ok and os.path.exists(p): os.remove(p)
+                    os.makedirs(os.path.dirname(mk), exist_ok=True); open(mk, 'w').close(); t0 += 1
         print(n, s, 'level', z, 'new files', t0, flush=True)
     # coarser levels from finer ones where nothing was rendered; an opened tile takes missing quarters from the plain picture
     for z in range(1, NZ):
-        for b in 'bc':
+        for b in 'bc' if z < 4 else 'b':                                                   # openings are too small for the overview levels
             pics = {(x//2, y//2) for x, y in have(b+'d', z-1)}-done[b+'d', z]
-            for l in ('d', 'n')+NETS:
+            for l in ('d', 'n')+NETS+tuple(WIDE if b == 'b' and z > 4 else ()):
                 L = b+l
                 for x, y in sorted(pics):
                     p = path(L, z, x, y); mt = 0; k4 = []
@@ -75,7 +90,7 @@ def tiles(names):
                     if not k4 or (os.path.exists(p) and os.path.getmtime(p) >= mt): continue
                     im = Image.new('RGBA', (2*N, 2*N))
                     for i, j, q in k4: im.paste(Image.open(q).convert('RGBA'), (i*N, j*N))
-                    save(im.resize((N, N), Image.LANCZOS if l in 'dn' else Image.BOX), p, Q if l in 'dn' else 86)
+                    save(im.resize((N, N), Image.LANCZOS if l in ('d', 'n', 'dl', 'nl') else Image.BOX), p, Q if l in ('d', 'n', 'dl', 'nl') else 86)
         print('level', z, {L: len(have(L, z)) for L in ('bd', 'cd', 'blines')}, flush=True)
 def windows(z):
     """label windows of a level, page m from the grid origin: whole region from level 2, blocks with pictures below"""

@@ -1,14 +1,14 @@
 {
- "title": "Hong Kong Island from the Tsim Sha Tsui promenade",
+ "title": "Hong Kong Island from the harbour off Tsim Sha Tsui",
  "lon": 114.17034,
- "lat": 22.29282,
+ "lat": 22.2915,
  "look": [
   114.16525,
   22.2795,
   60
  ],
  "level": 1,
- "cy": 0.7,
+ "cy": 0.62,
  "hfov": 88,
  "aspect": 2.5,
  "range": 9000,
@@ -20,8 +20,8 @@
  ],
  "boats_at": [
   [
-   114.1688,
-   22.2893,
+   114.1668,
+   22.2888,
    205,
    "ferry"
   ],
@@ -36,24 +36,27 @@
   {
    "type": "junk",
    "at": [
-    114.1704,
-    22.2904,
+    114.1702,
+    22.2888,
     250
    ]
   }
  ],
- "z": 7.5,
+ "z": 28,
  "clouds": 0.16,
  "led_lamps": 250,
- "crop_day": [
-  0,
-  0.13
- ],
  "dusk": 1,
  "body": [
   0.01,
   0.04,
   0.044
  ],
- "wind_night": 0.5
+ "wind_night": 0.5,
+ "mood": "skyline",
+ "eve": [
+  0.55,
+  0,
+  0.45,
+  268
+ ]
 }

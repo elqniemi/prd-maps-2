@@ -99,11 +99,13 @@ Rotated overview sheets reach beyond the first data area. `edge.py` adds the str
 - Mainland and Macau footbridge and most bridge decks are estimates (q 2); so are the clearances with q 2 in `clearance.json`.
 - Hong Kong street polygons are cut at 160 m survey tiles; use the seam flag for outlines.
 - Station exits on podiums keep the level of the door, which can lie above the street.
+- Sand that is a building site: two Macau areas tagged natural=sand in OSM (New Urban Zone A, 136 ha, way 24254219; land beside the Taipa ferry terminal, 30 ha, way 1601822976) are class 39, not beach (`AR_FIX` in `classes.py`). All 234 sand areas above 0.5 ha were checked by tag, distance to water and satellite image; no other landfill was found.
 
 ## Blocked hosts
 td.gd.gov.cn (Guangdong transport department, waterway clearance table 2017: `https://td.gd.gov.cn/u/cms/www/hdj/uploadfile/20170816142248608.pdf`) – not reachable; clearances from press and encyclopaedia instead.
 
 overpass-api.de (OSM tag queries, `https://overpass-api.de/api/interpreter`) – not needed, planet extract used instead. No other ground source was blocked.
+
 
 ## Area classes (`ar_items.cls`)
 

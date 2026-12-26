@@ -29,6 +29,8 @@ function pictures() {
     const ready = (l, k, a, b) => IM.get(`${l}/${z+k}/${a}_${b}`)?.ok;
     let [p, k, a, b] = src;
     if (!ready(p+day, k, a, b)) { image(`${p+day}/${z+k}/${a}_${b}`); for (let j = k+1; z+j < M.nz; j++) { const e = x >> j, f = y >> j, c = V.cut && ready('c'+day, j, e, f) ? 'c' : ready('b'+day, j, e, f) ? 'b' : 0; if (c) { p = c; k = j; a = e; b = f; break; } } }
+    const wide = p === 'b' && has('b'+day+'l', z+k, a, b), calm = wide && !V.real ? 'l' : '';                                          // overview levels: calm ground under wide ribbons, or thin tracks
+    if (wide) { if (paint('b'+day+calm, k, a, b) || calm && paint('b'+day, k, a, b)) for (const n of V.real ? ['real'+V.planned] : ['rail', ...net]) if (has('b'+day+n, z+k, a, b)) paint('b'+day+n, k, a, b); continue; }
     if (paint(p+day, k, a, b)) for (const n of net) if (has(p+n, z+k, a, b)) paint(p+n, k, a, b);
   }
 }
