@@ -23,7 +23,7 @@
    "ghost_planned"
   ],
   "id": false,
-  "tiles": "/home/user/prd-atlas/data/tmp_renderer/tiles_core.json",
+  "tiles": "/home/user/prd-atlas/src/carto/products/tiles.json",
   "set": [
    "wall_far"
   ],

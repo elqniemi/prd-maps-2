@@ -22,7 +22,7 @@
 lon, lat; `h` metres above ground or `z` metres above sea level; `look` [lon, lat, z above sea level]; `hfov` horizontal angle in degrees; `aspect`; `level` 1 = horizontal lens axis
 (vertical edges stay vertical), `cy` = height of the horizon in the picture (0 top, 1 bottom); `range` m; `sun` [azimuth, altitude]; `wet` 0…1 wet streets; `hide` [[lon, lat, radius]…].
 Railway: `rail_detail` m, `train_gap` factor for the spacing, `train_at` [[lon, lat]…] = a train stands at this point. `led_lamps` m: lamps nearer than this are warm white LED instead of sodium.
-Sky and haze: `vis_day` m (haze coefficient = 3 / vis_day; default 115000 here, 62000 in the renderer), `clouds`, `clouds_night`, `dusk` 0…1 (0 full night, 1 blue hour), `body` colour of the water. The builder does not pass the first four on, run.sh writes them into scene.json; before 26 December 05:00 `vis_day` had no effect.
+Sky and haze: `vis_day` m (haze coefficient = 3 / vis_day; default 120000 here, 62000 in the renderer), `clouds`, `clouds_night`, `dusk` 0…1 (0 full night, 1 blue hour), `body` colour of the water. The builder does not pass the first four on, run.sh writes them into scene.json; before 26 December 05:00 `vis_day` had no effect.
 `carsfrom` m: no road vehicles nearer than this.
 Land use: `fields` radius m, `fields_az` row direction, `bamboo` [[lon, lat]…]. `crop_day`, `crop_night` [top, bottom]: shares of the picture height that run.sh cuts off after rendering (Tsim Sha Tsui: less water by day, all of it by night for the reflections). `extras`: list of {type: railing (line, z, in) | junk (at) | cship (at, size) | led (line, z [low, high], out, cell, e)}.
 The other keys (near, signs, ground, terrain, trees, boats_at) are described in docs/lumen.md.
@@ -45,6 +45,9 @@ Close to the camera (500 m) the Hong Kong tram is a detailed double-decker (8.95
 ## What is decoration by rule, not survey
 Vehicles, pedestrians, trains, ships, container stacks (on mapped yards), pond banks and aerators (on mapped ponds), rice fields (on landcover classes; plots, colours and growth are invented), bamboo,
 railing. The large screen in `hk_causeway_bay` hangs where the official 3D model has the housing of the real screen (about 73 x 14 m); its picture is invented and abstract. Night emission of the landmark models: q 2 (extent and level assumed).
+
+- Tsing Ma Bridge: tower legs, cross beams and tower heads have one plain light grey concrete instead of the official photograph (teal on almost half of the west tower); see `src/landmarks_hk/tsing_ma_clean.py`. The night light of cable bridges is described in `docs/lumen.md`.
+- Pictures over 1000 px use one slot per view for scene, day and night.
 
 ## Status
 Set (26 December): hk_peak_front (main Peak picture), hk_peak, hk_tst_promenade, hk_west_kowloon, hk_north_point, hk_sha_tin, hk_che_kung_viaduct, hk_kwai_chung, hk_tsing_ma, hk_causeway_bay, sz_lianhuashan, sz_futian_aerial, sz_luohu, sz_north_station, gz_canton_tower, gz_haixinsha, gz_pazhou, gz_tianhe, gz_shamian, mo_peninsula, mo_cotai, fs_dongping.

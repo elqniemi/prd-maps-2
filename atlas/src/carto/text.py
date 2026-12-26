@@ -12,7 +12,7 @@ def width(t, size, reg, w): return size*sum(adv(t, reg, w))
 def font(reg, w, size): f = skia.Font(face(reg, w), size); f.setHinting(skia.FontHinting.kNone); f.setSubpixel(True); f.setLinearMetrics(True); f.setEdging(skia.Font.Edging.kAntiAlias); return f
 #            day                night
 TOK = dict(ink=('#15191e', '#f1f3f5'), soft=('#4d555e', '#b4bcc6'), halo=('#ffffffe0', '#080b10e0'), plate=('#fffffff2', '#11151bf0'), edge=('#15191e', '#c9d0d8'),
-    water=('#0f4a78', '#9ccbea'), park=('#1f5a2c', '#a5d6a0'), hill=('#5a3a1c', '#e2c49c'), place=('#ffffff', '#ffffff'), placeh=('#10161dc0', '#05070ae0'), white=('#ffffff', '#ffffff'), black=('#15191e', '#15191e'), exit=('#1b2026', '#1b2026'), exitb=('#ffffff', '#e8ecf0'), exith=('#1b202670', '#1b202670'), exithb=('#ffffffb0', '#e8ecf0a0'), whiteh=('#ffffffd8', '#ffffffd0'),
+    water=('#0f4a78', '#9ccbea'), park=('#1f5a2c', '#a5d6a0'), hill=('#5a3a1c', '#e2c49c'), hood=('#3a434c', '#c3ccd6'), hoodh=('#ffffffa0', '#080b1090'), place=('#ffffff', '#ffffff'), placeh=('#10161dc0', '#05070ae0'), white=('#ffffff', '#ffffff'), black=('#15191e', '#15191e'), exit=('#1b2026', '#1b2026'), exitb=('#ffffff', '#e8ecf0'), exith=('#1b202670', '#1b202670'), exithb=('#ffffffb0', '#e8ecf0a0'), whiteh=('#ffffffd8', '#ffffffd0'),
     road_g=('#1d7a46', '#1d7a46'), road_y=('#f0c020', '#e2b51e'), road_r=('#c8372d', '#c8372d'), road_b=('#1f5f9e', '#1f5f9e'))
 for _k in ('ink', 'soft', 'park', 'water', 'hill', 'place'): TOK[_k+'l'] = tuple(v+'d0' for v in TOK[_k])
 TOK['halol'] = ('#ffffffb8', '#080b10b0'); TOK['placehl'] = ('#10161d90', '#05070ab0')

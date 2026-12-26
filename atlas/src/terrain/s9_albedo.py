@@ -41,7 +41,7 @@ def balance():
 class Bal(Quarter):
     """Quarter whose tiles carry the balancing gain and feather by true distance to missing data."""
     def __init__(s, q, cor, **k):
-        super().__init__(q, 10, BA, **k); s.q, s.cor = q, cor; s.w = {}
+        super().__init__(q, 10, BA, **k); s.q, s.cor = q, {**{(q, n): np.zeros((3, gh, gw), "f4") for n, *_ in s.t}, **cor}; s.w = {}      # a tile with too little data for a gain keeps its values
         for n, *_ in s.t:
             with rasterio.open(f"{B}{q}/{n}_0_0/B04.tif", OVERVIEW_LEVEL=4) as d, WarpedVRT(d, crs=CRS, transform=gt, width=gw, height=gh, resampling=Resampling.nearest, src_nodata=-32768, nodata=-32768) as v: m = v.read(1) > -30000
             s.w[n] = np.clip(nd.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]/25, .002, 1).astype("f4")

@@ -4,9 +4,12 @@ use crate::{bvh::Bb, math::*}; use std::arch::x86_64::*;
 #[derive(Clone, Copy, Default)] pub struct Light { pub p: V3, pub e: V3, pub a: V3, pub b: V3, pub n: V3, pub kind: u32, pub r: f32, pub id: u32 }
 impl Light {
     fn bb(&self) -> Bb { let mut b = Bb::E; if self.kind <= 2 { b.pt(self.p); return b } if self.kind == 5 { b.pt(self.p); b.pt(self.p + self.a); b.pt(self.p + self.b); return b } for (i, j) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { b.pt(self.p + self.a * i + self.b * j) } b }
-    fn pw(&self) -> f32 { let l = self.e.lum(); match self.kind { 0 => l * PI, 1 => l * 2.0, 2 => l * 4.0 * PI, 3 => l * PI * 4.0 * self.a.cross(self.b).len(), 4 => l * PI * 8.0 * self.a.cross(self.b).len(), _ => l * PI * 0.5 * self.a.cross(self.b).len() } }
+    fn pw(&self) -> f32 { let l = self.e.lum(); match self.kind { 0 => l * PI, 1 if self.a.x > 0.0 => l * self.a.y * (self.a.z + 6.0) * 0.6, 1 => l * 2.0, 2 => l * 4.0 * PI, 3 => l * PI * 4.0 * self.a.cross(self.b).len(), 4 => l * PI * 8.0 * self.a.cross(self.b).len(), _ => l * PI * 0.5 * self.a.cross(self.b).len() } }
     /// luminous intensity of a point source towards w (leaving the lamp)
-    pub fn inten(&self, w: V3) -> V3 { match self.kind { 0 => { let c = -w.z; let c0 = c.max(0.0); self.e * (c0 * (1.0 + 1.2 * (1.0 - c0 * c0)) / 1.6 + 0.045 * smooth(-0.45, 0.02, c)) } 1 => { let c = w.dot(self.n).max(0.0); self.e * (c * c * 1.5 + 0.01) } _ => self.e } }
+    /// asymmetric floodlight in front of a wall (a = distance, height, width in metres): e is the illuminance on the wall just above the lamp,
+    /// falling smoothly to 0.10 of it at the top; the intensity needed for that follows from the distance and the angle on the wall
+    fn wall(&self, w: V3) -> f32 { let nh = v3(self.n.x, self.n.y, 0.0).norm(); let c = w.dot(nh); let (d, hh, ww) = (self.a.x, self.a.y, self.a.z); let stray = d * d * 0.004; if c < 1e-3 { return stray } let k = d / c; let h = w.z * k; let y = (w.x * -nh.y + w.y * nh.x).abs() * k; let f = (h / hh).max(0.0); let s = smooth(-3.0, 1.0, h) * smooth(1.10, 0.96, f) * smooth(ww * 0.5 + 6.0, ww * 0.5 + 1.0, y); (1.0 - 0.90 * f.min(1.0).powf(0.60)) * s * d * d / (c * c * c) + stray }
+    pub fn inten(&self, w: V3) -> V3 { match self.kind { 0 => { let c = -w.z; let c0 = c.max(0.0); self.e * (c0 * (1.0 + 1.2 * (1.0 - c0 * c0)) / 1.6 + 0.045 * smooth(-0.45, 0.02, c)) } 1 if self.a.x > 0.0 => self.e * self.wall(w), 1 => { let c = w.dot(self.n).max(0.0); self.e * (c * c * 1.5 + 0.01) } _ => self.e } }
 }
 #[derive(Clone, Copy)] struct Nd { a: V3, b: V3, ax: V3, co: f32, pw: f32, l: u32, r: u32 }
 #[derive(Default)] pub struct Tree { n: Vec<Nd>, w: Vec<W8>, way: Vec<u64>, pub of: std::collections::HashMap<u32, u32>, pub l: Vec<Light> }

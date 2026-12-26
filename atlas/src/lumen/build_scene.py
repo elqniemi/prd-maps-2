@@ -10,7 +10,7 @@ from proj import ll2xy,EXTENT,A; import mapbox_earcut as earcut; import meshes; 
 D=A+'/data/derived/'; X0,Y0,X1,Y1=EXTENT; t0=time.time()
 def stamp():
     import hashlib,glob; h=hashlib.sha1(json.dumps([dict(json.load(open(sys.argv[1])).get('default',{}),**json.load(open(sys.argv[1]))[sys.argv[2]]),sys.argv[sys.argv.index('--w')+1] if '--w' in sys.argv else 0],sort_keys=True).encode())
-    for f in [os.path.abspath(__file__),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','bld_items.npy','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','lights.npy','signs.npy','rail_phys.npy')]]:
+    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/bridge_light.py',A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','bld_items.npy','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','lights.npy','signs.npy','rail_phys.npy')]]:
         if os.path.exists(f): q=os.stat(f); h.update(f'{f}{int(q.st_mtime)}{q.st_size}'.encode())
     return h.hexdigest()[:16]
 STAMP=stamp()
@@ -83,6 +83,8 @@ LSTY={1:(0x626367,2,9),2:(0x646569,2,8),3:(0x67686b,2,7),4:(0x6b6c6e,2,6),5:(0x7
 AI=np.load(D+'ar_items.npy',mmap_mode='r');AR=np.load(D+'ar_rings.npy',mmap_mode='r');AV=np.load(D+'ar_verts.npy',mmap_mode='r');LI=np.load(D+'ln_items.npy',mmap_mode='r');LV=np.load(D+'ln_verts.npy',mmap_mode='r')
 aib=[np.asarray(AI[k]) for k in('x0','y0','x1','y1')]; lib=[np.asarray(LI[k]) for k in('x0','y0','x1','y1')]; aic=np.asarray(AI['cls']); lic=np.asarray(LI['cls']); lif=np.array(LI['flags']); lif[lif&128>0]&=254; liw=np.asarray(LI['width'])
 def qbox(b,x0,y0,x1,y1): return np.nonzero((b[0]<x1)&(b[2]>x0)&(b[1]<y1)&(b[3]>y0))[0]
+import courts; AT_=np.load(D+'ar_attr.npy',mmap_mode='r')
+def courtlist(x0,y0,x1,y1): return [(aring(i),int(aic[i]),int(AT_['sport'][i]),int(AI['seed'][i])) for i in qbox(aib,x0,y0,x1,y1) if aic[i] in(5,6) and AI['layer'][i]>=0 and 60<AI['area'][i]<12000]
 def aring(i):
     s,c=AR[AI['ring0'][i]]; hol=[AV[a:a+b] for a,b in AR[AI['ring0'][i]+1:AI['ring0'][i]+AI['nring'][i]]] if AI['nring'][i]<200 else []; return shapely.Polygon(AV[s:s+c],hol)
 for k_ in range(40):   # the two files are written one after the other: wait until they belong together
@@ -141,7 +143,13 @@ def paint(res,n,ox,oy,detail):
     if wp: rasterize([(g_,{0:165,1:164,2:164}.get(k_,166)) for g_,k_ in wp],out=idx,transform=tr); del wp
     m=(idx==0)&(out[...,3]==1) if V.get('shore',1) else None
     if m is not None: out[m]=(168,163,153,0); del m
+    wv=idx==164
     if sh: rasterize(sh,out=idx,transform=tr)
+    if res<1:
+        ca_,cl_=courts.paint(courtlist(x0,y1-n*res,x0+n*res,y1),res)
+        for q in(ca_,cl_):
+            if q: rasterize(q,out=idx,transform=tr)
+    wv&=~np.isin(idx,(10,11,17,42,43,44,48,51)); idx[wv]=164; del wv   # port, park and building land in OSM often reaches into the water; only decks, piers and dams stand in it
     ids=qbox(lib,x0,y1-n*res,x0+n*res,y1); L=[]
     for i in ids:
         c=int(lic[i])
@@ -187,9 +195,16 @@ def paint(res,n,ox,oy,detail):
     for c,(h,k,_) in LSTY.items(): lut[100+c]=(*srgb(h),k)
     lut[164]=(95,143,154,7); lut[165]=(143,138,128,0); lut[166]=(95,143,154,1)
     if HKS: HKS.lut(lut)
+    courts.lut(lut)
     lut[100]=(168,162,154,5); lut[201]=(226,226,222,4); lut[202]=(222,190,80,4)
     grn=np.zeros(256,bool); grn[[c for c,(h,k) in AC.items() if k==3]]=True   # woods inside parks keep the colour of woods
-    for a in range(0,n,1024): q=idx[a:a+1024]; m=(q>0)&~(grn[q]&(out[a:a+1024,:,3]==6)); out[a:a+1024][m]=lut[q[m]]
+    # but only where the canopy raster shows crowns: tree cells of the 10 m land cover without any height are lawn there
+    from scipy.ndimage import maximum_filter,uniform_filter
+    cr_=max(4.,res); cw_=int(n*res/cr_); cv_=grid('canopy_4.tif',x0,y1,cr_,cw_,cw_,rs=Resampling.average).astype('f4'); cv_=uniform_filter(maximum_filter(cv_,3),3); xc_=(((np.arange(n)+.5)*res/cr_-.5).clip(0,cw_-1.001)).astype('f4'); ic_=xc_.astype('i4'); fc_=xc_-ic_
+    for a in range(0,n,1024):
+        q=idx[a:a+1024]; w6=grn[q]&(out[a:a+1024,:,3]==6)
+        if w6.any(): j_=ic_[a:a+1024]; g_=fc_[a:a+1024][:,None]; top=cv_[j_][:,ic_]*(1-fc_)+cv_[j_][:,ic_+1]*fc_; bot=cv_[j_+1][:,ic_]*(1-fc_)+cv_[j_+1][:,ic_+1]*fc_; w6&=(top*(1-g_)+bot*g_)>3.
+        m=(q>0)&~w6; out[a:a+1024][m]=lut[q[m]]
     return dict(x0=x0-O[0],y1=y1-O[1],res=res,w=n,h=n,c=4),out
 import shapely.ops,shapely.affinity,zlib
 def pack(a,f):
@@ -214,11 +229,26 @@ def gcls(x,y):
     o[o==7]=1; return o
 # ---------------------------------------------------------------- terrain
 SEA=.35
+def vecwet(xa,ya,res,n,m):
+    """water after the vector shoreline on a grid of points; xa, ya = first point"""
+    wp=water(xa-res/2,ya+res/2-m*res,xa-res/2+n*res,ya+res/2); ix_=np.zeros((m,n),'u1')
+    if wp: rasterize([(g_,1 if k_ else 0) for g_,k_ in wp],out=ix_,transform=from_origin(xa-res/2,ya+res/2,res,res))
+    return ix_>0
+def shoreflat(z,wet,res):
+    """the terrain models slope down to the sea bed over the last metres of a quay: low land at the shore takes the height of the ground just behind it"""
+    from scipy.ndimage import distance_transform_edt
+    if not wet.any() or wet.all(): return z
+    in_=~wet&(distance_transform_edt(~wet)*res>14+res*.5)
+    if not in_.any(): return z
+    d_,(j_,i_)=distance_transform_edt(~in_,return_indices=True); q_=z[j_,i_]; k_=~wet&~in_&(d_*res<30+res*1.5)&(q_<6)&(q_>z); z=z.copy(); z[k_]=q_[k_]; return z
 def terrain(ext,res,inner,canopy):
     c=C+0; n=int(2*ext/res); x0=np.floor((O[0]+c[0]-ext)/res)*res; y1=np.ceil((O[1]+c[1]+ext)/res)*res; z=dem(x0-res/2,y1+res/2,res,n+1,n+1); lm=grid('land_mask_10.tif',x0-res/2,y1+res/2,res,n+1,n+1,rs=Resampling.nearest if res<=10 else Resampling.average); ld=lm>=.5 if res<=10 else lm>.5
+    if res<=40 and V.get('shore',1): # what the vector shoreline calls land is land, even where the 10 m raster has water (quays)
+        wt_=vecwet(x0,y1,res,n+1,n+1); from scipy.ndimage import binary_dilation; ld=~wt_&binary_dilation(ld,iterations=max(1,int(np.ceil(60/res)))); z=shoreflat(np.where(ld,np.maximum(z,1.3),z),wt_|~ld,res)
     z=np.where(ld,np.maximum(z,1.3),np.minimum(z,-1.2))
-    if res<=20 and V.get('shore',1): # land reaches a little beyond the raster shoreline, the vector shoreline cuts it in the tracer
+    if res<=40 and V.get('shore',1): # land reaches a little beyond the raster shoreline, the vector shoreline cuts it in the tracer
         from scipy.ndimage import grey_dilation
+        z=np.where(ld,z,np.minimum(z,-1.2))
         for _ in range(2 if res<=10 else 1): q_=grey_dilation(np.where(ld,z,-99.),size=(3,3)); m_=~ld&(q_>-90); z[m_]=q_[m_]; ld=ld|m_
     if canopy:
         k=grid('canopy_4.tif',x0-res/2,y1+res/2,res,n+1,n+1,rs=Resampling.average).astype('f4'); cl=grid('landcover_10.tif',x0-res/2,y1+res/2,res,n+1,n+1,rs=Resampling.nearest); rn=np.random.default_rng(1).random(z.shape); xx_=x0+res*np.arange(n+1)-O[0]-C[0]; yy_=y1-res*np.arange(n+1)-O[1]-C[1]; far_=np.hypot(xx_[None,:],yy_[:,None])   # single trees stand up to 4 km, thin ones up to 9 km; only beyond them the ground carries the crowns
@@ -247,11 +277,15 @@ def zat(x,y):
     global Z30
     x,y=np.atleast_1d(np.asarray(x,float)),np.atleast_1d(np.asarray(y,float))
     if Z30 is None:
-        a=max(R,3000)*1.05; r=10. if R<9000 else 20.; n=int(2*a/r); xa=np.floor((O[0]+C[0]-a)/r)*r; ya=np.ceil((O[1]+C[1]+a)/r)*r; Z30=(xa-O[0],ya-O[1],r,np.maximum(dem(xa,ya,r,n,n),1.3))
-    xa,ya,r,z=Z30; i=((x-xa)/r-.5).clip(0,z.shape[1]-1.01); j=((ya-y)/r-.5).clip(0,z.shape[0]-1.01); a,b=i.astype(int),j.astype(int); p,q=i-a,j-b; return (z[b,a]*(1-p)+z[b,a+1]*p)*(1-q)+(z[b+1,a]*(1-p)+z[b+1,a+1]*p)*q
+        a=max(R,3000)*1.05; r=10. if R<9000 else 20.; n=int(2*a/r); xa=np.floor((O[0]+C[0]-a)/r)*r; ya=np.ceil((O[1]+C[1]+a)/r)*r; z_=np.maximum(dem(xa,ya,r,n,n),1.3); Z30=(xa-O[0],ya-O[1],r,shoreflat(z_,vecwet(xa+r/2,ya-r/2,r,n,n),r) if V.get('shore',1) else z_)
+    xa,ya,r,z=Z30; i=((x-xa)/r-.5).clip(0,z.shape[1]-1.01); j=((ya-y)/r-.5).clip(0,z.shape[0]-1.01); a,b=i.astype(int),j.astype(int); p,q=i-a,j-b; h=(z[b,a]*(1-p)+z[b,a+1]*p)*(1-q)+(z[b+1,a]*(1-p)+z[b+1,a+1]*p)*q
+    x0,y1,r,z=ZN; i=(x+O[0]-x0)/r; j=(y1-O[1]-y)/r; k=(i>=0)&(j>=0)&(i<z.shape[1]-1)&(j<z.shape[0]-1)     # near ring: exactly the drawn triangles, so that nothing floats or sinks
+    if k.any():
+        i,j=i[k],j[k]; a,b=i.astype(int),j.astype(int); p,q=i-a,j-b; A_,B_,C_,D_=z[b,a],z[b,a+1],z[b+1,a+1],z[b+1,a]; g=np.where(q>=p,A_+(D_-A_)*q+(C_-D_)*p,A_+(B_-A_)*p+(C_-B_)*q); h=h.copy(); h[k]=np.where(np.minimum(np.minimum(A_,B_),np.minimum(C_,D_))>=1.,g,h[k])
+    return h
 # ---------------------------------------------------------------- landmarks
 vr=max(R,6000)+1500; vc,vw=int((O[0]-vr-X0)//30),int((Y1-O[1]-vr)//30); vn=int(2*vr/30); VI=rasterio.open(D+'night_30.tif').read(1,window=Window(vc,vw,vn,vn),boundless=True,fill_value=0); vat=lambda x,y: VI[((Y1-O[1]-y)/30-vw).astype(int).clip(0,vn-1),((x+O[0]-X0)/30-vc).astype(int).clip(0,vn-1)]
-lmid=json.load(open(D+'bld_lm.json')) if os.path.exists(D+'bld_lm.json') else {}; have=set(); tex=[]; XT=[]; XA=[]; TT=[]; ntt=0; MD=A+'/data/models/'; nlm=0; nsav=0
+sys.path.insert(0,A+'/src/lumen'); import bridge_light; BRL=[]; TWR=[]; lmid=json.load(open(D+'bld_lm.json')) if os.path.exists(D+'bld_lm.json') else {}; have=set(); tex=[]; XT=[]; XA=[]; TT=[]; ntt=0; MD=A+'/data/models/'; nlm=0; nsav=0
 for ip in sorted(glob.glob(MD+'index*.json')):
     try: L=json.load(open(ip))
     except Exception as e: log(ip,e); continue
@@ -273,7 +307,8 @@ for ip in sorted(glob.glob(MD+'index*.json')):
             nq=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); aq=np.linalg.norm(nq,axis=1); nq/=np.maximum(aq,1e-9)[:,None]; ce_=t.mean(1); le=em.max(1)>0; ve=np.abs(nq[:,2])<.35
             from scipy.spatial import cKDTree
             pt_=t[le].reshape(-1,3); fe_=np.repeat(np.nonzero(le)[0],3); dq,jq=cKDTree(pt_).query(t.reshape(-1,3),distance_upper_bound=.6); dq=dq.reshape(-1,3); jq=jq.reshape(-1,3); hit=np.isfinite(dq); near2=hit.sum(1)>=2; ref=fe_[np.where(hit.any(1),jq[np.arange(len(t)),np.where(hit,dq,9e9).argmin(1)],0)]; fill=~le&ve&near2&((nq*nq[ref]).sum(1)>.90); em[fill]=em[ref[fill]]; roof_=~le&(nq[:,2]>.2)&(ce_[:,2]>22)&(aq>0); em[roof_]=np.array([.052,.046,.038]); log('HKCEC filled',int(fill.sum()),'roof',int(roof_.sum()))
-        if e.get('kind')=='bridge': m=np.where((m==6)|(m==7),0,m); sd=0   # structures have no rooms
+        if e.get('kind')=='bridge': m=np.where((m==6)|(m==7),0,m); sd=0; hv_=v[:,2]>max(v[:,2].max()*.6,55.); TWR.append(np.c_[P[hv_][:,:2]] if hv_.any() else np.zeros((0,2)))   # structures have no rooms
+        if e['slug'] in bridge_light.BR: em,q_=bridge_light.relight(e['slug'],P,f_,np.asarray(m),z['ti'] if 'ti' in z.files and len(z['ti'])==len(f_) else np.full(len(f_),-1),em.astype(float),zat); BRL.append(q_); em=em.astype('f4'); m=np.where(m==2,0,m)   # cables are painted, not bare metal
         kind=np.where((m==6)|(m==7)|((m==1)&(not tile)),6,0); mm=m.astype(int); 
         if tile: # painted walls of the official meshes: weathered, so never fully saturated
             v_=cl.max(1); sa=np.where(v_>0,(v_-cl.min(1))/np.maximum(v_,1e-6),0); f__=np.where((kind==6)&(sa>.42),.42/np.maximum(sa,1e-6),1.); cl=v_[:,None]-(v_[:,None]-cl)*f__[:,None]
@@ -303,6 +338,9 @@ for ty in range(120):
         s_,c_=BT[ty,tx]
         if c_ and infr(np.float64(X0+tx*2000+1000-O[0]),np.float64(Y0+ty*2000+1000-O[1]),100.,2200.): sel.append(np.arange(s_,s_+c_))
 sel=np.unique(np.concatenate(sel)); BI=BI0[sel]; log('building candidates',len(sel)); bx=[np.asarray(BI[k])-O[i%2] for i,k in enumerate(('x0','y0','x1','y1'))]; mx,my=(bx[0]+bx[2])/2,(bx[1]+bx[3])/2; br=np.hypot(bx[2]-bx[0],bx[3]-bx[1])/2; k=infr(mx,my,60.,0.)|infr(mx,my,60.,br); k&=~np.isin(np.asarray(BI['lm']),list(skipid)) if skipid else True; bid=np.nonzero(k)[0]; bd=np.hypot(mx[bid]-C[0],my[bid]-C[1]); bh=np.asarray(BI['h'])[bid]; k=(bh>1.2)&((bd<5000)|(bh>9)|(br[bid]>18)); hide=V.get('hide',[]); bid=bid[k]; bd=bd[k]
+if any(len(q) for q in TWR): # footprints of bridge towers are no houses: the bridge model stands there
+    from scipy.spatial import cKDTree
+    k=(np.asarray(BI['h'])[bid]>55)&(br[bid]<16)&(cKDTree(np.concatenate(TWR)).query(np.c_[mx[bid],my[bid]],distance_upper_bound=9.)[0]<9.); log('bridge towers taken out of the houses',int(k.sum())); bid=bid[~k]; bd=bd[~k]
 if hide:
     k=np.ones(len(bid),bool)
     for a in hide: hx_,hy_=ll2xy(a[0],a[1]); k&=~(np.hypot(mx[bid]+O[0]-hx_,my[bid]+O[1]-hy_)<a[2])
@@ -469,10 +507,26 @@ n0=len(q); m=(kd==0)&(dd<900)
 if m.any(): # posts and arms
     h=np.where(z[m]-zz[m]<14,z[m]-zz[m],9.); arm=np.where(h>7,1.8,.4); px,py=x[m]-L['dirx'][m]*arm,y[m]-L['diry'][m]*arm; po=pm(hx(0x8a8f92)); he=pm(hx(0x9aa0a4)); lm_=pm((.9,.9,.9)); obox(np.c_[px,py,z[m]-h/2],np.c_[np.full(len(h),.075),np.full(len(h),.075),h/2+.05],1,0,po); a=L['dirx'][m],L['diry'][m]; nz=hn[m]>0
     obox(np.c_[(px+x[m])/2,(py+y[m])/2,z[m]+.10][nz],np.c_[arm/2,np.full(len(h),.04),np.full(len(h),.04)][nz],a[0][nz],a[1][nz],po); obox(np.c_[x[m],y[m],z[m]+.06],np.c_[np.full(len(h),.38),np.full(len(h),.15),np.full(len(h),.05)],np.where(nz,a[0],1),np.where(nz,a[1],0),he)
-LG=[q]; log('lamps',len(q))
+m=np.isin(kd,(2,3,4))&(dd<2500)&(z-zz>5)
+if m.any(): # masts and lamp frames of floodlights (pitches, aprons, port)
+    h=z[m]-zz[m]; k_=len(h); a=L['dirx'][m],L['diry'][m]; nz=np.hypot(*a)>0; c_,s_=np.where(nz,a[0],1.),np.where(nz,a[1],0.); r_=np.clip(h/110,.10,.30); po=pm(hx(0x8a8f92)); obox(np.c_[x[m]-c_*.35,y[m]-s_*.35,z[m]-h/2],np.c_[r_,r_,h/2+.2],c_,s_,po); obox(np.c_[x[m]-c_*.22,y[m]-s_*.22,z[m]+.05],np.c_[np.full(k_,.07),np.full(k_,1.1),np.full(k_,.32)],c_,s_,po); log('floodlight masts',k_)
+CT=[(shapely.affinity.translate(g_,-O[0],-O[1]),a_,b_,c_) for g_,a_,b_,c_ in courtlist(O[0]+C[0]-1100,O[1]+C[1]-1100,O[0]+C[0]+1100,O[1]+C[1]+1100)]; CT=[(*k_,float(np.hypot(k_[0].centroid.x-C[0],k_[0].centroid.y-C[1]))) for k_ in CT if infr(np.float64(k_[0].centroid.x),np.float64(k_[0].centroid.y),40.)]
+if CT: log('courts',len(CT),'parts and fenced',courts.furniture(CT,zat,obox,pm,hx))
+LG=[q]+[k_.astype(q.dtype) for k_ in BRL if len(k_)]; log('lamps',len(q),'on bridges',sum(len(k_) for k_ in BRL))
 # ---------------------------------------------------------------- signs
 txt=pq.read_table(D+'signs.parquet').to_pydict(); import re
 SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
+
+# harbour signs on towers whose official photograph already carries lettering: a panel in the photograph becomes a lit box of the same size, place and wording, other lettering in the photograph stays alone
+HP_={'PRUDENTIAL':(0.,-3.1,70.6,8.7,'保誠保險','',(0,140,185),(62,78,92),1.5,.2),'AIA':(-4.25,9.3,20.5,7.7,'友邦保險','',(10,150,165),(112,48,68),1.2,.3),'FWD':(0.,2.2,46.5,10.1,'','FWD',(120,126,140),None,.05,None)}   # along the wall, up, width, height, text, colours, light
+hb_={t:txt['en'][t] for t in range(len(txt['en'])) if txt['src'][t]=='harbour'}; dr_=np.zeros(len(SG),bool)
+for j in np.nonzero(np.isin(SG['tid'],list(hb_)))[0]:
+    n_=hb_[int(SG['tid'][j])]
+    if n_ in('CITIC','ICBC','Standard Chartered','YF LIFE'): dr_[j]=True
+    if n_ in HP_:
+        o_,up_,w_,h_s,zh_,e_n,bg_,fg_,lb_,lf_=HP_[n_]; SG['x'][j]+=-SG['ny'][j]*o_; SG['y'][j]+=SG['nx'][j]*o_; SG['z'][j]+=up_; SG['w'][j]=w_; SG['h'][j]=h_s; SG['bg'][j]=bg_; SG['lb'][j]=lb_; SG['flags'][j]&=247; txt['zh'][int(SG['tid'][j])]=zh_; txt['en'][int(SG['tid'][j])]=e_n
+        if fg_: SG['fg'][j]=fg_; SG['lf'][j]=lf_
+SG=SG[~dr_]
 
 en_=pq.read_table(D+'entrances.parquet').to_pydict(); ENT=[]; ex=[]
 for i,(x_,y_) in enumerate(zip(en_['x'],en_['y'])):
@@ -718,7 +772,7 @@ if tr:
     t=np.concatenate(tr)
     if RTR: # nothing drives where a tram stands
         g_=np.concatenate(RTR); tq=np.concatenate([g_['p']-g_['n']*u_ for u_ in((0,8) if region else(0,8,16,24,32))]); dd,_=cKDTree(tq*[1,1,2.]).query(t[:,:3]*[1,1,2.]); t=t[dd>9]
-    k=infr(t[:,0],t[:,1],10.,mx=TR)&(np.hypot(t[:,0]-C[0],t[:,1]-C[1])>7); t=t[k]; r=rn.random(len(t)); me=np.where(r<.62,8,np.where(r<.76,9 if left else 8,np.where(r<.86,10,np.where(r<.915,(12 if left else 11),np.where(r<.95,8,13))))); me=np.where(np.isin(t[:,4],(6,7))&(me>=11),8,me)
+    k=infr(t[:,0],t[:,1],10.,mx=TR)&(np.hypot(t[:,0]-C[0],t[:,1]-C[1])>max(7.,float(V.get('carsfrom',0)))); t=t[k]; r=rn.random(len(t)); me=np.where(r<.62,8,np.where(r<.76,9 if left else 8,np.where(r<.86,10,np.where(r<.915,(12 if left else 11),np.where(r<.95,8,13))))); me=np.where(np.isin(t[:,4],(6,7))&(me>=11),8,me)
     if TRK is not None: on_=TRK.query(t[:,:2])[0]<2.4; dc_=np.hypot(t[:,0]-C[0],t[:,1]-C[1]); k=~on_|((me<=9)&(rn.random(len(t))<.25)&(dc_>60)); t,me=t[k],me[k]
     if float(V.get('h',99))<12: me=np.where((me==13)&(np.hypot(t[:,0]-C[0],t[:,1]-C[1])<120),8,me)   # no lorry in front of a camera at street level
     ln_=np.array([4.5,4.5,7.,12.,12.,8.4])[me-8]; hx_=np.cos(t[:,3]),np.sin(t[:,3]); keep_=np.ones(len(t),bool)   # nobody stands inside another vehicle
@@ -740,6 +794,6 @@ CW_={(.17,.155,.125):6,(.045,.04,.03):7,(.4,.34,.26):6,(.24,.2,.145):6,(.06,.05,
 pm.save(OUT+'/pm.bin'); 
 FT.close(); FI_.close()
 sa,se=np.radians(V.get('sun',[232,42])); day=dict(sun=[float(np.sin(sa)*np.cos(se)),float(np.cos(sa)*np.cos(se)),float(np.sin(se))])
-json.dump(dict(stamp=STAMP,format=2,cam=dict(p=[float(C[0]),float(C[1]),float(cz)],**CAMJ,w=W_,h=H_,cx=.5,cy=cyy),day=False,**day,wet=V.get('wet',0.),body=V.get('body',[.020,.034,.034] if region else [.050,.055,.042]),wind=V.get('wind',1.3 if region or O[1]<-20000 else .22),vis=V.get('vis',26000.),ambient=V.get('ambient',1.),glow=V.get('glow',1.),meshes=mj,atlas=dict(file='atlas.bin',w=AW,h=at.shape[0],c=1),tex=tex,ground=lev,dem=demj),open(OUT+'/scene.json','w'))
+json.dump(dict(stamp=STAMP,format=2,cam=dict(p=[float(C[0]),float(C[1]),float(cz)],**CAMJ,w=W_,h=H_,cx=.5,cy=cyy),day=False,**day,wet=V.get('wet',0.),body=V.get('body',[.020,.034,.034] if region else [.050,.055,.042]),wind=V.get('wind',1.3 if region or O[1]<-20000 else .22),vis=V.get('vis',26000.),**{k_:V[k_] for k_ in('vis_day','clouds','clouds_night','dusk','wind_night') if k_ in V},ambient=V.get('ambient',1.),glow=V.get('glow',1.),meshes=mj,atlas=dict(file='atlas.bin',w=AW,h=at.shape[0],c=1),tex=tex,ground=lev,dem=demj),open(OUT+'/scene.json','w'))
 log('triangles',NTRI,'materials',len(pm.l),'boxes',sum(map(len,BX)))
 import resource; log('peak MB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024)

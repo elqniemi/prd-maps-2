@@ -3,6 +3,7 @@
   sheet.py tiles                                    tile lists of all grids for the renderer → products/tiles.json
   sheet.py place NAME                               labels for a sheet (place.py)
   sheet.py panel NAME MODE NIGHT PLANNED B3|all     PDF per panel: trim size + 10 mm paper, crop marks, 3 mm bleed
+  sheet.py parts NAME MODE NIGHT PLANNED A2|all     the same with the sheet cut into 2 × 2
   sheet.py whole NAME MODE NIGHT PLANNED [dpi]      one PDF when no side is over 5 m
   sheet.py jpg   NAME MODE NIGHT PLANNED WIDTH_PX   one picture
   sheet.py overlay NAME MODE NIGHT PLANNED          labels alone: vector PDF of the picture area (split into A0 fields when over 5 m)
@@ -31,7 +32,7 @@ class Sheet:
         s.lab = T+'sheets/'+name; s.k = s.S/g                                                            # px per mm
     def product(s):
         os.makedirs(s.lab, exist_ok=True); L = s.layers(); f = s.lab+'/product.json'
-        json.dump(dict(camera=dict(heading=12, phi=55, S=s.S, ve=1., u0=s.u0, v0=s.v0), size_mm=[s.w, s.h], ribbon_mm=s.c['ribbon_mm'], layers={k: v for k, v in dict(base=L.base, cut=L.cut).items() if v}, out=s.lab), open(f, 'w')); return f
+        json.dump(dict(camera=dict(heading=12, phi=55, S=s.S, ve=1., u0=s.u0, v0=s.v0), size_mm=[s.w, s.h], ribbon_mm=s.c['ribbon_mm'], **({'ribbon_r_mm': s.c['ribbon_r_mm']} if 'ribbon_r_mm' in s.c else {}), layers={k: v for k, v in dict(base=L.base, cut=L.cut).items() if v}, out=s.lab), open(f, 'w')); return f
     def layers(s): return Layers(s.c['layers'])
     def labels(s, mode, pl): return [o for o in sel([json.loads(l) for l in open(s.lab+'/labels.jsonl')], mode, pl)]
     # ---- frame, in sheet mm
@@ -209,7 +210,8 @@ if __name__ == '__main__':
         if a[0] == 'place': import subprocess; subprocess.run([H_+'run.sh', 'place.py', s.product()], check=True)
         else:
             m, n, p = a[2], int(a[3]), int(a[4])
-            if a[0] == 'panel': panel(s, m, n, p, a[5])
+            if a[0] == 'parts': s.nc = s.nr = 2; s.pw, s.ph = s.W/2, s.H/2
+            if a[0] in ('panel', 'parts'): panel(s, m, n, p, a[5])
             elif a[0] == 'overlay': overlay(s, m, n, p)
             elif a[0] == 'png': png(s, m, n, p)
             elif a[0] == 'whole': whole(s, m, n, p, float(a[5]) if len(a) > 5 else None)

@@ -121,12 +121,6 @@ night('hk_xiqu_centre', 'warm light behind the curtain facade', ['#ffd9a8'])(lam
 night('hk_palace_museum', 'warm floodlight', ['#ffd9a8'])(lambda n: n.flood(n.wall, W40, .32, 0, 45))
 night('hk_standard_chartered', 'crown', ['#ffffff'])(lambda n: (n.cut(n.top-12), n.glow(n.wall & (n.z > n.top-12), W50, .7)))
 night('hk_space_museum', 'floodlit dome', ['#ffffff'])(lambda n: n.flood(n.z > 4, W50, .28))
-def tsing_ma(n):
-    cables(n); t = n.d['v'][n.d['f']]; r = np.ptp(t, axis=1); k = (n.m == 2) & (n.d['ti'] < 0) & (np.hypot(r[:, 0], r[:, 1]) > 15) & (r[:, 2] < 45); P = np.unique(np.round(np.c_[n.x[k], n.y[k], n.z[k]]/9), axis=0)*9; Q = []
-    for p in P[np.argsort(P[:, 0])]:                                 # single white lamps along the main cables
-        if all(np.hypot(*(p-q)[:2]) > 28 for q in Q): Q.append(p)
-    for x, y, z in Q: a = len(n.L.F); n.L.box(x, y, .8, .8, z+.4, z+1.2, '#eceeee', 3); n.le.append((sum(len(q) for q in n.L.F[a:]), np.array(W50)*8))
-night('hk_tsing_ma_bridge', 'towers floodlit, white lamps along the main cables', ['#fff4e2'])(tsing_ma)
 # ---- Macau
 def gl(n):
     dome = (n.m == 1) & (n.z < 54) & (np.hypot(n.x-n.x[(n.m == 1) & (n.z < 54)].mean(), n.y-n.y[(n.m == 1) & (n.z < 54)].mean()) < 60) & (n.A > 2); n.glow(dome, GOLD, (.6+4*(n.c[dome].mean(1)/255)**2)[:, None]); n.glow((n.m == 2) & (n.z > 100), GOLD, .55); n.glow(n.like('#ffe19a', 14), GOLD, 5); n.glow((n.m == 0) & (n.z > 20) & (n.z < 222) & n.like('#e0b04a', 30), GOLD, .5); n.glow(n.z > 240, GOLD, 2.5)

@@ -49,9 +49,10 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Shore: the water outlines of `water_poly.parquet` cut the terrain in the tracer, quay walls stand on them (not where two water polygons meet). Roads on embankments (flag 64) lie on grass slopes, roads in cuttings (128) on the terrain.
 - Bridges with a landmark model replace the generated deck; lamps are lifted to the modelled deck.
 - Low land at the shore takes the height of the ground just behind it, because the terrain models slope down to the sea bed over the last metres of a quay.
+- Port, park and building land that reaches into the water in OSM ends at the vector shoreline; only decks, piers and dams stand in the water. People and trees stand on the drawn triangles.
 - Footprints of bridge towers are not drawn as houses where a bridge model stands.
 - Undergrowth and scrub fill mapped woodland between the trees near the camera (generated, q 3).
-- People and close-range vehicles come from `src/views/people.py` and `vehicles.py`; no vehicle on tram lanes within 60 m, no person within 2.6 m of tram rails, no lorry within 120 m of a street-level camera.
+- People and close-range vehicles come from `src/views/people.py` and `vehicles.py`; people within 95 m stand at least 0.9 m apart, no figure twice among the five nearest neighbours, children about one in fourteen; no vehicle on tram lanes within 60 m, no person within 2.6 m of tram rails, no lorry within 120 m of a street-level camera.
 - Mainland and Macau, and Hong Kong roads without survey: mapped centre lines; kerbs, lane lines and railings by rule (q 3).
 - Rule everywhere (q 3): people, vehicles, small roof parts.
 
@@ -63,11 +64,23 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Goods and fittings in lit shop windows, and passengers in buses, are generated (q 3).
 - Lamps: Hong Kong rule lamps are 95 % LED (Highways Department); posts of the rule stand at irregular distances; lamps over open water without bridge, pier or breakwater are dropped. On mainland river fronts in bright, paved districts a row of low
   promenade lamps is added by rule (q 3).
-- Photographed walls of the Hong Kong models: `curtain.py` decides per facade strip whether it is curtain glass (lit floors in whole bays) or a wall with single windows (the photograph shows where they are). Which rooms are lit is generated.
+- Photographed walls of the Hong Kong models: `curtain.py` decides per facade strip whether it is curtain glass (lit floors in whole bays) or a wall with single windows (the photograph shows where they are). Which rooms are lit is generated. On photographed walls that are not curtain glass, only what looks like a window lights up.
 - 15 rooftop and waterfront signs around Victoria Harbour (`src` harbour) come from the list of harbour signs in the user's own Hong Kong project (docs/hktwin.md): host building, side, size, name; plain lettering. q 2 documented, q 3 inferred.
 - Colour temperature of mainland and Hong Kong street lamps is not published per lamp: rule by road class (q 2).
 - Which window is lit, rooms, curtains, air conditioners, laundry, vehicles, positions of vessels and roof plant are generated (q 3).
 - Façade lighting of landmarks belongs to the landmark modules (field `e` of the meshes, sources in their documents).
+
+### Bridges at night (`bridge_light.py`)
+
+The models of 25 suspension and cable-stayed bridges carry an even glow on towers and cables, made for the map. In the views it is removed and real lamps are placed by rule:
+
+- a floodlight at deck level in front of each side of each tower leg and between the legs, a second, weaker group at the foot. The beam is shaped for its wall (light kind 1 with distance, height and width in the last field of `lights.bin`: 10, 12 and 10 bits in steps of 0.25, 0.25 and 0.5 m) and falls to 10 % at the top;
+- a warm-white lamp every 18 m exactly on the main cables;
+- stays and hangers keep a weak glow that fades upwards from the deck.
+
+Positions, colour and strength are assumptions, not surveyed. Arch bridges keep their baked light. `python3 src/lumen/bridge_light.py` lists the lamps of every bridge.
+
+Photographed surfaces: glass reflection and lit floors are only used where the photograph shows windows, so concrete stays matt and even.
 
 ## Tracer
 Rust, one binary. BVH8 with AVX2 for triangles, oriented boxes and instanced meshes. Paths of up to four segments.
@@ -81,7 +94,7 @@ Rust, one binary. BVH8 with AVX2 for triangles, oriented boxes and instanced mes
 - **Sky**: single scattering of air, haze and ozone; marched cumulus by day, computed for the camera's own field of view up to 2560 px across; haze and low sky are neutral grey up to `vis_day` 62,000 m and turn blue, with a deeper zenith, towards 118,000 m; land runs on to the edge of the data, so that ground and sky meet without a band; clear dusk at night with glow near the horizon.
 - **Haze** along every camera and long reflected path (exponential in height); light of single lamps in the haze is not traced.
 - **Denoiser** à-trous on light without albedo, separate for diffuse and glossy, guided by normal, depth, albedo and variance; single bright samples are spread over their surroundings without loss of energy; far water is filtered upright, along its reflections; emission (signs, windows, sky) is never filtered.
-- Lamps smaller than a pixel are drawn from their own visibility test with the correct energy. Weak glare of four lobes, automatic exposure, tone curve half on luminance.
+- Lamps smaller than a pixel are drawn from their own visibility test with the correct energy. Weak glare of four lobes (limited by day, so that sun glints on water do not bloom), automatic exposure, tone curve half on luminance.
 
 ### Time and memory
 Single measurements on a shared machine with changing load; no series, no controlled comparison. RMSE is against a long reference of the same picture.

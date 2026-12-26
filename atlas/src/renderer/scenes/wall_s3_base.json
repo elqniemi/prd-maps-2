@@ -4,11 +4,11 @@
   "u0": -157286.4,
   "v0": 104857.6
  },
- "m_per_px": 3.2,
+ "m_per_px": 1.6,
  "ss": 2,
  "tile": 1024,
  "out": {
-  "dir": "/home/user/prd-atlas/out/tiles/wall_far/base",
+  "dir": "/home/user/prd-atlas/out/tiles/wall/base",
   "prefix": "base",
   "grid": 2048,
   "jpeg": 90,
@@ -23,9 +23,9 @@
    "ghost_planned"
   ],
   "id": false,
-  "tiles": "/home/user/prd-atlas/data/tmp_renderer/tiles_edge.json",
+  "tiles": "/home/user/prd-atlas/src/renderer/scenes/tiles_wall.json",
   "set": [
-   "wall_far"
+   "wall_s3"
   ],
   "ribbon_mm": 2.4
  },
@@ -39,10 +39,10 @@
   ]
  },
  "data": {
-  "dir": "/home/user/prd-atlas/data/tmp_renderer/snap_edge/derived",
-  "models": "/home/user/prd-atlas/data/tmp_renderer/snap_edge/models",
-  "stations": "/home/user/prd-atlas/data/tmp_renderer/snap_edge/mesh",
-  "cache": "/home/user/prd-atlas/data/tmp_renderer/snap_edge/cache",
+  "dir": "/home/user/prd-atlas/data/tmp_renderer/snap/derived",
+  "models": "/home/user/prd-atlas/data/tmp_renderer/snap/models",
+  "stations": "/home/user/prd-atlas/data/tmp_renderer/snap/mesh",
+  "cache": "/home/user/prd-atlas/data/tmp_renderer/snap/cache",
   "mesh_cache_mb": 600
  }
 }

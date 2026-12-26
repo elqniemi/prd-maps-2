@@ -45,7 +45,7 @@ Result: 73 of 82 sheets contain buildings (9 are water), 20,235 buildings, 18.5 
 visible area (Kowloon Station, Police Headquarters, The Austin 1/2/3/5, CCB Tower, Agricultural Bank of China Building, Prosperous Garden 1/5 and others). `patch13.py` repaints exactly matching faces only, vertices and faces stay the same.
 Share of the visible tile area with photographs before / after: TST promenade 14 / 78 %, Peak 10 / 89 %, West Kowloon 1 / 62 %, together 8 / 79 % (cameras of 26 Dec 00:01 UTC; landmarks not counted).
 Building ids without outline: 108 ids of the 73 tiles have no outline of the same id (outline and mesh use different ids), so `visible.py` does not see them; `noline.py` / `noline2.py` find them, list with heights: `data/derived/_link/ids_without_outline.csv`.
-Patched because of this: International Gateway Centre (`B349971856402063A1`, `B350091844502063A0`), a glass building in 11-SW-9C, a planted podium in 11-SW-5C. Left out: Kai Tak towers in 11-NE-16D/17C (70-350 MB of photographs each, small in the pictures) and No.1 Hung To Road (faces do not match exactly).
+Patched because of this: International Gateway Centre (`B349971856402063A1`, `B350091844502063A0`), a glass building in 11-SW-9C, a planted podium in 11-SW-5C. The photographs of the International Gateway Centre show the unfinished building (rough decks, hoardings) and were taken off again: `unphoto.py`. The official mesh of the finished shape is unchanged, its walls are glass with drawn windows, decks and roofs plain; the true deck planting is not known here. Left out: Kai Tak towers in 11-NE-16D/17C (70-350 MB of photographs each, small in the pictures) and No.1 Hung To Road (faces do not match exactly).
 Added later: 11-SW-13D (Mid-Levels, foreground of the Peak camera; 193 buildings, all with photographs), so 74 tiles, 20,428 buildings, 3,497 with photographs. `stage.py SHEET build|publish` builds a new sheet in a staging folder, removes faces equal to existing models, checks it and then
 publishes it; `link_items.py --only SLUG --write` changes footprints of this sheet only (204 footprints; no overlap above 20 % and no hole in it). No other sheet outside the tiles covers more than 0.4 % of the building area seen from the Peak.
 Transfer: 7.9 GB, last round 4.1 GB. The server refused nothing in the last round. `pack/` and `photo/` are deleted; more photographs for single buildings: `patch13.py`; for whole sheets the geometry is needed again (`tilefetch.py`, `REFETCH=1`).
@@ -61,6 +61,9 @@ Tools: `check.py` (every model loads, pages present, missing tiles), `check_all.
 ### Bridges
 Tsing Ma, Kap Shui Mun, Ting Kau, Stonecutters: decks, approach viaducts and pylons are official meshes. The official data has no cables: `cables.py` adds them (Highways Department fact sheets: Ting Kau 384 stays,
 Kap Shui Mun 176; Stonecutters 224 stays, Tsing Ma cable sag, anchor heights and hanger spacing are estimated, q=2). The masts of the north and centre Ting Kau tower end at deck level in the official data and are completed after the south tower.
+
+Tsing Ma, later change (views module): the loose lamp boxes beside the main cables are removed and the tower heads are plain light grey; `night.py` uses the common `cables` rule for it. After a rebuild from the official mesh run `tsing_ma_clean.py`.
+The index still gives the old triangle count (54,101; the file has 52,881); the value is information only.
 
 ## Quality (own rating after viewing; 5 = like the real building at 1:1000)
 | group | rating |

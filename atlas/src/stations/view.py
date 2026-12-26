@@ -21,7 +21,7 @@ def render(M, V, width, out=None, spp=4, gspp=4, bounces=2, margin=.02, sun=(232
     with open(f, 'wb') as F:
         F.write(b'SCN2'+struct.pack('<7I', width, H, spp, gspp, bounces, len(w), nf)); F.write(g.tobytes()); F.write(w2.astype('<f4').tobytes()); F.write(d['a'].astype('<f4').tobytes()); F.write(d['f'].astype('<u4').tobytes()); F.write(lin(np.clip(d['c'], 0, 255)).astype('<f4').tobytes()); F.write(d['e'].astype('<f4').tobytes()); F.write(d['o'].astype('<u4').tobytes()); F.write(d['m'].tobytes()); F.write(d['fl'].tobytes()); F.write(d['nt'].astype('<f4').tobytes()); T = getattr(M, 'terr', None)
         if T is not None: Z = T.Z*V.E; gy, gx = np.gradient(Z, T.c); F.write(struct.pack('<2I3f', T.nx, T.ny, T.x0-c0[0], T.y0-c0[1], T.c)); F.write(np.stack([gx, gy], -1).astype('<f4').tobytes()); Lm = np.array(getattr(M, 'lamps', []), float).reshape(-1, 7); F.write(struct.pack('<I', len(Lm))); F.write(np.c_[V.world(Lm[:, :4])-c0, Lm[:, 4:]].astype('<f4').tobytes()); textures(F, getattr(M, 'tex', []), w2, d['f'])
-    try: subprocess.run(['nice', '-n', '10', EXE, f, r, str(threads), str(Lg['ex'])], check=True, stderr=None if os.environ.get('STN_TIMES') else subprocess.DEVNULL); im = Image.frombuffer('RGBA', (width, H), np.fromfile(r, np.uint8), 'raw', 'RGBA', 0, 1)
+    try: subprocess.run([*([] if os.nice(0) >= 10 else ['nice', '-n', '10']), EXE, f, r, str(threads), str(Lg['ex'])], check=True, stderr=None if os.environ.get('STN_TIMES') else subprocess.DEVNULL); im = Image.frombuffer('RGBA', (width, H), np.fromfile(r, np.uint8), 'raw', 'RGBA', 0, 1)
     finally: [os.path.exists(x) and os.remove(x) for x in (f, r)]
     if out: im.save(out, compress_level=3)
     return dict(px=px, u0=float(lo[0]), v0=float(hi[1]), w=width, h=H), im

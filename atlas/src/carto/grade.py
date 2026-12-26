@@ -1,22 +1,49 @@
 """Grading of the composed picture for viewing from a distance: the renderer's tiles stay as they are.
 grade.py prep overview  reduced mosaic of the whole grid (1/8), night glows, day relief, water -> data/derived/carto_grade/overview (repeat after new tiles)
 grade.py mosaic NAME NIGHT out.jpg [k]     graded grid without names at 1/k
-In use: tiles.py asks grade.of(NAME) for every picture tile; strength per grid in products/grade.json."""
-import sys, os, re, json, glob, math, functools, numpy as np
+grade.py warm            keep the graded overview tiles ready for all editions
+In use: tiles.py asks grade.of(NAME) for every picture tile; strength per grid in products/grade.json, city sheets in products/grade_city.json."""
+import sys, os, re, json, glob, math, functools, numba, numpy as np
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
-A = '/home/user/prd-atlas/'; OUT = A+'data/derived/carto_grade/'; CFG = json.load(open(os.path.dirname(os.path.abspath(__file__))+'/products/grade.json'))
+A = '/home/user/prd-atlas/'; OUT = A+'data/derived/carto_grade/'; H = os.path.dirname(os.path.abspath(__file__))+'/'; CFG = json.load(open(H+'products/grade.json')); CFG['city_night'] = json.load(open(H+'products/grade_city.json')); CFG['city'] = CFG['proof'] = 'night'
 _a = np.arange(256)/255.; LIN = np.where(_a <= .04045, _a/12.92, ((_a+.055)/1.055)**2.4).astype('f4')
 _b = np.arange(65537)/65536.; ENC = (np.where(_b <= .0031308, _b*12.92, 1.055*_b**(1/2.4)-.055)*255).astype('f4')
-AMB = .0165
+AMB = .0165; LCFG = json.load(open(H+'products/grade_lines.json'))
 def enc(x, seed):
     """linear -> 8 bit with noise of one step, so that dark areas do not band"""
     q = ENC[(np.clip(x, 0, 1)*65536+.5).astype('i4')]; n = np.random.default_rng(seed).random(q.shape[:2], 'f4')[..., None]; return np.clip(q+n, 0, 255).astype('u1')
 def light(N): e = np.clip(N-AMB, 0, None); m = e.max(-1, keepdims=True); return e*(m/(m+.012))       # lamps and windows; roofs that are only a little above the ambient count less
 def up(F, x, y, b, n):
-    """b x b cells of a reduced field from cell x y, at n x n px; neighbours take part, so tiles join"""
-    p = 4; h, w = F.shape[:2]; ix = np.clip(np.arange(x-p, x+b+p), 0, w-1); iy = np.clip(np.arange(y-p, y+b+p), 0, h-1); q = np.asarray(F[iy][:, ix], 'f4'); q = q[..., None] if q.ndim == 2 else q
-    return np.dstack([np.asarray(Image.fromarray(q[..., i]).resize((n, n), Image.BICUBIC, box=(p, p, p+b, p+b))) for i in range(q.shape[2])])
+    """b x b cells of a reduced field from cell x y, at n x n px and one px more on every side; neighbours take part, so tiles join"""
+    p = 4; h, w = F.shape[:2]; ix = np.clip(np.arange(x-p, x+b+p), 0, w-1); iy = np.clip(np.arange(y-p, y+b+p), 0, h-1); q = np.asarray(F[iy][:, ix], 'f4'); q = q[..., None] if q.ndim == 2 else q; e = b/n
+    return np.dstack([np.asarray(Image.fromarray(q[..., i]).resize((n+2, n+2), Image.BICUBIC, box=(p-e, p-e, p+b+e, p+b+e))) for i in range(q.shape[2])])
+@numba.njit(cache=True, fastmath=True)
+def _half(F, y, x, k):
+    """field given at half size with a rim of one px, read at full size"""
+    a = (y+.5)*.5+.5; b = (x+.5)*.5+.5; i = int(a); j = int(b); a -= i; b -= j; return (F[i, j, k]*(1-b)+F[i, j+1, k]*b)*(1-a)+(F[i+1, j, k]*(1-b)+F[i+1, j+1, k]*b)*a
+@numba.njit(cache=True, fastmath=True)
+def _night(im, day, F, W, lin, moon, surf, enc, P, seed, k, out):
+    r = np.uint32(seed*2654435761 & 0xffffffff | 1); x = np.zeros(3, 'f4')
+    for i in range(im.shape[0]):
+        for j in range(im.shape[1]):
+            w = W[i, j]/255.; land = 1-w; e0 = lin[im[i, j, 0]]-AMB; e1 = lin[im[i, j, 1]]-AMB; e2 = lin[im[i, j, 2]]-AMB; m = max(e0, e1, e2, 0.); m = m/(m+.012); R = max(_half(F, i, j, 6), .01); R = R*math.sqrt(R); t = 0.
+            for c in range(3):
+                N = lin[im[i, j, c]]; D = day[i, j, c]; q = max(_half(F, i, j, c), 0.)*P[0]+max(_half(F, i, j, 3+c), 0.)*P[1]
+                x[c] = moon[D]*R*land*P[10+c]+N*(P[13+c]*land+P[16+c]*w)+max(N-AMB, 0.)*m*P[19+c]+q*P[22+c]*(land*(surf[D]+P[2])+w*P[3]); t = max(t, x[c])
+            for c in range(3):
+                v = x[c]/(1+(x[c]*(1-P[4])+t*P[4])*P[5]); N = lin[im[i, j, c]]; v = N+(v-N)*k
+                if c == 0: r ^= np.uint32(r << 13); r ^= np.uint32(r >> 17); r ^= np.uint32(r << 5)
+                out[i, j, c] = int(min(255., enc[int(min(max(v, 0.), 1.)*65536+.5)]+r/4294967296.))
+@numba.njit(cache=True, fastmath=True)
+def _day(im, F, lin, con, enc, P, seed, k, out):
+    r = np.uint32(seed*2654435761 & 0xffffffff | 1)
+    for i in range(im.shape[0]):
+        for j in range(im.shape[1]):
+            R = max(_half(F, i, j, 0), .01)**P[1]; m = (con[im[i, j, 0]]+con[im[i, j, 1]]+con[im[i, j, 2]])/3; r ^= np.uint32(r << 13); r ^= np.uint32(r >> 17); r ^= np.uint32(r << 5)
+            for c in range(3):
+                v = max(m+(con[im[i, j, c]]-m)*P[0], 0.)*R; v /= 1+max(v-.55, 0.)*P[2]; N = lin[im[i, j, c]]; v = N+(v-N)*k
+                out[i, j, c] = int(min(255., enc[int(min(max(v, 0.), 1.)*65536+.5)]+r/4294967296.))
 class Grade:
     """the fields of the overview serve every grid: all grids share one page origin, so the fine and the coarse part of the wall map get the same light"""
     def __init__(s, name):
@@ -26,22 +53,73 @@ class Grade:
     def wet(s, day, c, r, a):
         """share of open water at full size: the renderer's own mask; without it, land cover and the colour of the day picture"""
         f = f'{s.dir}/base_{c}_{r}_w.png'
-        if os.path.exists(f): return (np.asarray(Image.open(f), 'f4')/255.)[..., None]
-        if day is None or (s.m.get('masks') and os.path.getmtime(f[:-6]+'.jpg') > s.m['masks']-60): return np.zeros((s.n, s.n, 1), 'f4')                      # renderer writes masks and this tile has no water
-        w = up(s.water, *a)[..., 0]/255.; d = day.astype('i2'); g = (d[..., 1]-d[..., 0] > 18) & (d[..., 2]-d[..., 0] > 14) & (abs(d[..., 1]-d[..., 2]) < 26); return np.clip(np.maximum((w-.8)*5, g*np.clip(w*4, 0, 1)), 0, 1)[..., None].astype('f4')
+        if os.path.exists(f): return np.asarray(Image.open(f))
+        if day is None or (s.m.get('masks') and os.path.getmtime(f[:-6]+'.jpg') > s.m['masks']-60): return np.zeros((s.n, s.n), 'u1')                      # renderer writes masks and this tile has no water
+        w = up(s.water, *a)[1:-1, 1:-1, 0]/255.; d = day.astype('i2'); g = (d[..., 1]-d[..., 0] > 18) & (d[..., 2]-d[..., 0] > 14) & (abs(d[..., 1]-d[..., 2]) < 26); return (np.clip(np.maximum((w-.8)*5, g*np.clip(w*4, 0, 1)), 0, 1)*255).astype('u1')
     def __call__(s, im, c, r, night, day=None, k=None):
-        k = s.k if k is None else k; N = LIN[im]; a = c*s.b-s.m['c0']*s.m['n']//8, r*s.b-s.m['r0']*s.m['n']//8, s.b, s.n
+        k = s.k if k is None else k; a = c*s.b-s.m['c0']*s.m['n']//8, r*s.b-s.m['r0']*s.m['n']//8, s.b, s.n//2; out = np.empty_like(im); seed = (c+999)*4000+(r+999)*2+night+1
         if night:
-            P = CFG['night']; w = s.wet(day, c, r, a); g = up(s.glow, *a); land = 1-w; B = LIN[day] if day is not None else np.full_like(N, .3); v = lambda q: np.array(P[q], 'f4')
-            M = B**.8*up(s.relief, *a)**1.5*land*P['moon']*v('moon_tint')                              # moonlight keeps the mountains readable
-            q = (g[..., :3]*P['near']+g[..., 3:]*P['wide'])*v('warm')*(land*(B**P['surface_contrast']*P['surface']+P['fog'])+w*P['glow_on_water'])      # the glow lights streets, roofs and trees and hardly lies on them as fog
-            x = M+N*(v('ambient_land')*land+v('ambient_water')*w)+light(N)*P['gain']*v('lamp')+q; x /= 1+(x*(1-P['hue'])+x.max(-1, keepdims=True)*P['hue'])*P['shoulder']
+            P = CFG['night']; day_ = day if day is not None else np.full_like(im, 148); F = np.dstack([up(s.glow, *a), up(s.relief, *a)])
+            # moonlight keeps the mountains readable; the glow lights streets, roofs and trees and hardly lies on them as fog
+            q = [P['near'], P['wide'], P['fog'], P['glow_on_water'], P['hue'], P['shoulder'], 0, 0, 0, 0, *P['moon_tint'], *P['ambient_land'], *P['ambient_water'], *(P['gain']*v for v in P['lamp']), *P['warm']]
+            _night(im, day_, F, s.wet(day, c, r, (*a[:3], s.n)), LIN, (LIN**.8*P['moon']).astype('f4'), (LIN**P['surface_contrast']*P['surface']).astype('f4'), ENC, np.array(q, 'f4'), seed, k, out)
         else:
-            P = CFG['day']; x = (N/.36)**P['contrast']*P['mid']; m = x.mean(-1, keepdims=True); x = np.clip(m+(x-m)*P['saturation'], 0, None)*up(s.relief, *a)**P['relief']; x /= 1+np.clip(x-.55, 0, None)*P['roll']
-        if k < 1: x = N+(x-N)*k
-        return enc(x, (c+999)*4000+(r+999)*2+night)
+            P = CFG['day']; _day(im, up(s.relief, *a), LIN, ((LIN/.36)**P['contrast']*P['mid']).astype('f4'), ENC, np.array([P['saturation'], P['relief'], P['roll']], 'f4'), seed, k, out)
+        return out
+@numba.njit(cache=True, fastmath=True)
+def _calm(im, W, F, lin, enc, P, seed, out):
+    r = np.uint32(seed*2654435761 & 0xffffffff | 1); night = P[0] > 0
+    for i in range(im.shape[0]):
+        for j in range(im.shape[1]):
+            w = W[i, j]/255.; r ^= np.uint32(r << 13); r ^= np.uint32(r >> 17); r ^= np.uint32(r << 5); d = r/4294967296.
+            if night:
+                a, b, c = lin[im[i, j, 0]], lin[im[i, j, 1]], lin[im[i, j, 2]]; m = .25*a+.6*b+.15*c
+                for k in range(3):
+                    v = lin[im[i, j, k]]; q = (m+(v-m)*P[2])*P[1]*P[3+k]; q = q+(v-q)*w; g = max(_half(F, i, j, k), 0.)*P[6]; out[i, j, k] = int(min(255., enc[int(min(q+g*(1-min(q, 1.))/(1+g), 1.)*65536+.5)]+d))
+            else:
+                m = (.3*im[i, j, 0]+.59*im[i, j, 1]+.11*im[i, j, 2])/255.
+                for k in range(3): v = im[i, j, k]/255.; q = P[3]+(m+(v-m)*P[1]-P[3])*P[2]; out[i, j, k] = int(min(255., max(0., (q+(v-q)*w)*255+d)))
+def calm(im, W, glow, night, seed):
+    """ground of the Lines edition of the overview: quieter, so that the network comes first; water keeps its colour. glow: light of the ribbons (linear, half size with a rim of one px)"""
+    P = LCFG['night' if night else 'day']; out = np.empty_like(im); q = [1, P['light'], P['saturation'], *P['tint'], P['glow']] if night else [0, P['saturation'], P['contrast'], P['centre'], 0, 0, 0]
+    _calm(im, W, glow if glow is not None else np.zeros((im.shape[0]//2+2, im.shape[1]//2+2, 3), 'f4'), LIN, ENC, np.array(q, 'f4'), seed, out); return out
+@numba.njit(cache=True, fastmath=True)
+def _city(im, day, F, W, lin, surf, enc, P, seed, out):
+    r = np.uint32(seed*2654435761 & 0xffffffff | 1)
+    for i in range(im.shape[0]):
+        for j in range(im.shape[1]):
+            land = 1-W[i, j]/255.; m = max(lin[im[i, j, 0]], lin[im[i, j, 1]], lin[im[i, j, 2]])-AMB; m = max(m, 0.); m = m*m/(m*m+P[3]*P[3]); r ^= np.uint32(r << 13); r ^= np.uint32(r >> 17); r ^= np.uint32(r << 5)
+            for c in range(3):
+                N = lin[im[i, j, c]]; q = max(N-AMB, 0.)*m*P[0]*P[4+c]+max(_half(F, i, j, c), 0.)*P[1]*P[7+c]*(surf[day[i, j, c]]+P[2])*(land+(1-land)*P[10]); v = 1-(1-min(N, 1.))/(1+q)      # added like a second exposure: bright signs keep their colour and do not burn out
+                out[i, j, c] = int(min(255., enc[int(min(max(v, 0.), 1.)*65536+.5)]+r/4294967296.))
+class City:
+    """city sheets: night only, more light from lamps, windows and signs and a narrow glow around them; dark land, water and the day picture stay as rendered"""
+    def __init__(s, name):
+        from tiles import SRC, _dir
+        s.k = 0.; s.dir = _dir(SRC[name]['base'])
+    @functools.lru_cache(120)
+    def low(s, c, r):
+        f = f'{s.dir}/basen_{c}_{r}.jpg'
+        if not os.path.exists(f): return None
+        im = Image.open(f); im.draft('RGB', (im.width//2, im.height//2)); a = LIN[np.asarray(im.convert('RGB'))]; e = np.clip(a-AMB, 0, None); m = e.max(-1, keepdims=True); e *= m*m/(m*m+CFG['city_night']['knee']**2); k = a.shape[0]//256; return e.reshape(256, k, 256, k, 3).mean((1, 3)).astype('f4')
+    def __call__(s, im, c, r, night, day=None, k=None):
+        if not night: return im
+        from scipy import ndimage as nd
+        P = CFG['city_night']; e = 16; M = np.zeros((256+2*e, 256+2*e, 3), 'f4')
+        for j in (-1, 0, 1):
+            for i in (-1, 0, 1):
+                q = s.low(c+i, r+j)
+                if q is None: q = s.low(c, r)[::-1 if j else 1, ::-1 if i else 1] if s.low(c, r) is not None else None      # edge of the pictures: mirrored
+                if q is None: continue
+                X, Y = i*256+e, j*256+e; x0, y0, x1, y1 = max(X, 0), max(Y, 0), min(X+256, 256+2*e), min(Y+256, 256+2*e); M[y0:y1, x0:x1] = q[y0-Y:y1-Y, x0-X:x1-X]
+        g = np.dstack([sum(w*nd.gaussian_filter(M[..., i], v, truncate=3) for v, w in P['glow']) for i in range(3)]); n = im.shape[0]; F = np.dstack([up(g, e, e, 256, n//2), np.zeros((n//2+2, n//2+2), 'f4')]); f = f'{s.dir}/base_{c}_{r}_w.png'; W = np.asarray(Image.open(f)) if os.path.exists(f) else np.zeros((n, n), 'u1'); out = np.empty_like(im)
+        _city(im, day if day is not None else np.full_like(im, 148), F, W, LIN, (LIN**P['surface_contrast']*P['surface']).astype('f4'), ENC, np.array([P['gain'], P['strength'], P['fog'], P['knee'], *P['lamp'], *P['warm'], P['glow_on_water']], 'f4'), (c+999)*4000+r+1, out); return out
 @functools.lru_cache(None)
-def of(name): return Grade(name) if CFG.get(name) and os.path.exists(OUT+'overview/meta.json') else None
+def of(name):
+    if CFG.get(name) == 'night': return City(name)
+    return _of(name)
+@functools.lru_cache(None)
+def _of(name): return Grade(name) if CFG.get(name) and os.path.exists(OUT+'overview/meta.json') else None
 def prep(name):
     import rasterio; from scipy import ndimage as nd; from proj import Camera; from tiles import SRC, _dir
     d = _dir(SRC[name]['base']); m = json.load(open(d+'/manifest.json')); n, g = m['tile'], m['m_per_px']; T = [tuple(map(int, re.findall(r'-?\d+', os.path.basename(f))[:2])) for f in glob.glob(d+'/base_*_*.jpg')]
@@ -77,4 +155,12 @@ def mosaic(name, night, out, k=8):
     im.save(out, quality=93); print(out, im.size)
 if __name__ == '__main__':
     sys.path.insert(0, A+'src/common'); a = sys.argv[1:]
-    prep(a[1]) if a[0] == 'prep' else mosaic(a[1], int(a[2]), a[3], *map(int, a[4:]))
+    if a[0] == 'warm':                                                                             # graded overview tiles for all editions; stops after 10 min, run again until "0 left"
+        import time; from tiles import Layers
+        L = Layers('overview'); G = of('overview'); t = time.time(); n = 0; T = sorted((r, c) for c, r in (map(int, re.findall(r'-?\d+', os.path.basename(f))[:2]) for f in glob.glob(L.base+'/base_*_*.jpg')))
+        for r, c in [t for t in T if (t[1], t[0]) not in L.hold]:
+            for l in (0, 1):
+                if time.time()-t > 600: n += 1
+                else: L.graded(G, L.base, 'base', f"{L.base}/base{'n' if l else ''}_{c}_{r}.jpg", c, r, l)
+        print(n, 'left', round(time.time()-t), 's')
+    else: prep(a[1]) if a[0] == 'prep' else mosaic(a[1], int(a[2]), a[3], *map(int, a[4:]))

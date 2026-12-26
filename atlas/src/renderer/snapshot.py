@@ -10,13 +10,14 @@ D, M, H = A + "/data/derived/", A + "/data/models/", A + "/data/stations/mesh/"
 GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "rail*"], [D + "lights*"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
     [D + "landcover_10.tif", D + "land_mask_10.tif"], [D + "canopy_4.tif"], [D + "albedo_10.tif"], [D + "night_30.tif"], [M + "*"], [H + "*"]]
 def key(f): s = os.stat(f); return s.st_size, s.st_mtime_ns
-def state(g): return {f: key(f) for p in g for f in sorted(glob.glob(p)) if os.path.isfile(f) and not f.endswith((".part", ".tmp", ".new"))}
-def dst(f): return S + ("/derived/" if f.startswith(D) else "/models/" if f.startswith(M) else "/mesh/") + os.path.basename(f)
+def longer(f): e = A + "/data/staging_edge/" + os.path.basename(f); return e if f.startswith(D) and os.path.exists(e) else f   # files that reach over the page corners (edge.py)
+def state(g): return {f: key(f) for p in g for f in map(longer, sorted(glob.glob(p))) if os.path.isfile(f) and not f.endswith((".part", ".tmp", ".new"))}
+def dst(f): return S + ("/derived/" if f.startswith((D, A + "/data/staging_edge/")) else "/models/" if f.startswith(M) else "/mesh/") + os.path.basename(f)
 def copy(f, t):
     """Station meshes and the Hong Kong and Macau models are replaced whole by their modules, so a hard link is safe and costs no space.
     Everything else may be rewritten in place and is copied."""
     if os.path.exists(t + ".new"): os.remove(t + ".new")
-    if f.startswith((H, M + "hk_", M + "mo_")):
+    if f.startswith((H, M + "hk_", M + "mo_", A + "/data/staging_edge/")):
         try: os.link(f, t + ".new"); os.replace(t + ".new", t); return
         except OSError: pass
     shutil.copy2(f, t + ".new"); os.replace(t + ".new", t)
@@ -45,5 +46,7 @@ if not bad:
     for d in ("derived", "models", "mesh"):
         for f in os.listdir(f"{S}/{d}"):
             if f"{S}/{d}/{f}" not in keep: os.remove(f"{S}/{d}/{f}")
+    import numpy as np; o, n = np.load(S + "/cache/bld_ids.npy"), len(np.load(S + "/derived/bld_items.npy", mmap_mode="r"))
+    if n > len(o): np.save(S + "/cache/bld_ids.npy", np.r_[o, np.zeros((n - len(o), o.shape[1]), o.dtype)])   # buildings of the page corners belong to no model
     print(time.strftime("snapshot complete %F %T"))
 sys.exit(bad)

@@ -8,6 +8,8 @@ Image.MAX_IMAGE_PIXELS=None
 BI='/home/user/prd-atlas/data/derived/bld_items.npy'; CD='/home/user/prd-atlas/data/tmp_lumen/cache/'
 # named landmarks whose photographed windows stay as they are: homes, masonry or concrete with single windows, halls, bridges
 KEEP={'hk_'+q for q in 'the_summit highcliff peninsula mandarin_oriental jardine_house star_house observation_wheel happy_valley sha_tin_racecourse sogo museum_of_art cultural_centre city_hall tsing_ma_bridge stonecutters_bridge clock_tower hku_main hkust cuhk_mall po_lin chi_lin disney_castle stadium xiqu_centre hkcec wong_tai_sin big_buddha legco ocean_terminal'.split()}
+# homes that the building data class as commercial: Union Square (Harbourside, Sorrento, Arch, Waterfront, Cullinan), all but the office tower; centre lon, lat and radius
+HOMES=((114.1610,22.3040,430.),)
 def lin(c): c=c/255.; return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
 def sm(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 def curtain(path,z,x,y,rot=0.):
@@ -33,6 +35,8 @@ def curtain(path,z,x,y,rot=0.):
         R=np.maximum(R,(sm(.90,.98,br)*sm(.33,.27,md)*sm(45,65,zh-zl) if 'tile' in slug else sm(.44,.36,md)*sm(28,40,zh-zl))*(nf>5)) # second sign of glass: tall, darkish and not warmer than grey; for the named office landmarks not pale is enough (gold and silver glass)
         mx,my=np.bincount(iK,p[:,0]-6*nx[q])/c0,np.bincount(iK,p[:,1]-6*ny[q])/c0; mx,my=mx*np.cos(rot)-my*np.sin(rot)+x,mx*np.sin(rot)+my*np.cos(rot)+y; B=np.load(BI,mmap_mode='r'); b=np.nonzero((B['x1']>x-900)&(B['x0']<x+900)&(B['y1']>y-900)&(B['y0']<y+900)&(B['h']>30))[0]; b=np.asarray(B[b])
         if slug in KEEP: R[:]=0
+        import sys; sys.path.insert(0,'/home/user/prd-atlas/src/common'); from proj import ll2xy; b['cls']=b['cls'].copy()
+        for lo_,la_,r_ in HOMES: hx_,hy_=ll2xy(lo_,la_); b['cls'][(np.hypot((b['x0']+b['x1'])/2-hx_,(b['y0']+b['y1'])/2-hy_)<r_)&(b['cls']!=4)]=1
         for i in np.nonzero(R>0)[0] if 'tile' in slug else (): # homes keep the windows of the photograph
             dx=np.maximum(np.maximum(b['x0']-mx[i],mx[i]-b['x1']),0); dy=np.maximum(np.maximum(b['y0']-my[i],my[i]-b['y1']),0); d=np.hypot(dx,dy)+.02*np.hypot((b['x0']+b['x1'])/2-mx[i],(b['y0']+b['y1'])/2-my[i]); j=d.argmin() if len(d) else 0
             if len(d) and d[j]<15 and b['cls'][j]==1: R[i]=0

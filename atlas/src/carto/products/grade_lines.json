@@ -1,0 +1,1 @@
+{"night": {"light": 0.55, "saturation": 0.5, "tint": [0.97, 1.0, 1.06], "glow": 1.1, "sigma_px": 26}, "day": {"saturation": 0.65, "contrast": 0.8, "centre": 0.86}}

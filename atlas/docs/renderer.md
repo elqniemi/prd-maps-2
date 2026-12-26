@@ -13,6 +13,7 @@
 ## Use
 ```
 THREADS=4 src/renderer/run.sh fresh proof_base proof_cut   # freeze the inputs, prepare them, render
+src/renderer/run.sh prepare proof_base                     # freeze and prepare only
 THREADS=4 src/renderer/run.sh proof_base proof_cut         # continue after a stop or a restart
 src/renderer/atlasr.sh render scene.json [--out file.png] [--threads 2] [--force] [--light day,night]
 src/renderer/atlasr.sh project scene.json lon lat z      # page position in m, then PRDTM x y
@@ -20,7 +21,7 @@ python3 src/renderer/prep.py       # after every change of bld_*.npy: building i
 python3 src/renderer/mkstyle.py    # after a palette change: writes style.json
 python3 src/renderer/tests/test_renderer.py [map|wall|city|hills|inset|cut|port|stack|bridge|stadium|wheel|harbour|portal|portal_wall|cutting|fill]
 ```
-Build: `cd src/renderer && cargo build --release -j2` (target directory `data/tmp_renderer/target`). For long runs: `src/renderer/build_fast.sh OUT` (link-time optimisation, same pictures).
+Build: `src/renderer/build_fast.sh /home/user/prd-atlas/data/tmp_renderer/atlasr_final` (link-time optimisation; the scripts use this file). For development: `cd src/renderer && cargo build --release -j2`, then start scripts with `BIN=` the new program. Both give the same pictures.
 
 With `--out` one picture is written, plus `<name>_night.png` and `<name>_<layer>.png`. With `out.grid` the page grid is written:
 
@@ -44,6 +45,8 @@ Each finished tile stores three hashes: `code` (renderer sources, style, scene s
 - Only `files` differs: the tile is gathered without shading and rendered again only if `content` changed.
 - Interrupted runs continue where they stopped; `--force` renders everything.
 
+After an exchange of input files do not start a finished product again as a whole: longer rasters begin at another corner, which changes the last digits of all heights and so every `content` hash. Render the tiles that show the change with their own tile list and `--force`, then mark the rest as current with `python3 src/renderer/stamp.py FRESH.sig DIR...` (`FRESH.sig` is the fingerprint of any tile rendered with the present inputs).
+
 ### Frozen inputs
 `python3 src/renderer/snapshot.py` copies all inputs to `data/tmp_renderer/snap` (later runs copy only changed files; station meshes and the Hong Kong and Macau models are hard links). The proof scenes read from there. Do this before every render that takes longer than a few minutes: if another module writes a file during a run, neighbouring tiles see different data, or the run crashes on a half-written file. `bld_ids.npy` is refreshed in the same step.
 
@@ -51,14 +54,23 @@ Each finished tile stores three hashes: `code` (renderer sources, style, scene s
 `src/renderer/run.sh` is the one start command. With `fresh` it takes the snapshot, prepares it (`atlasr bake`: rasters and models in the form in which they are read, about 9 GB in `snap/cache/bake`; only changed files are prepared again, files no longer used are removed) and renders the scenes in order. Without `fresh` it goes on: the frozen inputs are not touched, finished tiles are skipped by their fingerprint. All state is on disk. `snap/COPIED` and `snap/READY` mark the finished steps, logs are `data/tmp_renderer/run_*.log`, the inputs of a run are listed in `run_inputs.txt` (also `snapshot.py --list`) and their checksums in `run_inputs.md5` (check: `cd data/tmp_renderer/snap; md5sum -c --quiet ../run_inputs.md5`). The renderer is started with a higher priority (`nice -n -10`), otherwise it gets a share per login session only. A scene renders a rectangle of the page grid, or with `out.tiles` (a tiles.json) and `out.set` the listed tiles of named products. `grid.sh` starts a crashed render again, at most three times.
 
 ### Page corners beyond the data area
-The pages are turned by 12 degrees, so two corners of the overview and the wall reach past x −150000 and y −120000 (overview 1.5 % of the picture, wall 0.9 %; the other sheets not at all). The modules supply longer files for x from −158520 and y from −135540 in `data/staging_edge`. They never replace `data/derived`, because other modules use fixed origins.
+The pages are turned by 12 degrees, so two corners of the overview and the wall reach past x −150000 and y −120000 (overview 1.5 % of the picture, wall 0.9 %; the other sheets not at all). The modules supply longer files for x from −158520 and y from −135540 in `data/staging_edge`. They never replace `data/derived`, because other modules use fixed origins. The frozen inputs take them by themselves: `snapshot.py` prefers a file of the same name in `data/staging_edge`.
 ```
-python3 src/renderer/edge.py tiles                     # page tiles inside / touching the edge -> data/tmp_renderer/tiles_core.json, tiles_edge.json
-python3 src/renderer/edge.py                           # checks that old records and cells are unchanged, then links data/tmp_renderer/snap_edge
-src/renderer/run.sh bake_edge overview_edge            # prepares only the longer files
-THREADS=4 src/renderer/run.sh overview_base overview_edge
+python3 src/renderer/edge.py tiles        # page tiles inside / touching the edge -> data/tmp_renderer/tiles_core.json, tiles_edge.json (scene overview_edge)
+python3 src/renderer/edge.py update       # longer files delivered again: checks that old records and cells are unchanged, then exchanges them
+src/renderer/run.sh bake overview_edge    # prepares what changed
 ```
-26 of the 280 overview tiles and 9 of the 2,612 wall tiles use the longer files.
+26 of the 280 overview tiles, 9 of the 2,612 wall tiles and 23 of the 372 tiles of `wall_far` need them. Tiles rendered with the short and with the longer files are the same except for rounding: sea and city identical, in dense forest single JPEG blocks differ (mean 0.15 of 255 at most). What is still empty in the outermost tiles lies outside the printed page.
+
+### Wall in sections
+`python3 src/renderer/sections.py` writes the scenes `wall_s1` to `wall_s5` (`_base`, `_cut`): three panel columns each, from west to east. Order: 4 (Hong Kong, Shenzhen), 2 (Guangzhou), 3, 5, 1. Neighbours share three columns of tiles; as long as these exist nothing is drawn twice.
+```
+THREADS=4 src/renderer/run.sh wall_s4_base wall_s4_cut
+```
+
+### Ribbons alone
+`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES]` draws only `lines`, `uc` and `planned`, without pictures, in the bold style of the overview (`out.bold`): opaque line colour with a thin light edge; two lines side by side get 7/8 of the width, three and more 0.72; high-speed rail 0.72 and quieter; tram, people mover and funicular 0.56; planned lines dashed with open gaps (3.1 and 1.9 widths). The style exists in the program `atlasr_lines`; `atlasr_final` is the frozen program of all pictures, its sources are kept in `data/tmp_renderer/src_final`. A tile's fingerprint contains the sources, so pictures have to be continued with `atlasr_final`.
+
 ### Compositing
 Base tiles are rendered once with `layers.stations=false`. Cut tiles come from a second scene with `layers.stations=true` and `out.sparse=true`, which writes only tiles touched by an opened station. Take the picture **and** its network layers from the cut folder where the tile exists there: ribbons and tunnels leave out the inside of an opening.
 
@@ -87,7 +99,7 @@ JSON; every field is optional, unknown fields are an error.
 | `closed` | names of station meshes whose opening stays closed (none) |
 | `cuts` | own openings: `poly` or `box`, bottom `z`; `keep` true makes a block diagram |
 | `xray`, `meshes`, `background`, `transparent`, `near_m`, `far_m`, `studio` | transparency of buildings, extra meshes, sky colour, alpha output, clip distances for skylines, neutral floor for single models |
-| `out` | `dir`, `prefix`, `grid`, `sparse`, `jpeg` quality (0 = PNG), `aux`, `aux_div`, `symbols`, `ribbon_mm` 2.4 |
+| `out` | `dir`, `prefix`, `grid`, `sparse`, `jpeg` quality (0 = PNG), `jpeg_night` 95, `aux`, `aux_div`, `id`, `symbols`, `ribbon_mm` 2.4, `bold` (false), `tiles` and `set`: tile list and the grids of it to render |
 
 ## Heights
 `dem_hk5.tif` first, `dem_10.tif` outside it with a blended edge (`data.dem`, missing files are skipped). Models stand on `z0` where the index has it (`zref: "msl"` for bridges), otherwise on the ground below them. Station meshes are fitted from the ground file named in their `ground_ref` to the ground that is drawn; a changed file time gives a warning. Depth contours are drawn only where `dem_q_30.tif` says 4 (seabed detail there is about 460 m) and at intervals of 5 m or more. A line fades out with the share of surveyed cells within 80 and 150 m, so no short pieces are left between other sources.
@@ -101,6 +113,27 @@ JSON; every field is optional, unknown fields are an error.
 
 - `python3 src/renderer/tests/test_renderer.py [window ...]` renders 20 windows with tiles of 700 and 190 px and compares day, night, height, ids and (for windows with stations and earthworks) the network layers. At most 1 in 10,000 pixels may differ by more than 2 grey levels. `cargo test` checks that a pool on a podium mirrors nothing below its own level.
 - Anything that reaches over a tile border must be gathered with a margin at least as wide as its reach: street lamps 60 m, signs 70 m, headlights 28 m (32 m gathered), glare 24 px, seabed line fade 160 m. A tile with water at night renders 298 m of page above it and 16 m below it and cuts them off.
+
+### Measured on this machine
+4 cores without GPU, 4 threads, other jobs running beside it. One tile is 2048 x 2048 px, day and night together, with water mask, height and network layers.
+
+| Run | Tiles | Time | Per tile | Files | Peak memory |
+|---|---|---|---|---|---|
+| overview base (6.4 m/px), first 254 tiles | 254 | 3,660 s | 14.4 s | 890 MB with all 280 | 3.1 GB |
+| Hong Kong harbour base (0.4 m/px) | 352 | 2,629 s | 7.5 s | 905 MB | 2.2 GB |
+| Hong Kong harbour cut | 92 | 750 s | 8.2 s | 321 MB | 2.4 GB |
+| Guangzhou base | 330 | 1,919 s | 5.8 s | 1,117 MB | 2.2 GB |
+| Guangzhou cut | 95 | 503 s | 5.3 s | 354 MB | 2.2 GB |
+| preparing all inputs | - | 143 s | - | 8.9 GB | - |
+
+The overview takes longest per tile because one tile covers 13 x 16 km with every building in it.
+
+### Limits
+- Only a parallel projection; no perspective. Pictures from eye level come from module views.
+- Light is direct sun or lamps, sky visibility and one mirror at the water level. There is no light bounced between buildings, and glass façades do not mirror their real surroundings.
+- Reflections at night leave out lights more than 195 m above the water and shores that lie outside the gathered strip of 298 m of page.
+- Names on small signs are too small to read below 3 px of letter height; those boards stay plain.
+- Buildings without a model are extruded outlines with a flat or simple roof; their windows are drawn in (see below).
 
 ## What is measured and what is drawn in
 Positions, outlines, heights, tracks, station levels and named landmarks come from the other modules and keep their `q` there. The following is added by this renderer to make mapped things look built. None of it is survey data:

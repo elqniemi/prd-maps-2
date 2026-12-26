@@ -3,9 +3,10 @@ data/tmp_renderer/snap_edge = the frozen inputs (hard links) with the longer fil
 python3 edge.py        checks the longer files against the frozen ones (old records and cells must be unchanged), then links
 python3 edge.py check  only the check
 python3 edge.py tiles  writes tiles_core.json and tiles_edge.json: page tiles inside / touching the outside of the normal area
-Run it after run.sh fresh; then: run.sh bake_edge NAME, run.sh NAME_edge"""
+python3 edge.py merge  data/tmp_renderer/snap_edge takes the place of data/tmp_renderer/snap (after a comparison of tiles from both)
+python3 edge.py update after the merge: longer files that were delivered again are checked and exchanged; then run.sh bake NAME"""
 import glob, json, math, os, shutil, sys, numpy as np
-A = "/home/user/prd-atlas"; T = A + "/data/tmp_renderer"; S = T + "/snap"; E = T + "/snap_edge"; N = A + "/data/staging_edge/"
+A = "/home/user/prd-atlas"; O = A + "/data/derived/"; T = A + "/data/tmp_renderer"; S = T + "/snap"; E = T + "/snap_edge"; N = A + "/data/staging_edge/"
 def link(a, b):
     if os.path.exists(b + ".new"): os.remove(b + ".new")
     os.link(a, b + ".new"); os.replace(b + ".new", b)
@@ -46,12 +47,25 @@ def same(a, b):
         return f"{n} old cells differ" if n else ""
     return ""
 if sys.argv[1:] == ["tiles"]: tiles(); sys.exit()
+if sys.argv[1:] == ["merge"]:
+    if os.popen("pgrep -f 'atlasr[^ ]* (render|bake) '").read(): sys.exit("a render is running")
+    if not os.path.exists(E + "/cache/bld_ids.npy"): sys.exit("no second set")
+    for f in ("COPIED", "READY"): open(f"{E}/{f}", "w").close()
+    os.rename(S, T + "/snap_old"); os.rename(E, S); shutil.rmtree(T + "/snap_old"); sys.exit("merged")
 new = {os.path.basename(f): f for f in sorted(glob.glob(N + "*")) if os.path.basename(f) in set(os.listdir(S + "/derived"))}; bad = 0
 OPEN = ("ln_tiles.npy", "ln_tileidx.npy", "ar_tiles.npy", "ar_tileidx.npy", "bld_tiles.npy", "lights_tiles.npy")   # index files change by design; the renderer does not read them
+seen = set(open(T + "/edge_ok.txt").read().split("\n")) if os.path.exists(T + "/edge_ok.txt") else set()   # pairs of files that were compared before
+if "update" in sys.argv: new = {n: f for n, f in new.items() if not os.path.samefile(f, f"{S}/derived/{n}")}
 for n, f in new.items():
-    e = "" if n in OPEN else (same_set if n == "lights.npy" else same)(f"{S}/derived/{n}", f); print(n, e or "ok", flush=True); bad |= bool(e)
+    k = "%s %d %d %d %d" % (n, *(v for q in (f"{O}{n}", f) for v in (os.stat(q).st_size, os.stat(q).st_mtime_ns)))
+    e = "" if n in OPEN or k in seen else (same(f"{O}{n}", f) and (same_set(f"{O}{n}", f) if n == "lights.npy" else same(f"{O}{n}", f))); print(n, e or "ok", flush=True); bad |= bool(e)
+    if not e and k not in seen: open(T + "/edge_ok.txt", "a").write(k + "\n")
 if bad and "--force" not in sys.argv: sys.exit("not linked")
 if "check" in sys.argv: sys.exit()
+if "update" in sys.argv:
+    for n, f in new.items():
+        if not os.path.samefile(f, f"{S}/derived/{n}"): link(f, f"{S}/derived/{n}"); print("exchanged", n)
+    sys.exit()
 for d in ("derived", "models", "mesh", "cache/bake"):
     os.makedirs(f"{E}/{d}", exist_ok=True); l = {f for f in os.listdir(f"{S}/{d}") if ".part" not in f}
     for f in l: link(new.get(f, f"{S}/{d}/{f}") if d == "derived" else f"{S}/{d}/{f}", f"{E}/{d}/{f}")

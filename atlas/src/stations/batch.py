@@ -1,4 +1,4 @@
-"""unattended, resumable batch of the Hong Kong plates: every station in its own process, four at a time inside a machine slot. A plate counts as done when its PNG has the full width and is newer than the start stamp.
+"""unattended, resumable batch of the Hong Kong plates: every station in its own process, a few (GROUP) one after the other inside a machine slot. A plate counts as done when its PNG has the full width and is newer than the start stamp.
 usage: batch.py [--set hk|cn] [--stage plate|night]  (plate = day and night from one scene build, night = night alone) [--n N] [--list]"""
 import sys, os, json, glob, subprocess, time, struct
 A = '/home/user/prd-atlas/'; OUT = A+'out/stations/'; D = A+'data/stations/'; STAMP = D+'plates_since'
@@ -17,6 +17,7 @@ CN = '''tiyu-xilu guangzhou gongyuanqian kecun canton-tower guangzhounan jiahewa
 zhujiang-new-town guangzhoudong xilang higher-education-mega-center-south panyu-square tianhe-coach-terminal changgang tanwei chen-clan-academy yantang xicun ouzhuang yuancun yuzhu dashadong luogang nanzhou cultural-park suyuan lijiao
 chebeinan dongshankou hanxi-changlong wanshengwei fangcun shuixi-subway caihong-bridge huangcun huangsha sun-yat-sen-memorial-hall shibi wuyangcun jiangtai-road datang south-china-normal-university gaozeng airport-north haibang chebei
 zhongshanba xichang keyun-lu longdong yufengwei shenjing wufeng xinshixu martyrs-park jiangnanxi nanyou dongping wanhua guicheng beijiao-park foshan-west shunde-college'''.split()
+GROUP = 6
 RULE = set('kuiqi-road zumiao civic-center-dongguan dongping wanhua guicheng beijiao-park foshan-west shunde-college'.split())      # built by rule_station.py
 def width(p):
     try: return struct.unpack('>I', open(p, 'rb').read(24)[16:20])[0]
@@ -41,7 +42,7 @@ if __name__ == '__main__':
     while opn():
         hold()
         if not cn: L = order()[0]                                      # the late list may have grown
-        g = opn()[:1]                                               # one station per machine slot, so that others can come in between
+        g = opn()[:GROUP]                                           # a few stations per machine slot, then others can come in between
         for s in g: tries[s] = tries.get(s, 0)+1
         subprocess.run(['bash', A+'src/common/slot.sh', 'python3', A+'src/stations/batch.py', '--set', 'cn' if cn else 'hk', '--stage', st, '--inner', ','.join(g)], cwd=A, env={**os.environ, 'SLOT_MEM': '3000'})
         if os.path.exists(D+'plates_hold'): tries.clear()

@@ -35,8 +35,9 @@ def split(e, kd):
 def add(z, kd, F, d):
     for P, q in zip(F, ((kd == 1) | (kd == 2), kd == 0)): z = np.where(q, z+sum(a[:, None]*(1-ss(d, 0, L)) for a, L in P), z)
     return z
-def classes(wd):
-    for n, r in (("land_mask_10.tif", 10), ("canopy_4.tif", 4), ("dem_q_30.tif", 30), ("landcover_10.tif", 10)): put(n, r, *cut(*(src(wd, k, "lc_b.tif" if n[:5] == "landc" else n) for k in "ws"), r, False))
+def landcover(wd): classes(wd, (("landcover_10.tif", 10),))
+def classes(wd, L=(("land_mask_10.tif", 10), ("canopy_4.tif", 4), ("dem_q_30.tif", 30), ("landcover_10.tif", 10))):
+    for n, r in L: put(n, r, *cut(*(src(wd, k, "lc_b.tif" if n[:5] == "landc" else n) for k in "ws"), r, False))
 def heights(wd):
     c0, h0, ms = 852, 24000, 600; k, ks = (src(wd, n, "waterkind_10.tif")[0] for n in "ws"); w, s = (src(wd, n, "dem_10.tif")[0] for n in "ws"); o = rasterio.open(DER+"/dem_10.tif")
     w0, s0 = w[:h0, c0].copy(), s[ms-1, c0:].copy(); ew = o.read(1, window=Window(0, 0, 1, h0))[:, 0]-w0; es = o.read(1, window=Window(0, h0-1, 28500, 1))[0]-s0
@@ -83,4 +84,4 @@ def colour(wd):
         for z, kk, P, i in ((w[b, h0:, :c0], k[h0:, :c0], F[0], -1), (s[b, ms:, :c0], ks[ms:, :c0], G[0], 0)): z += np.where((kk == 1) | (kk == 2), sum(a[i]*(1-ss(r, 0, L)) for a, L in P[:-1]), 0).astype("f4")
     put("albedo_10.tif", 10, *(np.clip(x+.5, 0, 255).astype("u1") for x in cut(w, s, 10, True)))
 if __name__ == "__main__":
-    for a in sys.argv[2:]: dict(classes=classes, heights=heights, colour=colour)[a](os.path.abspath(sys.argv[1]))
+    for a in sys.argv[2:]: dict(classes=classes, landcover=landcover, heights=heights, colour=colour)[a](os.path.abspath(sys.argv[1]))

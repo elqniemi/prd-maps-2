@@ -175,9 +175,22 @@ Checked 2026-12-25 after Macau's New Urban Zone Area D turned out to be water. A
 
 The rotated overview and wall sheets reach past the main grid. `data/staging_edge` holds the same rasters under the same names with a larger extent: x −158520…135000, y −135540…120000 (10 m: 29,352 × 25,554; 30 m: 9,784 × 8,518; 4 m: 73,380 × 63,885). The extent is a multiple of 60 m from the old origin, so all old cells keep their place; their values are unchanged (`s11c_check.py` compares every cell). `dem_hk5.tif` needs no extension, `water_poly.parquet` already reaches past the new edge.
 
+| file | written (UTC) | bytes |
+|---|---|---|
+| `dem_10.tif` | 2026-12-26 05:59 | 666,641,507 |
+| `dem_30.tif` | 2026-12-26 05:59 | 102,872,670 |
+| `dem_q_30.tif` | 2026-12-26 05:13 | 1,636,942 |
+| `landcover_10.tif` | 2026-12-26 08:07 | 43,595,545 |
+| `land_mask_10.tif` | 2026-12-26 05:11 | 4,361,409 |
+| `canopy_4.tif` | 2026-12-26 05:13 | 958,406,715 |
+| `albedo_10.tif` | 2026-12-26 08:08 | 1,165,773,570 |
+
+Quick-looks: `out/preview/terrain_edge_sw.png`, `terrain_edge_se.png`, `terrain_edge_albedo.png`; red ticks mark the old edge.
+
 - **Method:** `s11_edge.py` runs the same steps with the same sources on two strips (west of x −144000, south of y −114000) that overlap the main grid by 6 km. `s11b_merge.py` joins them. In the overlap, more than 50 m inside the old edge, the strips give the finished heights again: median difference −0.1 m, 98 % of the land cells within 1.4 m.
 - **At the old edge** the difference between main grid and strip is carried outwards and fades: heights within 60 m (single cells) and 600 m (smoothed), seabed and rivers up to 3 km, colour over the smoothed overlap. Steps across the old edge are as large as between ordinary neighbours beside it.
-- **Lakes across the edge** keep the level of their old part if the two differ by up to 1 m. Six differ by more, because the old grid saw only a small arm of them; there the water surface slopes to the old level within 300 m of the edge. The largest is a reservoir at x −150000, y −101400 (28.5 m against 34.0 m).
+- **Sentinel-2:** the strips need four more tiles south of y −130000 (49QFD, 49QGD, 49QHD, 50QKJ). The west strip was computed without them; it has only open sea there.
+- **Lakes across the edge** keep the level of their old part if the two differ by up to 1 m. Seven differ by more, because the old grid saw only a small arm of them; there the water surface slopes to the old level within 300 m of the edge. The largest is a reservoir at x −150000, y −101400 (28.5 m against 34.0 m).
 - **Differences from the main grid:** the building footprints of the first download began at longitude 112.30, so main-grid cells west of x −145000 have no roofs in the tree and land cover masks, while the new strip has them. `dem_q_30` shows it as more cells of class 2 west of x −150000. Built heights in the strip (used only to correct the surface model) are estimated from the roof share. The corner of both strips is blended by direction.
 - **Inputs:** `bld_w.parquet` (longitude 112.10–112.36, latitude 21.60–24.02) and `bld_s.parquet` (112.10–115.10, 21.60–21.92) are Overture buildings, release 2026-12-16.0; `chm_tiles.parquet` is `tiles.parquet` of `us-west-2.opendata.source.coop/tge-labs/meta-chm-v2/`. For each strip, `osmium extract -s smart` with the same boxes, then `lc.geojson` as below, `riv.geojson` from `w/waterway=river`, `bridge.geojson` from `w/bridge`. All deleted after the run.
 

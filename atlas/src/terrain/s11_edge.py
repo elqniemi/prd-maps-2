@@ -3,7 +3,7 @@ usage: s11_edge.py run WORKDIR w|s [colour]   heights, tree height and land cove
 WORKDIR holds bld_w.parquet, bld_s.parquet (Overture buildings of the strips), chm_tiles.parquet (index of the canopy tiles) and w/, s/ with lc.geojson, riv.geojson, bridge.geojson (cut from the OSM extract, see docs/terrain.md). Then s11b_merge.py."""
 import os, sys, subprocess, time
 A = "/home/user/prd-atlas"; H_ = os.path.dirname(os.path.abspath(__file__)); BOX = dict(w=(-158520, -135540, -144000, 120000), s=(-158520, -135540, 135000, -114000)); NEW = (-158520, -135540)
-def env(wd, n): return dict(os.environ, ATLAS_BOX=",".join(map(str, BOX[n])), ATLAS_DIR=f"{wd}/{n}", ATLAS_BLD=f"{wd}/bld_{n}.parquet", OMP_NUM_THREADS="2", SLOT_SHORT="1", SLOT_MEM=os.environ.get("SLOT_MEM", "2000"))
+def env(wd, n): return dict(os.environ, ATLAS_BOX=",".join(map(str, BOX[n])), ATLAS_DIR=f"{wd}/{n}", ATLAS_BLD=f"{wd}/bld_{n}.parquet", OMP_NUM_THREADS="2", SLOT_MEM=os.environ.get("SLOT_MEM", "2000"))
 def run(wd, n, colour):
     d = f"{wd}/{n}"; T = f"{wd}/chm_tiles.parquet"; R = A+"/data/raw/terrain/"
     for f in ("ov_water.parquet", "breakwaters.geojson", "osm_ele.geojson", "debias.pkl", "gebco2024.npy", "gebco2025.npy", "gebco2026.npy"):

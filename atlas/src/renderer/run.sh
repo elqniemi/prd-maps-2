@@ -10,9 +10,9 @@ if [ "$1" = fresh -o "$1" = prepare ]; then P=$1; shift
   (cd $S && find derived models mesh -type f -print0 | sort -z | xargs -0 nice md5sum) > $T/run_inputs.md5   # check later with: cd snap; md5sum -c --quiet ../run_inputs.md5
   touch $S/COPIED
 fi
-# bake_edge NAME: prepares the second set of inputs made by edge.py (overview and wall, page corners beyond the normal area)
-if [ "$1" = bake_edge ]; then slot $B bake $A/src/renderer/scenes/$2.json --threads 2 > $T/run_bake_edge.log 2>&1 && ! grep -E "No such file|is missing|older dem|^error" $T/run_bake_edge.log; exit $?; fi
+# bake NAME: prepares what changed in the frozen inputs (after edge.py update). bake_edge NAME: the same for the second set of edge.py, before edge.py merge
+if [ "$1" = bake_edge -o "$1" = bake ]; then slot $B bake $A/src/renderer/scenes/$2.json --threads 2 > $T/run_$1.log 2>&1 && ! grep -E "No such file|is missing|^error" $T/run_$1.log; exit $?; fi
 [ -f $S/COPIED ] || { echo "no frozen inputs: start with run.sh fresh"; exit 1; }
-if [ ! -f $S/READY ]; then slot $B bake $A/src/renderer/scenes/$1.json --threads 2 > $T/run_bake.log 2>&1 && ! grep -E "No such file|is missing|older dem|^error" $T/run_bake.log && touch $S/READY || { echo "bake failed, see $T/run_bake.log"; exit 1; }; fi
+if [ ! -f $S/READY ]; then slot $B bake $A/src/renderer/scenes/$1.json --threads 2 > $T/run_bake.log 2>&1 && ! grep -E "No such file|is missing|^error" $T/run_bake.log && touch $S/READY || { echo "bake failed, see $T/run_bake.log"; exit 1; }; fi
 [ "$P" = prepare ] && { echo PREPARED; exit 0; }
 r=0; for n in "$@"; do slot $A/src/renderer/grid.sh $A/src/renderer/scenes/$n.json $T/run_$n.log $B; c=$?; echo "$n rc $c"; [ $c = 0 ] || r=1; done; echo RUN_DONE; exit $r

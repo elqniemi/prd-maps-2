@@ -1,6 +1,6 @@
 {
  "wall": {"zh": "珠江三角洲", "en": "Pearl River Delta", "S": 20, "panels": [15, 7], "paper": [841, 1189], "centre": [-10.1, -9.95], "mpp": 1.6, "margins": [60, 60, 60, 330], "band": 2.6, "layers": "wall"},
- "overview": {"zh": "珠江三角洲", "en": "Pearl River Delta", "S": 110, "panels": [1, 1], "paper": [2378, 1682], "centre": [-10.1, -9.95], "mpp": 6.4, "margins": [36, 36, 36, 150], "band": 1.15, "ribbon_mm": 1.1, "layers": "overview"},
+ "overview": {"zh": "珠江三角洲", "en": "Pearl River Delta", "S": 110, "panels": [1, 1], "paper": [2378, 1682], "centre": [-10.1, -9.95], "mpp": 6.4, "margins": [36, 36, 36, 150], "band": 1.15, "ribbon_mm": 1.6, "ribbon_r_mm": 1.1, "layers": "overview"},
  "hk-harbour": {"zh": "香港", "en": "Hong Kong", "S": 5, "panels": [3, 3], "paper": [1189, 841], "centre": [62.8, -44.85], "mpp": 0.4, "layers": "city"},
  "hk-shatin": {"zh": "沙田 大埔 馬鞍山", "en": "Sha Tin, Tai Po and Ma On Shan", "S": 5, "panels": [2, 2], "paper": [841, 1189], "centre": [61.4, -34.6], "mpp": 0.4, "layers": "city", "parent": ["香港", "Hong Kong"]},
  "hk-tuenmun": {"zh": "屯門 元朗 天水圍", "en": "Tuen Mun, Yuen Long and Tin Shui Wai", "S": 5, "panels": [2, 2], "paper": [841, 1189], "centre": [41.0, -37.7], "mpp": 0.4, "layers": "city", "parent": ["香港", "Hong Kong"]},

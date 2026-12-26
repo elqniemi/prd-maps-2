@@ -1,6 +1,29 @@
 """street furniture, people, kerbs and roof clutter in the near and middle range.
 Positions of signals, stops, shelters, exits, trees in rows and pylons are mapped; people, kerbs, railings and roof parts follow rules (q 3)"""
+from scipy.spatial import cKDTree
 import numpy as np,shapely
+def apart(p,d,far,gap):
+    """keep people closer than `far` to the camera at least `gap` metres from each other; the nearer one of a pair stays"""
+    k=np.ones(len(p),bool); q=np.nonzero(d<far)[0]
+    if len(q)<2: return k
+    q=q[np.argsort(d[q],kind='stable')]; T=cKDTree(p[q]); P={}
+    for a,b in T.query_pairs(gap): P.setdefault(max(a,b),[]).append(min(a,b))
+    ok=np.ones(len(q),bool)
+    for b in sorted(P): ok[b]=not any(ok[a] for a in P[b])
+    k[q[~ok]]=False; return k
+def figures(p,near,still,rn,ix):
+    """a figure for everyone near the camera: none twice among the five nearest neighbours, children one in fourteen, walking and beside an adult"""
+    import people
+    f=np.zeros(len(p),int); q=np.nonzero(near)[0]
+    if not len(q): return f
+    W=[k for k in people.WALK if k not in people.RARE]; n=min(6,len(q)); D_,N=cKDTree(p[q]).query(p[q],k=n); D_=D_.reshape(len(q),-1); N=N.reshape(len(q),-1); g=np.full(len(q),-1); B=[set() for _ in q]
+    for a in range(len(q)):
+        for b in N[a]:
+            if b!=a: B[a].add(int(b)); B[int(b)].add(a)
+    for a in range(len(q)):
+        used={g[b] for b in B[a]}; kid=not still[q[a]] and D_.shape[1]>1 and D_[a,1]<2.5 and rn.random()<.12 and not used&set(people.RARE); s_=people.RARE if kid else people.STAND if still[q[a]] else W
+        o=[k for k in s_ if k not in used] or [k for k in W+people.STAND if k not in people.RARE and k not in used] or s_; g[a]=o[int(rn.integers(len(o)))]
+    f[q]=[ix('walker%d'%k) for k in g]; return f
 def street(c):
     C,O,V,infr,zat,pm,obox,inst,names,rn,hx=[c[k] for k in('C','O','V','infr','zat','pm','obox','inst','names','rn','hx')]; ix=names.index; P,A=c['PTI'],c['PTA']; n={}
     x,y=P['x']-O[0],P['y']-O[1]; d=np.hypot(x-C[0],y-C[1]); fr=infr(x,y,30.); cl=P['cls']; dr=np.where(np.isfinite(A['dir']),np.radians(A['dir']),0.)
@@ -72,7 +95,7 @@ def street(c):
         for t in(-1.,-.5,0.,.5): r_=.03 if t==-1. else .012; obox(np.c_[a[:,0]+a[:,2]*t,a[:,1]+a[:,3]*t,z+.55],np.c_[np.full(m,r_),np.full(m,r_),np.full(m,.55)],a[:,2],a[:,3],g)
         n['railings']=m
     if pe:
-        a=np.concatenate(pe); d_=np.hypot(a[:,0]-C[0],a[:,1]-C[1]); m=infr(a[:,0],a[:,1],5.)&(d_<ped)&(d_>4)&~c['bldmask'](a[:,0],a[:,1]); g=c['gcls'](a[:,0],a[:,1]); m&=(g!=1)&((g!=2)|(rn.random(len(a))<.06)); m&=(c['TRK'].query(a[:,:2])[0]>2.6) if c.get('TRK') is not None else True; a=a[m]; j=rn.random(len(a)); nr=d_[m]<95; wk=np.array([ix('walker%d'%k) for k in(0,1,2,4,6,7,8)]); st_=np.array([ix('walker%d'%k) for k in(3,5,9)]); jj=(j*1e4).astype(int); fg=np.where(j<.4,st_[jj%3],wk[jj%7]); s=rn.uniform(.93,1.06,len(a)); inst(np.c_[a[:,:2],zat(a[:,0],a[:,1])+.05],a[:,2],s,s,np.where(nr,fg,np.where(j<.4,ix('person0'),ix('person1'))),rn.integers(0,2**31,len(a))); n['people']=len(a)
+        a=np.concatenate(pe); d_=np.hypot(a[:,0]-C[0],a[:,1]-C[1]); m=infr(a[:,0],a[:,1],5.)&(d_<ped)&(d_>V.get('peoplefrom',12.))&~c['bldmask'](a[:,0],a[:,1]); g=c['gcls'](a[:,0],a[:,1]); m&=(g!=1)&((g!=2)|(rn.random(len(a))<.06)); m&=(c['TRK'].query(a[:,:2])[0]>2.6) if c.get('TRK') is not None else True; a,d_=a[m],d_[m]; m=apart(a[:,:2],d_,95.,.9); a,d_=a[m],d_[m]; j=rn.random(len(a)); nr=d_<95; fg=figures(a[:,:2],nr,j<.4,rn,ix); s=rn.uniform(.93,1.06,len(a)); inst(np.c_[a[:,:2],zat(a[:,0],a[:,1])+.008],a[:,2],s,s,np.where(nr,fg,np.where(j<.4,ix('person0'),ix('person1'))),rn.integers(0,2**31,len(a))); n['people']=len(a)
     # roof clutter: tanks, ducts, small plant, water pipes on flat roofs seen from above
     r=c['roofs']; m=np.nonzero(r['flat']&(r['bd']<V.get('clutter',700.))&(r['H']>5)&(r['H']+r['zb']<V.get('_camz',1e9))&(r['area']>45))[0]; ob=[]; mats=[pm(hx(q)) for q in(0xb9bcbb,0x8e9496,0xc9c4b6,0x6f7a7e,0x9b6b4e,0xd8d8d4)]
     for i in m:
