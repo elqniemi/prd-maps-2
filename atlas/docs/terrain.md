@@ -16,9 +16,9 @@ All rasters: PRDTM, extent x −150000…135000, y −120000…120000 (dem_hk5: 
 ## Final versions (frozen, UTC)
 | file | written | bytes |
 |---|---|---|
-| `dem_10.tif` | 2026-12-25 23:57 | 630,673,633 |
-| `dem_30.tif` | 2026-12-25 23:57 | 97,581,557 |
-| `dem_hk5.tif` | 2026-12-25 22:44 | 405,618,893 |
+| `dem_10.tif` | 2026-12-26 23:23 | 629,503,213 |
+| `dem_30.tif` | 2026-12-26 23:24 | 96,944,261 |
+| `dem_hk5.tif` | 2026-12-26 23:24 | 405,499,562 |
 | `dem_q_30.tif` | 2026-12-25 23:57 | 1,603,806 |
 | `landcover_10.tif` | 2026-12-25 23:57 | 42,306,131 |
 | `canopy_4.tif` | 2026-12-25 18:11 | 911,865,857 |
@@ -173,12 +173,12 @@ Checked 2026-12-25 after Macau's New Urban Zone Area D turned out to be water. A
 
 ## Edge extension (data/staging_edge)
 
-The rotated overview and wall sheets reach past the main grid. `data/staging_edge` holds the same rasters under the same names with a larger extent: x −158520…135000, y −135540…120000 (10 m: 29,352 × 25,554; 30 m: 9,784 × 8,518; 4 m: 73,380 × 63,885). The extent is a multiple of 60 m from the old origin, so all old cells keep their place; their values are unchanged (`s11c_check.py` compares every cell). `dem_hk5.tif` needs no extension, `water_poly.parquet` already reaches past the new edge.
+The rotated overview and wall sheets reach past the main grid. `data/staging_edge` holds the same rasters under the same names with a larger extent: x −158520…135000, y −135540…120000 (10 m: 29,352 × 25,554; 30 m: 9,784 × 8,518; 4 m: 73,380 × 63,885). The extent is a multiple of 60 m from the old origin, so all old cells keep their place; their values were unchanged when the strips were joined (`s11c_check.py` compares every cell) and have had the same repairs since (sections on spikes and shores). `dem_hk5.tif` needs no extension, `water_poly.parquet` already reaches past the new edge.
 
 | file | written (UTC) | bytes |
 |---|---|---|
-| `dem_10.tif` | 2026-12-26 05:59 | 666,641,507 |
-| `dem_30.tif` | 2026-12-26 05:59 | 102,872,670 |
+| `dem_10.tif` | 2026-12-26 23:28 | 666,595,323 |
+| `dem_30.tif` | 2026-12-26 23:28 | 102,819,126 |
 | `dem_q_30.tif` | 2026-12-26 05:13 | 1,636,942 |
 | `landcover_10.tif` | 2026-12-26 08:07 | 43,595,545 |
 | `land_mask_10.tif` | 2026-12-26 05:11 | 4,361,409 |
@@ -194,11 +194,55 @@ Quick-looks: `out/preview/terrain_edge_sw.png`, `terrain_edge_se.png`, `terrain_
 - **Differences from the main grid:** the building footprints of the first download began at longitude 112.30, so main-grid cells west of x −145000 have no roofs in the tree and land cover masks, while the new strip has them. `dem_q_30` shows it as more cells of class 2 west of x −150000. Built heights in the strip (used only to correct the surface model) are estimated from the roof share. The corner of both strips is blended by direction.
 - **Inputs:** `bld_w.parquet` (longitude 112.10–112.36, latitude 21.60–24.02) and `bld_s.parquet` (112.10–115.10, 21.60–21.92) are Overture buildings, release 2026-12-16.0; `chm_tiles.parquet` is `tiles.parquet` of `us-west-2.opendata.source.coop/tge-labs/meta-chm-v2/`. For each strip, `osmium extract -s smart` with the same boxes, then `lc.geojson` as below, `riv.geojson` from `w/waterway=river`, `bridge.geojson` from `w/bridge`. All deleted after the run.
 
+## Spikes and pits in Hong Kong (repaired 2026-12-26)
+`dem_hk5` had needles, pits and sharp cones, and part of them were in `dem_10` and `dem_30`. `src/terrain/s8b_hkfix.py` repairs them after `s8_dem.py`. `data/staging_edge/dem_10.tif` (20:34) and `dem_30.tif` (20:35) carry the same repair.
+
+| cause | repair |
+|---|---|
+| Streams took their level from the 30 m surface model, not from the ground beside them (Kwai Chung needles; Tuen Mun and Shing Mun rivers 8–10 m too high) | level from the banks |
+| Ponds under 50 m² had no level and fell to 0 m (pits up to 90 m); some reservoirs lay above most of their shore | level from the shore; ponds of up to 400 cells that are mapped across a slope follow the ground |
+| Slivers without official ground at quays and cliffs pulled in the 30 m model over 60 m | filled from the ground beside them |
+| Road and path corridors of the project ground (`hk_ground_5m_hkpd.tif`) cut or heaped far from the official 5 m model (the Peak, Ocean Park, Castle Peak, Quarry Bay) | official model with a transition of 35 m |
+| First land cell on a cliff counted as water, so that water climbed the cliff | lowered to the water level |
+| Mainland strip along the land boundary stepped by up to 170 m | faded into the surface model |
+
+The official model is not taken blindly. It carries bridge decks and podiums as ground and lacks at least one hill (Signal Hill, Tsim Sha Tsui). Decks are removed and replaced by a smooth surface that never lies above the deck. In towns the project ground stays unless its own unsupported steps clearly outnumber those of the official model. Flat official ground is not used where the 30 m surface model shows a hill.
+
+**Test over all of Hong Kong** (a step is unsupported if neither the project ground nor the official model has as much relief within 10 m):
+
+| cells | before | after |
+|---|---|---|
+| unsupported step over 15 m | 2,501 | 10 |
+| unsupported step over 8 m | 8,739 | 91 |
+| any step over 15 m (rest: sea cliffs, quarries, cuttings) | 38,413 | 7,184 |
+| more than 15 m from the official model and from the project ground | 204,734 | 194,421 |
+
+The last row is mostly one area beyond the land boundary (about 172,000 cells), where both sources end. The 10 cells left are on a sea cliff at 69620, −63054. The ground at 287 station exits is as close to the official exit levels as before (median 1.17 m, was 1.18); none is worse by more than 0.3 m.
+1.18 million cells changed (about 30 km²), 0.97 million of them by more than 1 m. All other cells kept their value. `dem_10`: 0.75 million cells, 0.38 million by more than 1 m; `dem_30` is still `dem_10[1::3, 1::3]`.
+
+Kept in `data/raw/terrain/hkfix`: `change_5m.tif` (new minus old height), `cause.tif` (1 stream, 2 pond, 3 sliver, 4 official model used, 5 cliff cell, 6 boundary strip), `places.json` (all places before and after: cells, steps, differences, PRDTM), `tiles.json` (changed map tiles).
+
+## Shores, ponds and jetties outside Hong Kong (repaired 2026-12-26)
+The same step test for the rest of the region found 217,239 cells of `dem_10` with steps over 12 m that the surface model does not support, nearly all beside water. Main cause: under water the ground was carried on from the hillsides, and at the shore it overshot, up to 116 m above the surface model. `src/terrain/s8c_mainfix.py` repairs it. There is no second ground model here; the 30 m surface model is the referee, because ground cannot stand above it.
+
+| what | rule | cells (10 m) |
+|---|---|---|
+| shore | up to 100 m from the water the ground is at most 1 m above the surface model; new land that the surface model does not know: at most 6.5 m above the water. Applied where the shore was more than 6 m too high (new land: 2.5 m) | 1,957,777 |
+| first land cell on a cliff that is drawn as water | lowered towards the water, as in Hong Kong | 50,446 |
+| ponds and lakes (525 polygons) | new level where the shore and the surface model both contradict the old one; ponds drawn inside other water take its level | 14,453 |
+| streams | lowered to the banks where both sources agree; never raised | 5,046 |
+| breakwaters and jetties | crest 3.8 m or the surface model instead of the height of the hill behind them | 207 |
+
+203 km² changed, 163 km² of it by more than 3 m. The same values are in `data/staging_edge`; its strips outside the main grid are not repaired. `dem_hk5` changed in 11,938 cells of southern Shenzhen; nothing inside Hong Kong or within 150 m of it.
+**Summits:** of 5,468 checks against OSM points with a height, one lost more than 5 m: the reef 火烧排 at 80027, −40185 (OSM 10.4 m, before 67.6 m, now 6.5 m).
+**Left as it is, because nothing decides:** rivers far below their banks (real gorges that the surface model smears over), and ponds in which the surface model shows no flat water. Islets that the surface model lacks are at most 6.5 m high.
+In `data/raw/terrain/hkfix`: `change_main_10m.tif` and `change_main_5m.tif` (new minus old height), `mainlev.json` (new pond levels), `main_10`, `main_5` (changed cells with cause), `tiles_main.json` (map tiles with a change of more than 1 px; `strong`: clearly visible).
+
 ## Known weaknesses
 - Outside Hong Kong there is no official ground to test against. The numbers above are cross-validated inside Hong Kong; Guangzhou and Shenzhen can differ. OSM heights in the mainland cities are too few and too inconsistent to serve as a check.
 - Terrain outside Hong Kong cannot show anything smaller than about 30–60 m: no embankments, terraces or street-level steps. Earthworks after 2015 are missing except for mapped reclamation.
 - Seabed detail is about 460 m. Victoria Harbour, typhoon shelters and quay walls are not resolved.
-- Natural steep shores (southern islands, mountain reservoirs) can show a wall at the water line, where the mapped coast and the radar model are offset.
+- Natural steep shores (southern islands, mountain reservoirs) can still show a wall of about 10–20 m at the water line, in places more, where the mapped coast and the radar model are offset.
 - Two or three small hilltops in Macau (Monte, Mong Há) have a dimple about one cell (30 m) wide.
 - Wooded islets in Nam Van lake (Macau) are mapped as such in OSM; they are not errors of the water layer.
 - `albedo_10`: thin cloud shadows and bluish shaded slopes are reduced, not gone. Water colour is smoothed (160 m) and is not a measurement.
@@ -214,6 +258,8 @@ Quick-looks: `out/preview/terrain_edge_sw.png`, `terrain_edge_se.png`, `terrain_
 ## Rebuild
 `s1_fetch_base.py`, `s2_water.py`, `s2_water.py patch`, `s4_buildings.py`, `s5_canopy.py`, `s6_aux30.py`, `s6b_vol30.py`, `s7_hk5.py`, `s7b_osm_depth.py`, then `s8_dem.py` (steps decks30 base ground hkclean fields fields2 grids hk5; name single steps to run only those), `s10_landcover.py`, `s9_albedo.py balance`, `s9_albedo.py render`. Quick-looks: `preview.py`, `quick.py`.
 After a change of buildings or bridges: `s6b_vol30.py`, then `s8_dem.py decks30 base ground fields fields2 grids hk5` (about 1 h).
+After every `s8_dem.py … hk5` the Hong Kong repair has to run again: `s8b_hkfix.py prep`, `decks`, `base`, `hk5`, then `d10 data/derived` and `d10 data/staging_edge` while the unrepaired `dem_hk5.tif` is still in place (or linked as `WORK/old_hk5.tif`). It writes new files beside the old ones; swap them by rename. `HKFIX` sets the work folder WORK; delete `WORK/ground.tif` after a change of the rules. About 30 min, 2.8 GB of memory.
+Then the rest of the region: `s8c_mainfix.py levels`, `calc data/derived/dem_10.tif 10`, `calc data/derived/dem_hk5.tif 5`, `apply IN OUT NAME` for the two files and for `data/staging_edge/dem_10.tif`, `d30 DIR` for both folders; swap by rename. Delete `WORK/main_10` and `WORK/main_5` before a new calculation. About 30 min, 2 GB of memory.
 `s7c_hkground.py` is an unused alternative for Hong Kong (official DTM corrected with building base levels).
 
 `s9_albedo.py fix` runs once after `render` (not twice on the same file): removes two brightness seams inside the source mosaics (north of Boluo and of Zhaoqing, steps of 0.004–0.006 reflectance in blue), damps the blue cast of shaded forest and gives small waters the colour of the nearest water with an estimate. `s10b_breakwaters.py in.tif out.tif` runs after `s10_landcover.py` (2,887 cells, water to bare).

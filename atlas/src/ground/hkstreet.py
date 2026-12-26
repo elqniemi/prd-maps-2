@@ -1,4 +1,4 @@
-"""Hong Kong street layer from the official surveys packed in the user's project (docs/hktwin.md, docs/ground.md):
+"""Hong Kong street layer from the official surveys packed in the project (docs/hktwin.md, docs/ground.md):
  hks_ar_* polygons, hks_ln_* lines, hks_pt_* points (same formats as ar_/ln_/pt_), hks_rp_* = points that replace OSM ones (hkmerge.py), hks_piers.npy.  usage: hkstreet.py"""
 import sys,os,numpy as np,shapely,pyarrow as pa,pyarrow.parquet as pq
 A='/home/user/prd-atlas'; sys.path[:0]=[A+'/src/ground',A+'/src/common']; import build; from build import AIT,LIT,D,say; from detail_types import PIT,PAT; from hktwin_dec import *; from pyproj import Transformer; from proj import ll2xy

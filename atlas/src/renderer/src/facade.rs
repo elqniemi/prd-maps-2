@@ -8,7 +8,7 @@ const ROOF_GEN: [u32; 8] = [0xdad7cf, 0xcfccc5, 0xe2dfd8, 0xc6c6c2, 0xd8cfc2, 0x
 const ROOF_VIL: [u32; 9] = [0xd6d0c6, 0xc9c4bb, 0xdcd4c7, 0xcdb9a6, 0xc7a892, 0xd9d9d4, 0xbfbab2, 0xd1c6b8, 0xb9c4c2];
 const ROOF_IND: [u32; 14] = [0xdfe3e4, 0xcfd9df, 0xa9bfcc, 0x9ab3c4, 0xe6e6e2, 0xd6d8d6, 0xc3cfd4, 0xe0dccf, 0xb9c8cd, 0xd9dcdc, 0xc9c4ba, 0xd2cfc8, 0xbfc3c4, 0xc7cdc6];
 const TILE: [u32; 4] = [0xb98268, 0xa87a66, 0x9c8f86, 0xc08f74];
-fn pick(p: &[u32], s: u32, k: u32) -> V3 { let r = rnd(s, k); hx(p[((r * p.len() as f32) as usize).min(p.len() - 1)]) }
+pub fn pick(p: &[u32], s: u32, k: u32) -> V3 { let r = rnd(s, k); hx(p[((r * p.len() as f32) as usize).min(p.len() - 1)]) }
 /// Hong Kong neighbourhoods: muted illustrative wall tints (districts.rs) blended into the general palette
 pub fn district(cls: u8, h: f32, sd: u32, cx: f64, cy: f64) -> Option<[u8; 3]> {
     if !(matches!(cls, 0..=3) || cls == 5 && h <= 30.0) || rnd(sd, 41) < 0.18 { return None } let (x, y) = (cx as f32 + (rnd(sd, 42) - 0.5) * 130.0, cy as f32 + (rnd(sd, 43) - 0.5) * 130.0);
@@ -67,5 +67,10 @@ pub fn vehicle_top(b: &Bld, a: f32, o: f32, pm: f32) -> V3 {
     match b.unit { 11 => { let k = lin(b.fc); let e = b.hw - o.abs(); if b.cls == 3 && b.seed & 4 != 0 { return hx(0xd9d8d0).mix(k, 0.25) } let mut q = c.mix(k, 0.10); if e < 0.45f32.max(0.35 * pm) { q = q.mix(k, 0.75) } else if pm < 0.9 && o.abs() < 0.85 && (a.abs() - b.hl * 0.5).abs() < 1.6 { q = hx(0xa9b0b4) } q }
         12 if b.cls == 1 || b.cls == 5 => { if b.h > 1.0 { if (0.35..1.0).contains(&a) || (-1.9..-1.5).contains(&a) { dark } else { c } } else { c } } 12 if b.cls == 9 => if a.abs() > b.hl - 0.32 { dark } else { c }, 12 if b.cls == 2 && pm < 0.8 => c.mix(hx(0xf2f2ee), if (a - 2.0).abs() < 1.2 && o.abs() < 0.7 { 0.8 } else { 0.35 }), 12 if b.cls == 3 => if a > b.hl - 2.0 { c * 0.75 } else { c }, _ => c }
 }
+const BOX: [u32; 10] = [0xb0604a, 0x4a748f, 0x6a8a74, 0xc6ab66, 0xd8d5ce, 0x8a5a58, 0x4f7590, 0x7fa0b0, 0xaab2b4, 0xc3c6c4];
+fn box_col(sd: u32, k: i32) -> V3 { pick(&BOX, hash2(k, 77, sd), 1) }
+/// one stack of containers, one box long and wide: a colour per tier, thin joints, corrugated sides
+pub fn box_top(b: &Bld, a: f32, o: f32, pm: f32) -> V3 { let v = box_col(b.seed, ((b.h / 2.59).round() as i32 - 1).max(0)); if pm < 0.6 && (b.hl - a.abs()).min(b.hw - o.abs()) < 0.14 { v * 0.72 } else { v * 0.96 } }
+pub fn box_side(b: &Bld, s: f32, h: f32, len: f32, pm: f32) -> V3 { let k = (h / 2.59).floor().clamp(0.0, 12.0); let v = box_col(b.seed, k as i32); let e = h - k * 2.59; let j = if pm < 0.9 { pulse(h, 2.59, 0.0, 0.10f32.max(0.35 * pm / 2.59).min(0.3), 0.87 * pm) } else { 0.0 }; let _ = (s, len, e); v * (1.0 - 0.38 * j) }
 /// stacked containers: colour per box, thin joints
 pub fn container(sd: u32, a: f32, c: f32, pm: f32) -> V3 { let (i, j) = ((a / 12.6).floor(), (c / 2.55).floor()); let v = pick(&[0xb0604a, 0x4a748f, 0x6a8a74, 0xc6ab66, 0xd8d5ce, 0x8a5a58, 0x4f7590, 0x7fa0b0, 0xaab2b4, 0xc3c6c4], hash2(i as i32, j as i32, sd), 1); if pm < 0.6 { let e = (a / 12.6 - i).min(1.0 - a / 12.6 + i) * 12.6; let f = (c / 2.55 - j).min(1.0 - c / 2.55 + j) * 2.55; if e.min(f) < 0.12 { return v * 0.6 } } v }

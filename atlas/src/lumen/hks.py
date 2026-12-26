@@ -9,7 +9,16 @@ COL={101:(0x5b5c5e,2),102:(0x7b7a76,2),103:(0xaaa7a0,5),104:(0xa97e6d,5),105:(0x
 DASH={101:(2,4),102:(3,6),103:(4,8),104:(4,2),105:(6,3),7:(1,1),48:(1,1),106:(1,1),107:(1,1),108:(1,3.5),178:(.72,.64),54:(.53,.51),55:(.53,.51),58:(.53,.51),161:(.53,.51),13:(.6,.3),15:(.6,.3)}
 def q(b,x0,y0,x1,y1): return np.nonzero((b[0]<x1)&(b[2]>x0)&(b[1]<y1)&(b[3]>y0))[0]
 def ring(i): a=AR[AI['ring0'][i]:AI['ring0'][i]+AI['nring'][i]]; return shapely.Polygon(AV[a[0][0]:a[0][0]+a[0][1]],[AV[s:s+c] for s,c in a[1:] if c>3])
-def areas(x0,y0,x1,y1,mina): return [(ring(i),150+int(AC_[i])-101) for i in sorted(q(AB,x0,y0,x1,y1),key=lambda i:(AC_[i]>=111,AI['pr'][i])) if AI['area'][i]>mina]
+_S=[]
+def closed(g):
+    """True where a piece of old road paint lies on a mapped building site: the surface is dug up there"""
+    if not _S:
+        import works; _S.append(works); _S.append({})
+    c=shapely.centroid(g); k=(int(c.x//800),int(c.y//800))
+    if k not in _S[1]: u=shapely.union_all([a for a,_ in _S[0].sites(k[0]*800+400,k[1]*800+400,420.)]); shapely.prepare(u); _S[1][k]=u
+    return bool(shapely.contains_xy(_S[1][k],c.x,c.y))
+def areas(x0,y0,x1,y1,mina): return [(g,k) for g,k in areas_(x0,y0,x1,y1,mina) if k<160 or k>161 or not closed(g)]
+def areas_(x0,y0,x1,y1,mina): return [(ring(i),150+int(AC_[i])-101) for i in sorted(q(AB,x0,y0,x1,y1),key=lambda i:(AC_[i]>=111,AI['pr'][i])) if AI['area'][i]>mina]
 def lut(l):
     for c,(h,k) in COL.items(): l[150+c-101]=(h>>16&255,h>>8&255,h&255,k)
     l[163]=(74,74,72,2)
@@ -37,7 +46,7 @@ def paint(x0,y0,x1,y1,res,cam,far=420.):
                     a,b=max(s,0),min(s+ds[0],p.length)
                     if b-a>.05: o.append((shapely.ops.substring(p,a,b).buffer(hw,cap_style='flat'),v_))
                     s+=sum(ds)
-    return [t for t in o if not t[0].is_empty]
+    return [t for t in o if not t[0].is_empty and not closed(t[0])]
 _c={}
 def symbol(code):
     """road symbols drawn from their description: 40 px per metre, driving direction up"""
@@ -76,7 +85,7 @@ def symbol_polys(cam,P,A,far=700.):
         if c==135: u=np.array([u[1],-u[0]])
         if c==136: u=np.array([-u[1],u[0]])
         r=np.array([u[1],-u[0]]); z=np.array([float(P['x'][i]),float(P['y'][i])]); o+=[(shapely.transform(q,lambda v: z+v[:,:1]*r+v[:,1:]*u),201) for q in _p[c]]
-    return o
+    return [t for t in o if not closed(t[0])]
 def symbols(idx,x0,y1,res,cam,P,A,far=260.):
     n=idx.shape[0]; m=np.nonzero((P['cls']==50)&(np.hypot(P['x']-cam[0],P['y']-cam[1])<far)&np.isfinite(A['dir']))[0]; k_=0
     for i in m:

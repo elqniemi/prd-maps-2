@@ -1,0 +1,2 @@
+# Files that repo_sync.sh leaves out of the git clone, one path per line as it stands in the clone, e.g. atlas/src/views/skies/city_night.json
+# A folder ends in / . Lines with # are comments. The list is empty for now.

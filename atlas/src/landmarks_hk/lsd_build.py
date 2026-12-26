@@ -30,7 +30,7 @@ def index_update(es, drop=()):
     with open(IDX+'.lock', 'w') as l:
         fcntl.flock(l, fcntl.LOCK_EX); J = {j['slug']: j for j in json.load(open(IDX))} if os.path.exists(IDX) else {}
         for e in es:
-            if e['slug'].endswith('_bridge'): e['kind'] = 'bridge'
+            if e['slug'].endswith(('_bridge', '_footbridge', '_cableway')): e['kind'] = 'bridge'
             if e['slug'] in J: e['id'] = J[e['slug']]['id']
             else: e['id'] = max([j['id'] for j in J.values()], default=1000)+1
             J[e['slug']] = e

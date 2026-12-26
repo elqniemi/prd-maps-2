@@ -2,6 +2,7 @@
 (size, English or not, position, leader), and annealing looks for the choice with the least cost over the whole sheet."""
 import math, collections, numpy as np, numba
 from text import width
+import clean; FULL_ = {v[0] for v in clean.FULL.values()}
 KNOWN = set('''中環 金鐘 尖沙咀 灣仔 銅鑼灣 旺角 旺角東 香港 九龍 柯士甸 佐敦 上環 北角 鰂魚涌 觀塘 黃大仙 沙田 大學 羅湖 落馬洲 機場 博覽館 迪士尼 海洋公園 將軍澳 屯門 元朗 東涌 荃灣 啟德 香港西九龍 山頂
 世界之窗 华强北 华强路 国贸 罗湖 福田口岸 科学馆 大剧院 市民中心 会展中心 福田 深大 华侨城 蛇口港 海上世界 机场 机场东 深圳北站 深圳湾公园 前海湾 老街 东门 市中心 购物公园 皇岗口岸
 广州塔 北京路 陈家祠 农讲所 体育中心 体育西路 石牌桥 猎德 三元里 越秀公园 琶洲 机场南 机场北 汉溪长隆 珠江新城 公园前 广州火车站 广州南站 广州东站 广州南 广州东 纪念堂 海珠广场 江南西 沙面 花城广场 动物园 大学城南 大学城北 白云机场
@@ -97,7 +98,7 @@ def weight(s, x):
     ls = [l for l in x['lines'] if l['status'] == 'O' or l.get('idle')]; c = lambda l: s.lines[l['line']]['cls']; heavy = {l['line'] for l in ls if c(l) in ('metro', 'ic', 'hsr')}
     if (x['status'] == 'O' or x.get('idle')) and heavy:
         end = any(c(l) == 'metro' and len({e.get('next') for e in l.get('leaving') or [] if e.get('next')}) == 1 for l in ls)
-        return 3 if len(heavy) > 1 or any(c(l) == 'hsr' for l in ls) or end or x['zh'] in KNOWN else 2
+        return 3 if len(heavy) > 1 or any(c(l) == 'hsr' for l in ls) or end or x['zh'] in KNOWN or x['zh'] in FULL_ else 2
     return 3 if x['zh'] == '山頂' and x['status'] == 'O' else 1
 TIER = {3: ((1.12, 1, 0), (1., 1, 4), (.9, 1, 14), (.8, 1, 42), (.72, 1, 75)), 2: ((1., 1, 0), (.86, 1, 3), (.74, 1, 7), (.66, 1, 13), (.6, 1, 20)), 1: ((.8, 1, 0), (.7, 1, 2), (.62, 1, 5))}; DROP = {3: 5000., 2: 300., 1: 24.}
 def rescue(G, i, nb, cur, B, Lc, on, lim):

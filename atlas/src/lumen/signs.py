@@ -244,7 +244,7 @@ if __name__=='__main__':
                     z1=(2.7 if H<4.5 else 3.0)+(3.3*min(max(lvl,1),6) if up else 0); k=place(b,e,s,w,0,min(z1,max(2.3,H+.3-h)),min(H+.6,(5.2 if not up else 24)),h,'f'); j=k and emit(b,e,k[0],k[1],w,h,0,pal,lb,lf,0,tid,2)
         if j is None: continue
         txt.append((z if z else '',en,src,g,int(r)))
-    # rooftop and façade signs of Victoria Harbour: host building, end points and height measured in the user's project generated-hk-twin-game
+    # rooftop and façade signs of Victoria Harbour: host building, end points and height measured in the project generated-hk-twin-game
     # (src/skyline_media.hpp, docs/skyline.md). q 2 = advertiser documented there with a reference, q 3 = name of the building owner, sign assumed. Plain lettering.
     from pyproj import Transformer; tf=Transformer.from_crs(2326,4326,always_xy=True)
     for zh,en,xa,za,xb,zb_,dat,hh,roof,col,q in HARBOUR:

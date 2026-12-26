@@ -26,7 +26,7 @@ Procedural 3D models of real buildings. Code `src/landmarks_gz`, output `data/mo
 
 ## Known inaccuracies
 - Table-driven towers (m_03, m_08, m_09): outline and height are real, but facade grid, colour family, mechanical bands and crown shape are generic choices, not taken from drawings or photographs.
-- Rooftop units, containers, port cranes and stands are placed by rule.
+- Rooftop units, port cranes and stands are placed by rule.
 - Unnamed towers carry neutral names (place + floors or height); names are not verified.
 - Fins and mullions: spacing follows real order of magnitude; IFC, CTF and Canton Tower lattice counts follow published figures (30-column diagrid, 24 columns / 46 rings).
 - Changdi front: floors mapped, storey heights and ornament simplified. Customs House height 31.85 m published.
@@ -296,10 +296,10 @@ Not within the aim:
 | gz_nansha_bridge_e | 南沙大桥·坭洲水道桥 / Nansha Bridge, Nizhou Channel | 260.0 | 1 | 6268 | pylon positions from Sentinel-2 10 m mosaic (Copernicus) ; 2019, 658+1688+522 m, 260 m pylons |
 | gz_nansha_bridge_w | 南沙大桥·大沙水道桥 / Nansha Bridge, Dasha Channel | 193.0 | 1 | 5036 | pylon positions from Sentinel-2 10 m mosaic (Copernicus) ; 2019, 360+1200+480 m, 193 m pylons |
 | gz_nansha_ferry | 南沙客运港 / Nansha Passenger Port | 22.0 | 2 | 1360 | OSM footprint; shell-shaped terminal, height estimated |
-| gz_nansha_port_1 | 南沙港区一期码头 / Nansha Port Phase I | 76.0 | 2 | 42128 | terminal polygon from OSM land use; crane count approximate, crane and stack positions by rule along the mapped quay |
-| gz_nansha_port_2 | 南沙港区二期码头 / Nansha Port Phase II | 76.0 | 2 | 59258 | terminal polygon from OSM land use; crane count approximate, crane and stack positions by rule along the mapped quay |
-| gz_nansha_port_3 | 南沙港区三期码头 / Nansha Port Phase III | 76.0 | 2 | 63138 | terminal polygon from OSM land use; crane count approximate, crane and stack positions by rule along the mapped quay |
-| gz_nansha_port_4 | 南沙港区四期全自动化码头 / Nansha Port Phase IV (automated) | 76.0 | 2 | 37612 | terminal polygon from OSM land use; crane count approximate, crane and stack positions by rule along the mapped quay |
+| gz_nansha_port_1 | 南沙港区一期码头 / Nansha Port Phase I | 76.0 | 2 | 5798 | terminal polygon from OSM land use; crane count approximate, crane positions by rule along the mapped quay |
+| gz_nansha_port_2 | 南沙港区二期码头 / Nansha Port Phase II | 76.0 | 2 | 8028 | terminal polygon from OSM land use; crane count approximate, crane positions by rule along the mapped quay |
+| gz_nansha_port_3 | 南沙港区三期码头 / Nansha Port Phase III | 76.0 | 2 | 8028 | terminal polygon from OSM land use; crane count approximate, crane positions by rule along the mapped quay |
+| gz_nansha_port_4 | 南沙港区四期全自动化码头 / Nansha Port Phase IV (automated) | 76.0 | 2 | 3122 | terminal polygon from OSM land use; crane count approximate, crane positions by rule along the mapped quay |
 | gz_nansha_tin_hau | 南沙天后宫 / Nansha Tin Hau Palace | 63.0 | 2 | 14188 | OSM temple precinct and plaza polygons; 1996, axis from the sea plaza up the hill; building positions along the axis estimated; pagoda 45 m, statue 14.5 m |
 | gz_olympic_aquatics | 广东奥林匹克体育中心游泳跳水馆 / Guangdong Olympic Aquatics Centre | 32.5 | 2 | 4416 | OSM footprint; 2010, wave roof in blue/white; height estimated |
 | gz_olympic_stadium | 广东奥林匹克体育场 / Guangdong Olympic Stadium | 60.0 | 1 | 5366 | OSM ribbon-roof outlines; 80,012 seats, NBBJ, roof ribbons to c. 60 m |

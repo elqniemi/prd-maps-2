@@ -121,6 +121,17 @@ impl<'a> Tile<'a> {
         }
     }
     fn tag(&mut self, unit: u8, cls: u8, h: u32) { let m = self.blds.last_mut().unwrap(); m.unit = unit; m.cls = cls; m.seed = h }
+    /// containers, berthed ships and moored boats from the ground module (port_items.npy): one straight solid per record, sizes in real metres
+    pub fn gather_port(&mut self, cast: [f64; 4], ve: f64) {
+        let w = self.w; let Some(q) = &w.port else { return }; let mut l = vec![]; q.query(grow(cast, 200.0), |i| l.push(i)); let t = &q.it;
+        for i in l {
+            let (x, y, dx, dy, len, wd) = (t.f(i, "x") as f64, t.f(i, "y") as f64, t.f(i, "dx") as f64, t.f(i, "dy") as f64, t.f(i, "len") as f64, t.f(i, "wid") as f64); let r = 0.5 * (len + wd); if x + r < cast[0] || x - r > cast[2] || y + r < cast[1] || y - r > cast[3] || self.clipped(x, y) || self.cut_state(x, y).is_some() { continue }
+            let sea = t.u1(i, "ref") == 1; let zb = if sea { 0.0 } else { self.ground(x, y) as f64 }; let (z0, z1) = (t.f(i, "z0") as f64, t.f(i, "z1") as f64); let kind = t.u1(i, "kind"); let c = t.rgb(i, "rgb"); let seed = t.u4(i, "seed"); let low = if !sea && z0 < 0.3 { 0.6 } else { 0.0 };
+            if !sea { self.yard.push([x, y, dx, dy, len * 0.5, wd * 0.5]); if let (Some(o), Some(ov)) = (self.occ.as_mut(), self.occ_v) { let p = |s: f64| [(x + dx * len * 0.5 * s) as f32, (y + dy * len * 0.5 * s) as f32, 0.0]; crate::tile::stroke(&ov, p(-1.0), p(1.0), (wd * 0.5 + 3.0) as f32, |i, _| o.z[i] = o.z[i].max(1.0)) } } if kind == 2 { let s0 = self.pts.len() as u32; let (a, b) = (len * 0.5, wd * 0.5); for (p, o) in [(-a, -b * 0.85), (a * 0.45, -b), (a * 0.82, -b * 0.6), (a, 0.0), (a * 0.82, b * 0.6), (a * 0.45, b), (-a, b * 0.85)] { self.pts.push((x + dx * p - dy * o, y + dy * p + dx * o)) } let r0 = self.rings.len() as u32; self.rings.push((s0, 7, true));
+                self.blds.push(Bld { item: 0x0fffffff, r0, nr: 1, zb: zb + z0.max(0.0) * ve, lo: zb + z0 * ve - 0.5, hi: zb + z1 * ve, p0: 0, np: 0, h: z1 as f32, cls: 1, seed, fc: c, rc: c.map(|v| (v as f32 * 0.55 + 206.0 * 0.45) as u8), cx: x, cy: y, ax: dx as f32, ay: dy as f32, hl: a as f32, hw: b as f32, area: (len * wd) as f32, unit: 13, roof: 0, kp: false }); continue }
+            self.prism(x, y, dx, dy, len, wd, zb + z0 * ve - low, zb + z1 * ve, false, c); let b = self.blds.last_mut().unwrap(); b.zb = zb + z0 * ve; b.seed = seed; b.h = (z1 - z0) as f32; match kind { 1 => { b.unit = 10; b.cls = 40 } 4 if sea => { b.unit = 13; b.cls = 21 } _ => {} }
+        }
+    }
     /// ferries on mapped ferry routes, with wakes
     pub fn gather_ships(&mut self, cast: [f64; 4], ve: f64) {
         let w = self.w; let Some(l) = &w.lines else { return }; let wide = [cast[0] - 900.0, cast[1] - 900.0, cast[2] + 900.0, cast[3] + 900.0]; let mut ids = vec![]; l.query(wide, |i| if l.items.u1(i, "cls") == 34 { ids.push(i) }); if ids.is_empty() { return } let sea = w.lc.as_ref().map(|t| t.window([wide[0] - 200.0, wide[1] - 200.0, wide[2] + 200.0, wide[3] + 200.0], 2, 0.0)); /* same answer in every tile */ let mut out = vec![];

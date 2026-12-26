@@ -16,7 +16,7 @@ def order():
 CN = '''tiyu-xilu guangzhou gongyuanqian kecun canton-tower guangzhounan jiahewanggang futian-checkpoint kuiqi-road zumiao civic-center-dongguan haizhu-square
 zhujiang-new-town guangzhoudong xilang higher-education-mega-center-south panyu-square tianhe-coach-terminal changgang tanwei chen-clan-academy yantang xicun ouzhuang yuancun yuzhu dashadong luogang nanzhou cultural-park suyuan lijiao
 chebeinan dongshankou hanxi-changlong wanshengwei fangcun shuixi-subway caihong-bridge huangcun huangsha sun-yat-sen-memorial-hall shibi wuyangcun jiangtai-road datang south-china-normal-university gaozeng airport-north haibang chebei
-zhongshanba xichang keyun-lu longdong yufengwei shenjing wufeng xinshixu martyrs-park jiangnanxi nanyou dongping wanhua guicheng beijiao-park foshan-west shunde-college'''.split()
+zhongshanba xichang keyun-lu longdong yufengwei shenjing wufeng xinshixu martyrs-park jiangnanxi nanyou dongping wanhua guicheng beijiao-park'''.split()                                          # foshan-west and shunde-college: map only, too little mapped around them for a plate
 GROUP = 6
 RULE = set('kuiqi-road zumiao civic-center-dongguan dongping wanhua guicheng beijiao-park foshan-west shunde-college'.split())      # built by rule_station.py
 def width(p):
@@ -28,7 +28,8 @@ def hits(s):
 if __name__ == '__main__':
     a = sys.argv[1:]; st = a[a.index('--stage')+1] if '--stage' in a else 'plate'; x = '_night' if st == 'night' else ''; cn = 'cn' in a[a.index('--set')+1:][:1] if '--set' in a else False; L, big = (CN, set()) if cn else order(); n = int(a[a.index('--n')+1]) if '--n' in a else len(L)
     if not os.path.exists(STAMP): open(STAMP, 'w').write(time.ctime())
-    t0 = os.path.getmtime(STAMP); ok = lambda s, x: width(OUT+s+x+'.png') >= (7900 if s in big else 5950) and os.path.getmtime(OUT+s+x+'.png') > t0; both = lambda s: st == 'plate'; done = lambda s: ok(s, x) and (not both(s) or ok(s, '_night'))
+    t0 = os.path.getmtime(STAMP); kept = lambda p: not os.path.exists(p+'.png') and os.path.exists(p+'.pdf') and os.path.getmtime(p+'.pdf') > t0      # Hong Kong: checked pages are kept as PDF only; to redraw one, touch -d @1 its PDF
+    ok = lambda s, x: kept(OUT+s+x) or width(OUT+s+x+'.png') >= (7900 if s in big else 5950) and os.path.getmtime(OUT+s+x+'.png') > t0; both = lambda s: st == 'plate'; done = lambda s: ok(s, x) and (not both(s) or ok(s, '_night'))
     if '--list' in a: print(len(L), 'done', [s for s in L if done(s)], 'open', [s+('*' if s in big else '') for s in L if not done(s)]); sys.exit()
     opn = lambda: [s for s in L[:n] if not done(s) and tries.get(s, 0) < 2]; tries = {}
     def hold():                                                        # data/stations/plates_hold present: start no further plate

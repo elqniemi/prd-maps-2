@@ -7,7 +7,7 @@ from shapely.ops import unary_union, linemerge
 from proj import xy2ll
 from hk_official import edges, slug
 from mesh import polys, lns
-import osm_station as O
+import osm_station as O, equip
 FLOOR = 1.1                                                              # platform floor above top of rail
 @functools.lru_cache(None)
 def rail(): R = json.load(open(A+'/data/derived/rail.json')); return R, np.load(A+'/data/derived/rail_verts.npy', mmap_mode='r')
@@ -123,7 +123,7 @@ def items():
     o = []
     for want, pre in ((SZ, ('SZ',)), (FS, ('FS', 'GF')), (DG, ('DG',))):
         for n in want:
-            s = next(s for s in rail()[0]['stations'] if s['zh'] == n and any(l['line'][:2] in pre and l.get('status', 'O') == 'O' for l in s['lines'])); k = slug(s['en'])+('-dongguan' if pre == ('DG',) else ''); o.append((k, (lambda s=s, k=k: named(build(s), k))))
+            s = next(s for s in rail()[0]['stations'] if s['zh'] == n and any(l['line'][:2] in pre and l.get('status', 'O') == 'O' for l in s['lines'])); k = slug(s['en'])+('-dongguan' if pre == ('DG',) else ''); o.append((k, (lambda s=s, k=k: equip.equip(named(build(s), k)))))
     return o
 PRE = {'SZ': 'SZ', 'GZ': 'GZ', 'AP': 'GZ', 'FS': 'FS', 'GF': 'FS', 'DG': 'DG'}
 def extent(st, use, pad=14.):

@@ -1,10 +1,10 @@
-"""Hong Kong track heights of the user's project generated-hk-twin-game (read only): decoding and comparison with the atlas tracks.
+"""Hong Kong track heights of the project generated-hk-twin-game (read only): decoding and comparison with the atlas tracks.
 rail.hk: floor of the train per service, HKPD (rail = floor - 1.1 m); rail_profiles.hk: rail head of trams and Light Rail, HKPD."""
 import struct,zlib,json,sys,collections,numpy as np
 from pyproj import Transformer
 from scipy.spatial import cKDTree
 sys.path.insert(0,'/home/user/prd-atlas/src/common'); import proj
-T='/home/user/elqniemi/generated-hk-twin-game/data/'; D='/home/user/prd-atlas/data/derived/'; TR=Transformer.from_crs(2326,4326,always_xy=True)
+T='/home/user/generated-hk-twin-game/data/'; D='/home/user/prd-atlas/data/derived/'; TR=Transformer.from_crs(2326,4326,always_xy=True)
 def plane(x,z):
     lo,la=TR.transform(np.asarray(x,float)+835000,820000-np.asarray(z,float)); return np.column_stack(proj.ll2xy(lo,la))
 def metro():

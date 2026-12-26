@@ -2,6 +2,6 @@
  "overview": {"base": "out/tiles/overview/base", "net": "out/tiles/overview/lines2", "tracks": "out/tiles/overview/real2", "net_day": "out/tiles/overview/lines2d"},
  "wall": {"base": "out/tiles/wall/base", "cut": "out/tiles/wall/cut", "far": "wall_far", "bare": "out/tiles/wall/bare", "bare_cut": "out/tiles/wall/bare_cut"},
  "wall_far": {"base": "out/tiles/wall_far/base"},
- "city": {"base": "out/tiles/city/base", "cut": "out/tiles/city/cut", "net": "out/tiles/city/net", "net_cut": "out/tiles/city/net_cut", "bare": "out/tiles/city/bare", "bare_cut": "out/tiles/city/bare_cut", "final": [[258, 279, 175, 190]]},
+ "city": {"base": "out/tiles/city/base", "cut": "out/tiles/city/cut", "net": "out/tiles/city/net", "net_cut": "out/tiles/city/net_cut", "bare": "out/tiles/city/bare", "bare_cut": "out/tiles/city/bare_cut", "final": [[258,279,175,190],[188,198,202,216]]},
  "proof": {"base": "out/proof/base", "cut": "out/proof/cut"}
 }

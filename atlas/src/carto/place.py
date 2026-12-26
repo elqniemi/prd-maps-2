@@ -7,6 +7,7 @@ from PIL import Image
 import anneal
 from proj import Camera
 from text import width, adv, on, full, TOK
+import clean
 A = '/home/user/prd-atlas/'; D = A+'data/derived/'; HARD, RIB, MESH, OPEN, HC, HB, EV = 1, 2, 4, 8, 16, 32, 64      # HC, HB: taken only while openings are shown / not shown
 SC = ((HARD, 113), (HC, 81), (HB, 97), (HARD, 49))       # scope 0 all modes, 1 with openings, 2 without, 3 may push out EV: bit to set, bits that block
 # EV: names of stations of one line on small scales; an interchange without room takes the place of one
@@ -138,17 +139,21 @@ def fits(k, t):
 def plain(s): return unicodedata.normalize('NFC', ''.join(c for c in unicodedata.normalize('NFD', s) if not unicodedata.combining(c)))
 def rail():
     """rail.json; a stop on an open line where no train stops yet (in_service false) counts as under construction, and a station with nothing but such stops as well"""
-    T = json.load(open(D+'rail.json'))
+    T = clean.stations(json.load(open(D+'rail.json')))
     for x in T['stations']:
         for l in x['lines']:
             if l.get('in_service') is False and l['status'] == 'O': l['status'] = 'U'; l['idle'] = True
         if x['status'] == 'O' and not any(l['status'] == 'O' for l in x['lines']): x['status'] = 'U'; x['idle'] = True
     return T
+class Names(collections.defaultdict):
+    """places by name; spellings that differ only in marks and spaces count as one"""
+    def __getitem__(s, k): return super().__getitem__(clean.key(k))
+    def get(s, k, d=None): return super().get(clean.key(k), d)
 class Placer:
     def __init__(s, cfg):
         s.c = cfg; c = cfg['camera']; s.S = c['S']; s.cam = Camera(c.get('heading', 12), c.get('phi', 55), s.S, c.get('ve', 1.), c['u0'], c['v0']); s.W, s.H = cfg['size_mm']; s.g = cfg.get('grid_mm', .3); s.k = 1/s.g; s.tx = cfg.get('text', 1.); s.mask = cfg.get('modes', ALL); s.rs = max(1., cfg.get('ribbon_mm', 2.4)/2.4) if s.S < 50 else 1.; s.up = cfg.get('station', (1., 1.))      # station names of the lines editions are larger, interchanges most
         os.makedirs(cfg['out'], exist_ok=True); s.o = np.zeros((int(s.H*s.k)+2, int(s.W*s.k)+2), 'u1')      # only touched parts take memory
-        s.G = Ground(); s.out = []; s.names = collections.defaultdict(list); y_ = cfg.get('layers', {}); s.zb = ZMap([y_.get('base')], s.to_layer); s.zc = ZMap([y_.get('cut'), y_.get('base')], s.to_layer)
+        s.G = Ground(); s.words = []; s.out = []; s.names = Names(list); y_ = cfg.get('layers', {}); s.zb = ZMap([y_.get('base')], s.to_layer); s.zc = ZMap([y_.get('cut'), y_.get('base')], s.to_layer)
         cs = [(0, 0), (s.W, 0), (0, s.H), (s.W, s.H)]; e = [s.cam.ground(s.cam.u0+x*s.S, s.cam.v0-y*s.S, z) for x, y in cs for z in (0, 900)]; s.bb = min(a[0] for a in e), min(a[1] for a in e), max(a[0] for a in e), max(a[1] for a in e)
         T = rail(); s.rail = T; s.lines = {l['id']: l for l in T['lines']}; s.st = {x['id']: x for x in T['stations']}
     def to_layer(s, m, x, y): c = m['camera']; p = m['m_per_px']; return (s.cam.u0+x*s.S-c['u0'])/p, (c['v0']-s.cam.v0+y*s.S)/p
@@ -163,6 +168,19 @@ class Placer:
         h, r, m, q = _sum(s.o, int(math.floor((x0-pad)*k)), int(math.floor((y0-pad)*k)), int((x1+pad)*k), int((y1+pad)*k), SC[s.sc][1]); q = 0 if s.sc == 2 else q; a = max(1, (x1-x0+2*pad)*(y1-y0+2*pad)*k*k); return h, r/a, m/a, q
     def mark(s, b, pad=.15, bit=0): bit = bit or SC[s.sc][0]; k = s.k; s.o[max(0, int((b[1]-pad)*k)):int((b[3]+pad)*k)+1, max(0, int((b[0]-pad)*k)):int((b[2]+pad)*k)+1] |= bit
     def put(s, kind, prims, box, m=ALL, pl=0, id=None, rank=0): s.out.append(dict(k=kind, m=m, pl=pl, id=id, r=round(rank, 1), b=[round(v, 2) for v in box], p=prims))
+    def termini(s, a):
+        """where the trains behind an arrow go: every path of the line that leaves this way, and the branches it reaches (THROUGH)"""
+        th = THROUGH.get(a['line']); name = lambda z: next((y['zh'], y['en']) for y in s.st.values() if y['zh'] == z and any(v['line'] == a['line'] for v in y['lines']))
+        out = []; x = s.st.get(a['station']); l = next((l for l in x['lines'] if l['line'] == a['line']), None) if x else None
+        for v in (l or {}).get('leaving') or []:
+            if v['next'] != a.get('next') or v['status'] != a['status'] or v.get('ring') or v.get('beyond'): continue
+            t = (v['term_zh'] or '', v['term_en'] or '')
+            if th and t[0] == th[0] and v['status'] == 'O': t = name(th[3])      # from the branch the trains run on
+            if any(t) and t not in out: out.append(t)
+        if out and th and a['status'] == 'O' and th[1] in [t[0] for t in out]:
+            p = s.rail['paths'][next(v['path'] for v in l['leaving'] if v['next'] == a.get('next') and v['term_zh'] == th[1])]['stations']; q = [s.st[i]['zh'] for i in p]; q = q if q[-1] == th[1] else q[::-1]
+            if q.index(x['zh']) < q.index(th[0]): out.append(name(th[2]))
+        return out[:3]
     # ---- obstacles
     def network(s):
         V = np.load(D+'rail_verts.npy', mmap_mode='r'); rw = s.c.get('ribbon_mm', 2.4); s.markers = collections.defaultdict(list); s.arrows = []
@@ -186,7 +204,10 @@ class Placer:
         seen = set()
         s.term = collections.defaultdict(list)             # termini behind one arrow: two where the line branches further on
         def two(key, a):
-            t = (a.get('term_zh') or '', a.get('term_en') or '')
+            for t in s.termini(a):
+                if t not in s.term[key]: s.term[key].append(t)
+            if s.term[key]: return
+            t = clean.FULL.get(a.get('term_zh'), (a.get('term_zh') or '', a.get('term_en') or ''))
             if not t[0] and not t[1]:                  # ring line: the next station
                 x = s.st.get(a.get('next')); t = (x['zh'], x['en']) if x else t
             if any(t) and t not in s.term[key]: s.term[key].append(t)
@@ -218,7 +239,7 @@ class Placer:
                     if s.lines[l['line']]['cls'] in ('tram', 'lrt') or l.get('in_service') is False: continue
                     for e in l.get('leaving') or []:
                         if not e.get('ahead') or not l.get('stops'): continue
-                        a, b = s.pg(*e['xy'], l['stops'][0]['z']), s.pg(*e['ahead']); d = math.hypot(b[0]-a[0], b[1]-a[1]); k = (i, l['line'], e['dir'], e.get('next')); two(k, e)
+                        a, b = s.pg(*e['xy'], l['stops'][0]['z']), s.pg(*e['ahead']); d = math.hypot(b[0]-a[0], b[1]-a[1]); k = (i, l['line'], e['dir'], e.get('next')); two(k, dict(e, station=i, line=l['line']))
                         if d > .1 and s.inside(*b) and k not in got: got.add(k); s.arrows.append(dict(key=k, station=i, line=l['line'], dir=e['dir'], status=max((x['status'], e['status']), key='OUP'.index), next=e.get('next'), term=e.get('term'), term_zh=e.get('term_zh'), term_en=e.get('term_en'), beyond=e.get('beyond'), z=e['ahead'][2], p=(float(b[0]), float(b[1])), to=[float(b[0]-a[0])/d, float(b[1]-a[1])/d]))
         for i, x in s.st.items():                      # not rendered here: marker at the track points of the lines
             if i in s.markers: continue
@@ -366,7 +387,7 @@ class Placer:
             if v[0][0] < b[2]+1 and v[0][2] > b[0]-1 and v[0][1] < b[3]+1 and v[0][3] > b[1]-1: s.mark(v[0], .3, EV)
     def tags(s):
         h1 = 2.5*s.tx; h2 = 1.85*s.tx; pad = .6*s.tx; OFF = (.3, 1.6, 3.2, 5.5, 8., 11., 14.5, 18.)
-        jobs = []
+        jobs = []; s.arrows = [a for a in s.arrows if s.inside(*a['p'], 4)]
         for a in s.arrows:
             c = s.acut.get(a['key'])
             if a.get('only'): jobs.append((a, R, None))
@@ -380,22 +401,25 @@ class Placer:
             l = s.lines[a['line']]; reg = 1 if l['system'] in ('HK', 'MO') else 0; c = full(l['colour']); fg = on(c); tm = s.term[a['key']]; zh, en = (' / '.join(t[k] for t in tm if t[k]) for k in (0, 1))
             if not zh and not en: continue
             x = s.st.get(a['station']); reg = 1 if x and s.reg(x) else 0
-            w = max(width(zh, h1, reg, 'B'), width(en, h2, reg, 'M')); H = pad*1.3+h1+h2*1.12; bh = h1*1.2; bt = l['badge']; fs = bh*.76; bw = max(width(bt, fs, reg, 'B')+bh*.5, bh*1.12) if bt else 0; aw = h1*1.05; W = w+2*pad+(bw+pad if bt else 0)+aw+pad; p = np.array(a['p']); d = np.array(a['to'], float); d /= np.hypot(*d)+1e-9; nrm = np.array([-d[1], d[0]]); best = None
-            oth = np.array([q['p'] for q in s.arrows if q is not a]) if len(s.arrows) > 1 else np.zeros((0, 2))
-            for pd, offs, top in ((.3, OFF, 19), (0., OFF, 19), (.15, (18., 22., 26., 31., 37.), 50)):      # last try: farther away on a leader
-                for an in range(24):
-                    ux = np.array([math.cos(an*math.pi/12), math.sin(an*math.pi/12)]); al = float(ux@d); r0 = 2.2+1.3*abs(al)
-                    for off in offs:
-                        e = min((W/2)/max(abs(ux[0]), 1e-6), (H/2)/max(abs(ux[1]), 1e-6)); cx, cy = p+ux*(e+r0+off); b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T = s.test(b, pd)
-                        if T[0] or T[3]: continue
-                        gd = lambda Q: np.hypot(np.maximum(np.maximum(b[0]-Q[..., 0], Q[..., 0]-b[2]), 0), np.maximum(np.maximum(b[1]-Q[..., 1], Q[..., 1]-b[3]), 0)); near = len(oth) and gd(oth).min() < gd(p)+.4
-                        k = off*.7+(1-al)*.7+T[1]*1.2+T[2]*1.+(5 if near else 0)
-                        if best is None or k < best[0]:
-                            q = np.array([min(max(p[0], b[0]), b[2]), min(max(p[1], b[1]), b[3])]); dl = math.hypot(*(q-p))
-                            if dl > 5.5: k += 1+sum((4 if top > 19 else 0)*(s.probe(*((p+(q-p)*u/dl)*s.k), 1, 0)[0] > 0)+(s.probe(*((p+(q-p)*u/dl)*s.k), 1)[0] > 0)*(.6 if top > 19 else 4) for u in np.arange(4.4, dl-.6, .6))
-                        if best is None or k < best[0]: best = k, b
-                if best and best[0] <= top: break
-                best = None
+            for z_ in (1., .8):                        # without room: a smaller plate, farther away
+                h1 = 2.5*s.tx*z_; h2 = 1.85*s.tx*z_; pad = .6*s.tx*z_
+                w = max(width(zh, h1, reg, 'B'), width(en, h2, reg, 'M')); H = pad*1.3+h1+h2*1.12; bh = h1*1.2; bt = l['badge']; fs = bh*.76; bw = max(width(bt, fs, reg, 'B')+bh*.5, bh*1.12) if bt else 0; aw = h1*1.05; W = w+2*pad+(bw+pad if bt else 0)+aw+pad; p = np.array(a['p']); d = np.array(a['to'], float); d /= np.hypot(*d)+1e-9; nrm = np.array([-d[1], d[0]]); best = None
+                oth = np.array([q['p'] for q in s.arrows if q is not a]) if len(s.arrows) > 1 else np.zeros((0, 2))
+                for pd, offs, top in ((.3, OFF, 19), (0., OFF, 19), (.15, (18., 22., 26., 31., 37.) if z_ == 1 else (3., 8., 14., 20., 26., 33., 41., 50., 60.), 50 if z_ == 1 else 75)):      # last try: farther away on a leader
+                    for an in range(24):
+                        ux = np.array([math.cos(an*math.pi/12), math.sin(an*math.pi/12)]); al = float(ux@d); r0 = 2.2+1.3*abs(al)
+                        for off in offs:
+                            e = min((W/2)/max(abs(ux[0]), 1e-6), (H/2)/max(abs(ux[1]), 1e-6)); cx, cy = p+ux*(e+r0+off); b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T = s.test(b, pd)
+                            if T[0] or T[3]: continue
+                            gd = lambda Q: np.hypot(np.maximum(np.maximum(b[0]-Q[..., 0], Q[..., 0]-b[2]), 0), np.maximum(np.maximum(b[1]-Q[..., 1], Q[..., 1]-b[3]), 0)); near = len(oth) and gd(oth).min() < gd(p)+.4
+                            k = off*.7+(1-al)*.7+T[1]*1.2+T[2]*1.+(5 if near else 0)
+                            if best is None or k < best[0]:
+                                q = np.array([min(max(p[0], b[0]), b[2]), min(max(p[1], b[1]), b[3])]); dl = math.hypot(*(q-p))
+                                if dl > 5.5: k += 1+sum((4 if top > 19 else 0)*(s.probe(*((p+(q-p)*u/dl)*s.k), 1, 0)[0] > 0)+(s.probe(*((p+(q-p)*u/dl)*s.k), 1)[0] > 0)*(.6 if top > 19 else 4) for u in np.arange(4.4, dl-.6, .6))
+                            if best is None or k < best[0]: best = k, b
+                    if best and best[0] <= top: break
+                    best = None
+                if best: break
             if not best: s.lost['tag'] += 1; s.losttag = getattr(s, 'losttag', [])+[(a['line'], x and x['zh'], tm[0][0])]; continue
             b = tuple(float(v) for v in best[1]); x0 = b[0]+pad; pr = [['r', b[0], b[1], W, H, .5*s.tx, c, 'white', .18, None]]
             if bt: pr += [['r', x0, b[1]+(H-bh)/2, bw, bh, bh*.16, 'white', None, 0, None], ['t', x0+(bw-width(bt, fs, reg, 'B'))/2, b[1]+H/2+fs*.365, fs, 'B', reg, bt, 'black', 0, None]]; x0 += bw+pad
@@ -442,7 +466,7 @@ class Placer:
                 P = np.concatenate([_res(p, 6.) for p in cut['pol']]); src += [tuple(p) for p in P]
             cand = []
             for sx, sy in src:
-                for rr in ((.4, 1.6, 3.2, 5.5, 8.5, 12, 16, 21, 27, 34) if big else ((.2, .8, 1.8, 3.2, 5) if sc == 1 else (.2, .8, 1.8, 3.2, 5, 7.5) if sc > .8 else (.8, 1.8, 3.2, 5, 7.5, 10, 13, 16)+((20, 24, 29, 34)+((40, 47, 55) if far > 1 else ()) if far else ()))):
+                for rr in ((.4, 1.6, 3.2, 5.5, 8.5, 12, 16, 21, 27, 34)+((42, 52, 64) if sc < .7 else ()) if big else ((.2, .8, 1.8, 3.2, 5) if sc == 1 else (.2, .8, 1.8, 3.2, 5, 7.5) if sc > .8 else (.8, 1.8, 3.2, 5, 7.5, 10, 13, 16)+((20, 24, 29, 34)+((40, 47, 55) if far > 1 else ()) if far else ()))):
                     r0 = 1.8*s.rs if big else 1.0
                     for ax in range(16 if rr > 1 else 8):
                         an = ax*math.pi/(8 if rr > 1 else 4); ux, uy = math.cos(an), math.sin(an); e = min((W/2)/max(abs(ux), 1e-6), (H/2)/max(abs(uy), 1e-6)); cx = sx+ux*(e+rr+r0); cy = sy+uy*(e+rr+r0); cand.append((rr+(0 if ux > -.3 else .3), cx, cy))
@@ -461,7 +485,7 @@ class Placer:
                     if cut: s.sc = 2                 # this leader is only drawn where the opening is closed
                     nx = sum(s.probe((n_[0]+(q_[0]-n_[0])*u/L_)*s.k, (n_[1]+(q_[1]-n_[1])*u/L_)*s.k, 1 if big else .4)[0] > 0 for u in np.arange(1.6 if big else 1., L_-.5, .7 if big else .35)) if L_ > 2 else 0
                     if cut: s.sc = 0
-                    if nx > (9 if cut else 1 if big else 2 if not far and not push else 5 if far < 2 else 18 if push and len(x['lines']) > 1 else 11): continue
+                    if nx > (30 if big and sc < .7 else 9 if cut else 1 if big else 2 if not far and not push else 5 if far < 2 else 18 if push and len(x['lines']) > 1 else 11): continue
                     if not big: nx /= 2
                     c += (2 if cut else 6)*nx
                 if best is None or c < best[0]: best = c, b, dm
@@ -496,7 +520,7 @@ class Placer:
         if s.joint: anneal.place(s, todo, H1, wrap, HARD, RIB); return s.dots(todo, lt)
         allx = todo; rest = [x for x in todo if lt(x) or x['status'] != 'O'] if not big else []; keep = {x['id'] for x in rest}      # small scales: tram, light rail and future stations only take what is left
         for todo in ([x for x in allx if x['id'] not in keep], rest):
-            for sc in ((1, .85, .72) if not big else (1, .85, .72)):
+            for sc in ((1, .85, .72) if not big else (1, .85, .72, .6, .5)):
                 todo2 = [x for x in todo if not one(x, sc, 0)]; todo = todo2
             if not big:
                 left = []; Q = collections.deque(todo); tries = collections.Counter()
@@ -540,7 +564,7 @@ class Placer:
     # descriptions of towers without a known name, and bare block numbers, are not names
     NN = re.compile(r'\d+ ?米|AH\d{4}|\d+层大厦|^T\d+塔楼$|超高层|椭圆|^金田路南塔楼|^桂湾[南北]塔$|^增城东塔$|^(办公塔|主塔|塔楼)$|^[\dA-ZＡ-Ｚ０-９\-~、,]*(号|號)?([栋座楼幢棟塔]|单元|栋[\dA-Z]*(单元|座))?$')
     def tidy(s, t):
-        t = [r for r in t if r['kind'] not in ('bld', 'estate') or not (s.NN.search(r['zh'] or '') if r['zh'] else False) and not re.search(r'unnamed|^Tower, ', r['en'] or '')]
+        t = clean.points(t); t = [r for r in t if r['kind'] not in ('bld', 'estate') or not (s.NN.search(r['zh'] or '') if r['zh'] else False) and not re.search(r'unnamed|^Tower, ', r['en'] or '')]
         for r in t:
             if r['kind'] == 'bld' and r['en'] and r['zh']: r['en'] = re.sub(r'\s*["“][^"“”]*["”]', '', r['en']) or r['en']
             if r['kind'] == 'bridge' and r['zh']: r['zh'] = re.sub(r'(·.*)?主塔$', '', r['zh']); r['en'] = re.sub(r',.*| towers?( \(.*)?$| \(under construction\)', '', r['en']) if r['en'] else None
@@ -577,6 +601,8 @@ class Placer:
         if kids:
             for n in s.cell.get((int(x//30), int(y//30)), ()):
                 if zh and n and len(n) >= 3 and (zh.startswith(n) or n.startswith(zh)): return 1
+            w = set(re.findall(r'[a-z\d]+', (en or '').lower()))-WEAK
+            if len(w) > 1 and any(abs(q[0]-x) < 20 and abs(q[1]-y) < 20 and w <= q[2] for q in s.words): return 1      # part of a complex that is already named
         return 0
     def gaps(s, e=.35):
         """a leader line stops at a foreign name and goes on behind it"""
@@ -635,11 +661,11 @@ class Placer:
                 if x1 > x0 and y1 > y0: L[y0:y1, x0:x1] = a[y0-Y:y1-Y, x0-X:x1-X]
             L = np.nan_to_num(L, nan=128.); h = np.abs(L-nd.gaussian_filter(L, 6)); s._bz = np.minimum(nd.uniform_filter(h, 5)/9., 1.2); s._bg = s.S/g
         x0, y0, x1, y1 = (int(max(v, 0)*s._bg) for v in b); a = s._bz[y0:y1+1, x0:x1+1]; return float(a.mean()) if a.size else 1.
-    def slant(s, zh, en, reg, x, y, c1, R=520., g=4.):
+    def slant(s, zh, en, reg, x, y, c1, R=520., g=4., hs=(40., 32., 26., 20.)):
         """large river name on one straight line along the water, Chinese and English side by side"""
         n = int(2*R/g); X, Y = np.meshgrid(x-R+g*(np.arange(n)+.5), y-R*.6+g*(np.arange(int(n*.6))+.5)); m = np.zeros(X.shape, bool); ok = (X > 6) & (Y > 6) & (X < s.W-6) & (Y < s.H-6); m[ok] = np.nan_to_num(s.zb.look(X[ok], Y[ok]), nan=99.) < 2.5
         i, j = np.nonzero(ok); m[i, j] &= (s.o[(Y[i, j]*s.k).astype(int), (X[i, j]*s.k).astype(int)] & (SC[s.sc][1] | RIB | MESH | OPEN)) == 0; best = None
-        for h in (40., 32., 26., 20.):
+        for h in hs:
             h2 = h*.62; sz, se = h*.42, h2*.1; wz = sum(adv(zh, reg, 'B'))*h+sz*(len(zh)-1); we = sum(adv(en, reg, 'B'))*h2+se*(len(en)-1); w = wz+h*.8+we
             for a in np.radians([0, -4, 4, -8, 8, -12, 12, -16, 16, -20, 20, -25, 25, -30, 30, -36, 36]):
                 c, q = math.cos(a), math.sin(a); u, v = np.meshgrid(np.linspace(-w/2-3, w/2+3, int(w/g/1.5)+2), np.linspace(-h*.55, h*.55, max(3, int(h*1.1/g)+1))); dx = np.round((u*c-v*q)/g).astype(int).ravel(); dy = np.round((u*q+v*c)/g).astype(int).ravel(); D_ = np.unique(np.stack([dy, dx], 1), axis=0)
@@ -661,31 +687,39 @@ class Placer:
     def areas(s, P):
         """names for reading at a distance: parts of the city, districts and quarters, main waters; large, spaced, half transparent, clear of stations"""
         J = s.area_list(P)
-        done = []; used = []; miss = []; hand = {q[0] for q in AREA.get(s.c['areas'], ())}
+        done = []; used = []; miss = []; hand = {q[0] for q in AREA.get(s.c['areas'], ())}; import quiet
+        lm = np.zeros_like(s.o); print('landmark models', quiet.landmarks(s, lm, 1))
+        for r in P:
+            if r['zh'] in FAME or r['zh'] in LAND: x, y = r['p']; lm[max(0, int((y-7)*s.k)):int((y+7)*s.k)+1, max(0, int((x-14)*s.k)):int((x+14)*s.k)+1] = 1      # room for the names everybody looks for
+        q = 4; n_ = lm.shape[0]//q, lm.shape[1]//q; lm = lm[:n_[0]*q, :n_[1]*q].reshape(n_[0], q, n_[1], q).any((1, 3)); I_ = np.zeros((n_[0]+1, n_[1]+1), 'i4'); I_[1:, 1:] = lm.cumsum(0, dtype='i4').cumsum(1); del lm; g_ = s.g*q
+        def over(b):
+            x0, y0, x1, y1 = (int(min(max(v/g_, 0), n_[1-i % 2])) for i, v in enumerate(b)); return float(I_[y1, x1]-I_[y0, x1]-I_[y1, x0]+I_[y0, x0])*g_*g_/500
         for t, zh, en, wet, r, x, y in sorted(J, key=lambda q: (q[0], q[1] in AREA_DOWN)):
             if any(zh == q[0] and (math.hypot(q[1]-x, q[2]-y) < 500 or zh in hand) for q in done if r): used.append(id(r)); continue
-            reg = 1 if (r['reg'] if r else s.c['areas'][:2] in ('hk', 'ma')) else 0; best = None; c1 = 'areaw' if wet else 'area'; rr = 520 if wet else (330, 260, 110, 100, 90)[t]; own = [q for n in (zh, en) for q in s.stn.get(n, ())]
-            for f in (1, .82, .68):
+            reg = 1 if (r['reg'] if r else s.c['areas'][:2] in ('hk', 'ma')) else 0; best = None; c1 = 'areaw' if wet else 'area'; ch = wet and t == 3 and not r; rr = 100 if ch else 520 if wet else (330, 260, 90, 80, 75)[t]; own = [q for n in (zh, en) for q in s.stn.get(n, ())]
+            for f in (.72,) if zh == '澳門半島' else (1, .82, .68, .56) if t > 1 else (1, .82, .68):      # the whole old town lies under this name
                 h = (62, 46 if wet else 40, 25, 19, 12.5)[t]*f; h2 = h*.54; sz, se = h*.42, h2*.1; wz = sum(adv(zh, reg, 'B'))*h+sz*(len(zh)-1); we = sum(adv(en, reg, 'B'))*h2+se*(len(en)-1); w = max(wz, we); H = h*1.0+h2*1.25
                 for i in range(-14, 15):
                     for j in range(-14, 15):
                         dx, dy = rr*i/14, rr*j/14*.8; c = math.hypot(dx, dy)/rr*1.5
-                        if best and c > best[0] or c > 1.5: continue
+                        if c > 1.5: continue
+                        c += (1-f)*1.6
+                        if best and c > best[0]: continue
                         b = (x+dx-w/2, y+dy-H/2, x+dx+w/2, y+dy+H/2)
                         if any(b[0]-h < q[2] and b[2]+h > q[0] and b[1]-h*.6 < q[3] and b[3]+h*.6 > q[1] for *_, q in done): continue
                         if any(max(b[0]-q[0], q[0]-b[2], 0)+max(b[1]-q[1], q[1]-b[3], 0) < (50 if f > .7 else 32) for q in own): continue      # not beside the plate that says the same
+                        if b[0] < 16 or b[1] < 16 or b[2] > s.W-16 or b[3] > s.H-16: continue
                         T_ = s.test(b, 1.)
                         if T_[0] or T_[3] or wet and T_[1] > 0: continue
                         if wet:
                             z = s.zb.look(*(v.ravel() for v in np.meshgrid(np.linspace(b[0]-8, b[2]+8, 12), np.linspace(b[1]-8, b[3]+8, 5))))
                             if not (z < 2.5).all(): continue
-                        c += 5*T_[1]
+                        c += 5*T_[1]+1.5*over(b)      # a tower in the letters weighs like the whole way to the edge of the quarter
                         if best is None or c < best[0]: best = c, b, h, h2, sz, se, wz, we
-                if best: break
             if best and zh in NUDGE and s.S < 12:
                 b = tuple(v+d for v, d in zip(best[1], NUDGE[zh]*2)); T_ = s.test(b, 1.); print('nudge', zh, 'blocked' if T_[0] or T_[3] else 'done')
                 if not (T_[0] or T_[3]): best = (best[0], b, *best[2:])
-            if not best and wet: best = s.slant(zh, en, reg, x, y, c1)
+            if not best and wet: best = s.slant(zh, en, reg, x, y, c1, 240., 3., (19., 15.5, 12.5)) if ch else s.slant(zh, en, reg, x, y, c1)      # ch: a channel keeps its name inside its banks
             if best and len(best) == 2: done.append((zh, x, y, best[1])); used.append(id(r)); s.known(zh, en, best[1]); continue
             if not best: miss.append(zh); continue
             _, b, h, h2, sz, se, wz, we = best; cx = (b[0]+b[2])/2; pr = []
@@ -695,16 +729,16 @@ class Placer:
         print('areas', len(done), 'without room', miss); q = set(used); have = {v[0] for v in done}; return [r for r in P if id(r) not in q and not (r['kind'] == 'island' and r['zh'] in have)]
     def area_list(s, P):
         """what gets a large name: level, names, on water?, record, place"""
-        at_ = {}; heavy = {re.sub('[（(].*', '', x['zh']) for x in s.st.values() if x['status'] == 'O' and any(s.lines[l['line']]['cls'] not in ('tram', 'lrt', 'apm') for l in x['lines'])}
+        at_ = {}; heavy = {re.sub('[（(].*', '', x['zh']) for x in s.st.values() if x['status'] == 'O' and -99 < s.pg(*x['xy'], x['ground'])[0] < s.W+99 and -99 < s.pg(*x['xy'], x['ground'])[1] < s.H+99 and any(s.lines[l['line']]['cls'] not in ('tram', 'lrt', 'apm') for l in x['lines'])}
         for r in P: at_.setdefault(r['zh'], r)
         def step(zh, r): return 2 if zh in AREA_UP or zh in heavy and zh not in AREA_DOWN and r['rank'] >= 62 else 3 if r['rank'] >= 70 else 4      # quarters that give a station its name are the known ones
-        J = [(0, *q[:3], None, *at_[q[3]]['p'], *q[4:]) for q in AREA.get(s.c.get('areas'), ()) if q[3] in at_]; J = [(t, zh, en, w, r, x+dx, y+dy) for t, zh, en, w, r, x, y, dx, dy in J]
+        J = [(0, *q[:3], None, *at_[q[3]]['p'], *q[4:]) for q in AREA.get(s.c.get('areas'), ()) if q[3] in at_]; J = [({2: 1, 3: 3}.get(w, t), zh, en, w > 0, r, x+dx, y+dy) for t, zh, en, w, r, x, y, dx, dy in J]      # water: 1 largest, 2 as a sea, 3 as a quarter
         big = {r['en'] for r in P if r['kind'] in ('district', 'town')}
         for r in P:
             if r['zh'] in AREA_NO or r['kind'] == 'quarter' and (r['en'] in big or len(r['en'] or '') > 24): continue
             if r['kind'] in ('district', 'town') or r['kind'] == 'quarter' and r['rank'] >= 62 or r['kind'] == 'strait' or r['kind'] in ('bay', 'island') and r['rank'] >= 72:
                 zh = re.sub('街道$', '', r['zh'] or '') if len(r['zh'] or '') > 3 else r['zh']
-                if zh and r['en'] and len(zh) < 7: J.append((step(zh, r) if r['kind'] == 'quarter' else 2 if r['kind'] == 'island' and r['rank'] < 78 and zh not in ('氹仔', '路環', '路氹城') else 1, zh, r['en'], r['kind'] in ('strait', 'bay'), r, *r['p']))
+                if zh and r['en'] and len(zh) < 7: J.append((step(zh, r) if r['kind'] == 'quarter' else 2 if r['kind'] == 'island' and r['rank'] < 78 and zh not in ('氹仔', '路環', '路氹城') else 3 if zh.endswith('航道') else 1, zh, r['en'], r['kind'] in ('strait', 'bay'), r, *r['p']))      # fairways are lines on the chart, not seas
         return J
     def generic(s, r):
         if s.S < 12 and r.get('ai', -1) >= 0 and r['kind'] == 'park' and r['r'] >= 40:      # own ground is small: smaller type before no name
@@ -730,7 +764,8 @@ class Placer:
         if kd in ('village', 'hamlet', 'locality', 'estate', 'works') and not r['reg'] and s.S > 12: en = None if zh else en
         if zh and GEN.match(zh): return
         x, y = r['p']; S = s.S; R_ = r['r']/S
-        D_ = {'bld': 26., 'peak': 40, 'estate': 40}.get(kd, 60. if kd != 'city' else 1e3)
+        D_ = {'bld': 26., 'peak': 40, 'estate': 40}.get(kd, 60. if kd != 'city' else 1e3) if S >= 12 else 130.      # large sheets: one name within 650 m
+        if S < 12 and zh and zh.endswith('半島') and s.dup(zh[:-2], None, x, y, D_): return
         if s.sdup(zh, None if getattr(s, 'joint', 0) and (kd == 'district' or kd == 'town' and s.c.get('thin')) else en, x, y): return
         if s.dup(zh, en, x, y, D_, kd in ('bld', 'estate', 'campus', 'hospital', 'venue', 'civic', 'park', 'attraction', 'museum', 'temple', 'square')): return
         if kd in ('town', 'quarter', 'hood', 'village', 'hamlet') and zh and any(abs(q[0]-x) < 45 and abs(q[1]-y) < 45 for w in ('镇', '村', '街', '') for q in s.stn.get(zh.rstrip('镇村')+w, ())): return
@@ -831,6 +866,54 @@ class Placer:
                 else: pr = ln+pr
                 _line(s.o, np.array([[x, y], q])*s.k, .4*s.k, SC[s.sc][0])
         s.put(kd, pr, b, m=L0 | R0 if gone else ALL, rank=r['pri']); s.known(zh, en, b)
+    def famous(s, P):
+        """buildings and squares everybody looks for: named in every edition; where the usual place fails, farther away on a line"""
+        T = {}; miss = []
+        for r in P:
+            if r['kind'] == 'bld' and r['src'] == 'model' and r['rank'] >= 50 and (r['zh'] or r['en']) in _models() or r['zh'] in LAND or r['zh'] in FAME:
+                if r['zh'] or r['en']: k = clean.key(r['zh'] or r['en']); T[k] = max(T.get(k, r), r, key=lambda q: (q['src'] == 'model', q['rank']))
+        def have(r):
+            m = 0; k = {clean.key(v) for v in (r['zh'], r['en']) if v}
+            for o in s.out:
+                if abs(o['b'][0]-r['p'][0]) < 140 and abs(o['b'][1]-r['p'][1]) < 140 and any(clean.key(p[6]) in k for p in o['p'] if p[0] == 't'): m |= o['m']
+            return m & s.mask
+        for r in sorted(T.values(), key=lambda r: (-r['rank'], r['zh'] or '')):
+            if not have(r): s.generic(r)
+            left = s.mask & ~have(r)
+            for bits, cut in (((L | R), 1), ((L0 | R0), 0)) if s.cuts else ((ALL, 0),):
+                if left & bits:
+                    v = s.far(r, bits, cut)
+                    if v: miss.append((r, bits, 'open' if cut else 'closed' if s.cuts else '', v))
+        s.sc = 0; return len(T), have, miss
+    def far(s, r, bits, cut):
+        x, y = r['p']; S = s.S; z = r['z']; gone = s.ghost(r, x, y) if cut else 0; dn = lambda f: (z-r['g'])*f*math.cos(math.radians(55))/S
+        if gone == 2:                                  # the houses are taken away: the line ends on the ground beside the opening
+            y += dn(1.); q = [(math.hypot(u, v), x+u, y+v) for u in range(-45, 46, 3) for v in range(-45, 46, 3) if 0 < x+u < s.W and 0 < y+v < s.H and not s.probe((x+u)*s.k, (y+v)*s.k, 1.5*s.k)[0]]
+            if not q: return 'removed'
+            _, x, y = min(q)
+        else:
+          for f in (.6, .75, .45, .9, 1., .3, .15, 0) if gone else (0, .15, .3, .5, .7, .9):       # highest part in sight
+            if s.visible(x, y+dn(f), z-(z-r['g'])*f, 9., cut)[0]: y += dn(f); break
+          else: return 'hidden'
+        zh, en = r['zh'], r['en']; reg = 1 if r['reg'] else 0; s.sc = (1 if cut else 2) if s.cuts else 0; en = en and (re.sub(r'\s*[(（].*$', '', en) or en)
+        for f in (1., .85, .72, .62):
+            h = 3.*s.tx*f; ens = []
+            if en: n = 1 if width(en, h*.72, reg, 'M') < h*9 or ' ' not in en else 2; ens = wrap(en, n, lambda t: width(t, h*.72, reg, 'M'))
+            _, B = s.block(zh, ens, h, reg, 'M', 0, 0, .5, 'ink'); W, H = B[2]-B[0], B[3]; best = None
+            for q in (1.5, 4, 7, 11, 16, 22, 29, 37, 46, 56, 68):
+                for a in range(24):
+                    u, v = math.cos(a*math.pi/12), math.sin(a*math.pi/12); e = min((W/2)/max(abs(u), 1e-6), (H/2)/max(abs(v), 1e-6)); cx, cy = x+u*(e+q), y+v*(e+q); b = (cx-W/2, cy-H/2, cx+W/2, cy+H/2); T_ = s.test(b, .35)
+                    if T_[0] or T_[3]: continue
+                    p = (min(max(x, b[0]), b[2]), min(max(y, b[1]), b[3])); dl = math.dist(p, (x, y)); k = max(2, int(dl/.6)); nx = sum(s.probe((x+(p[0]-x)*i/k)*s.k, (y+(p[1]-y)*i/k)*s.k, .4*s.k)[0] > 0 for i in range(2, k))
+                    if nx > (2 if f > .8 else 4): continue
+                    c = q*.12+2*T_[1]+.8*T_[2]+nx
+                    if best is None or c < best[0]: best = c, b, p, dl
+                if best: break
+            if best: break
+        if not best: return 'no room'
+        _, b, p, dl = best; pr, b = s.block(zh, ens, h, reg, 'M', (b[0]+b[2])/2, b[1], .5, 'ink'); s.mark(b, .25)
+        if dl > 1.2: pr = [['l', 'halo', .6, [[x, y], list(p)]], ['l', 'ink', .22, [[x, y], list(p)]], ['c', x, y, .45, 'ink', 'halo', .25]]+pr; _line(s.o, np.array([[x, y], p])*s.k, .4*s.k, SC[s.sc][0])
+        s.put(r['kind'] if r['kind'] == 'square' else 'bld', pr, b, m=bits, rank=r['pri']); s.known(zh, en, b)
     def once(s, P):
         """districts are mapped at their seat and at their middle: the place with more stations stays"""
         Q = np.array([v[0][0] for v in s.markers.values()] if not s.c.get('thin') else list(s.small.values())); near = lambda r: int((np.hypot(Q[:, 0]-r['p'][0], Q[:, 1]-r['p'][1]) < 30).sum()); best = {}
@@ -880,6 +963,7 @@ class Placer:
             if n: s.names[n].append(c)
         for i in range(-1, 2):
             for j in range(-1, 2): s.cell[int(c[0]//30)+i, int(c[1]//30)+j].append(zh or en)
+        if en: s.words.append((*c, set(re.findall(r'[a-z\d]+', en.lower()))))
     def ghost(s, r, x, y):
         """while the stations are open: 0 building as usual, 1 drawn as glass, 2 removed"""
         if any(math.hypot(q[0]-r['x'], q[1]-r['y']) < 25 for q in s.hide): return 2
@@ -889,9 +973,8 @@ class Placer:
         return int(ft > 2 and m.sum() > 4 and (zc[m] < r['z']-(r['z']-r['g'])*f[m]-hb).mean() > .7)
     # ---- names along lines
     def lines_in(s):
-        F = pc.field; x0, y0, x1, y1 = s.bb; t = pq.read_table(D+'carto_lines.parquet', filters=(F('x1') > x0) & (F('x0') < x1) & (F('y1') > y0) & (F('y0') < y1)).to_pylist(); out = []; S = s.S
+        F = pc.field; x0, y0, x1, y1 = s.bb; t = pq.read_table(D+'carto_lines.parquet', filters=(F('x1') > x0) & (F('x0') < x1) & (F('y1') > y0) & (F('y0') < y1)).to_pylist(); t = clean.lines(t); out = []; S = s.S
         for r in t:
-            if r['tun'] and S > 8: continue
             c = r['cls']; mm = r['len']/S
             if r['zh'] == '平洲水道': r['en'] = 'Pingzhou Waterway'
             if s.c.get('thin') and not (r['typ'] == 'river' and mm > (200 if (r['zh'] or '').endswith('水道') else 150) and re.search('江$|水道$|^流溪河$|^深圳河$', r['zh'] or '')): continue
@@ -899,7 +982,7 @@ class Placer:
             elif r['typ'] == 'bridge': ok = mm > 14 and S < 50; sz = at((2.5, 2., 1.6), S); pri = 34+mm/8
             elif r['typ'] == 'ref': ok = mm > 18 and (S < 50 or c == 1); sz = at((2.1, 1.9, 1.5), S); pri = 26-c
             else:
-                lim = 12 if S <= 8 else 5 if S <= 14 else 4 if S <= 25 else 1 if S <= 60 else 0; ok = c <= lim and mm > (9 if S < 8 else 16); sz = at(({1: 2.5, 2: 2.4, 3: 2.3, 4: 2.2, 5: 2.}.get(c, 1.85), {1: 2.2, 2: 2.2, 3: 2.1, 4: 1.9}.get(c, 1.7), 1.6), S); pri = 18+{1: 26, 2: 26, 3: 22, 4: 17, 5: 11, 6: 4, 8: 2}.get(c, 0)+min(mm/40, 8)
+                lim = 12 if S <= 8 else 5 if S <= 14 else 4 if S <= 25 else 1 if S <= 60 else 0; ok = c <= lim and mm > (9 if S < 8 else 16); sz = at(({1: 2.5, 2: 2.4, 3: 2.3, 4: 2.2, 5: 2.}.get(c, 1.85), {1: 2.2, 2: 2.2, 3: 2.1, 4: 1.9}.get(c, 1.7), 1.6), S); pri = 18+{1: 26, 2: 26, 3: 22, 4: 17, 5: 11, 6: 4, 8: 2}.get(c, 0)+(min(mm/10, 26) if S < 8 and c < 6 else min(mm/40, 8))      # large sheets: the long streets come before ordinary houses
             if ok: r['sz'] = sz*s.tx; r['pri'] = pri; out.append(r)
         return out
     def street(s, r):
@@ -977,10 +1060,11 @@ class Placer:
             s.mark(b, .2); s.names['#'+t].append((x, y)); s.put('ref', [['r', b[0], b[1], w, h, h*.2, f, e, .16, None], ['t', b[0]+(w-width(t, fs, 0, 'B'))/2, y+fs*.365, fs, 'B', 0, t, c, 0, None]], b, rank=r['pri'])
     def run(s):
         if s.c.get('quiet'): import quiet; return quiet.run(s)
-        s.sc = 0; s.lost = collections.Counter(); s.lostn = []; s.slab = {}; s.pushed = []; s.cell = collections.defaultdict(list); s.stn = collections.defaultdict(list); s.network()
+        s.sc = 0; s.lost = collections.Counter(); s.lostn = []; s.slab = {}; s.pushed = []; s.words = []; s.cell = collections.defaultdict(list); s.stn = collections.defaultdict(list); s.network()
         g_ = s.generic
         def generic(r): g_(r); s.sc = 0
-        s.generic = generic; P = s.points(); P = s.once(P) if 50 <= s.S < 300 and not s.c.get('screen') else P; P = s.massif([dict(r, p=PLACE.get(r['zh'], r['p'])) for r in P if thin(r) or r['kind'] == 'peak']) if s.c.get('thin') else P; top = 66 if s.S < 12 else 98 if s.S < 30 else 200; isf = lambda r: r['kind'] == 'city' or r['kind'] == 'bld' and (r['rank'] >= top or s.S > 14 and r['zh'] in LAND) and r['src'] == 'model'; first = [r for r in P if isf(r) and r['kind'] != 'city']
+        s.generic = generic; ST = {x['zh'] for x in s.st.values()}; P = [r for r in s.points() if not (r['kind'] == 'bld' and (r['zh'] or '').endswith('站') and {r['zh'], re.sub('(火车|火車|铁路|鐵路|高铁)?站$', '', r['zh'])} & ST)];      # the plate names the station house
+        P = s.once(P) if 50 <= s.S < 300 and not s.c.get('screen') else P; P = s.massif([dict(r, p=PLACE.get(r['zh'], r['p'])) for r in P if thin(r) or r['kind'] == 'peak']) if s.c.get('thin') else P; top = 66 if s.S < 12 else 98 if s.S < 30 else 200; isf = lambda r: r['kind'] == 'city' or r['kind'] == 'bld' and (r['rank'] >= top or s.S > 14 and r['zh'] in LAND) and r['src'] == 'model'; first = [r for r in P if isf(r) and r['kind'] != 'city']
         for r in first:                                # keep the station box off the heads of well-known towers
             if s.visible(*r['p'], r['z'], 8.)[0]: _disc(s.o, r['p'][0]*s.k, (r['p'][1]+1.5)*s.k, 3.2*s.k, MESH)
         if s.S <= 10: s.exits(); s.platforms()
@@ -999,10 +1083,23 @@ class Placer:
         if not s.joint: s.stations((lambda x: True) if s.c.get('areas') else lambda x: not main(x))
         if s.c.get('areas'): P = s.areas(P)
         for r in sorted(first, key=lambda r: (-r['rank'], r['zh'] or '')): s.generic(r)
+        fam = s.famous(P) if s.S < 12 else None
         if s.S < 50 and s.mask & (R | R0): s.tags()
         s.V = np.load(D+'carto_line_verts.npy', mmap_mode='r')
-        for r in sorted([('p', r) for r in P if not isf(r)]+[('l', r) for r in s.lines_in()], key=lambda q: (-q[1]['pri'], q[1]['zh'] or q[1]['en'] or '', q[1].get('x', q[1].get('x0')))): s.generic(r[1]) if r[0] == 'p' else s.street(r[1])
+        LN = s.lines_in()
+        if s.S < 8:                                    # city sheets: every long street is named once before the houses, smaller if need be
+            for r in sorted((r for r in P if r['kind'] == 'quarter' and not isf(r)), key=lambda r: (-r['pri'], r['zh'] or r['en'])): s.generic(r)
+            P = [r for r in P if r['kind'] != 'quarter']
+            seen = {}; M_ = sorted((r for r in LN if r['typ'] == 'street' and r['cls'] < 6 and r['len'] > 350), key=lambda r: (-r['len'], r['zh'] or r['en']))
+            for f in (1., .82, .68):
+                for r in M_:
+                    k = r['zh'] or r['en']
+                    if seen.get(k): continue
+                    n = len(s.out); s.street(dict(r, sz=r["sz"]*f)); seen[k] = len(s.out) > n
+            print('long streets', len(seen), 'without a gap', [k for k, v in seen.items() if not v])
+        for r in sorted([('p', r) for r in P if not isf(r)]+[('l', r) for r in LN], key=lambda q: (-q[1]['pri'], q[1]['zh'] or q[1]['en'] or '', q[1].get('x', q[1].get('x0')))): s.generic(r[1]) if r[0] == 'p' else s.street(r[1])
         s.gaps()
+        if fam: print('famous', fam[0], 'without a name', [(r['zh'] or r['en'], c, v) for r, bits, c, v in fam[2] if s.mask & bits & ~fam[1](r)])      # some got one from the register of buildings
         if s.joint:                                    # without the ribbons the buildings speak: in the crowded centres small names other than stations give way
             q = np.array([[(o['b'][0]+o['b'][2])/2, (o['b'][1]+o['b'][3])/2] for o in s.out if o['k'] == 'station']); n = 0
             for o in s.out:
@@ -1038,10 +1135,24 @@ class Placer:
         print(collections.Counter(o['k'] for o in s.out).most_common()); print('tags without room', getattr(s, 'losttag', [])); print('no room', s.lost.most_common(), sorted(s.lostn, key=lambda v: str(v)[-2:], reverse=True)[:60])
 # stations of one line in the middle of a centre: they count like an interchange when names compete for room on small scales
 # large names of a sheet that are not in the point data: name, water?, reference point, offset in mm
-AREA = {'hk-harbour': (('九龍', 'Kowloon', 0, '九龍塘', 130, 140), ('香港島', 'Hong Kong Island', 0, '壽臣山', 60, -60), ('維多利亞港', 'Victoria Harbour', 1, '中環', 0, -260)), 'guangzhou': (('珠江', 'Pearl River', 1, '沙面街道', 0, 70), ('珠江', 'Pearl River', 1, '琶洲街道', 0, -150))}
+AREA = {'hk-harbour': (('九龍', 'Kowloon', 0, '九龍塘', 130, 140), ('香港島', 'Hong Kong Island', 0, '壽臣山', 60, -60), ('維多利亞港', 'Victoria Harbour', 1, '中環', 0, -260)), 'guangzhou': (('珠江', 'Pearl River', 1, '沙面街道', 0, 70), ('珠江', 'Pearl River', 1, '琶洲街道', 0, -150)),
+    'macau': (('澳門半島', 'Macau Peninsula', 0, '新橋', 60, 60), ('珠海', 'Zhuhai', 0, '拱北街道', 30, -200), ('珠江口', 'Pearl River Estuary', 2, '新城A區', 330, 330), ('濠江', 'Hou Kong', 2, '媽閣', 230, 170), ('十字門水道', 'Shizimen Waterway', 3, '海洋', 170, 220))}
 SEAS = {'狮子洋': (80., 'Shiziyang'), '虎门': (74., 'Humen'), '磨刀门': (72., 'Modaomen'), '崖门': (72., 'Yamen'), '黄茅海': (88., 'Huangmaohai'), '九洲洋': (74., 'Jiuzhouyang'), '牛尾海': (74., 'Port Shelter'), '大鹏半岛': (80., 'Dapeng Peninsula')}      # large waters and peninsulas whose mapped point carries no size
 ISLES = {'南丫島', '長洲', '坪洲', '平洲', '喜靈洲', '索罟群島', '蒲台群島', '蜘洲列岛', '万山列岛', '三门列岛', '佳蓬列岛', '担杆列岛'}
 NUDGE = {'將軍澳': (-25., 0.)}      # large names of the 1:5,000 sheets moved by hand, mm; Tseung Kwan O: off the velodrome
+THROUGH = {'EAL': ('上水', '羅湖', '落馬洲', '金鐘'), 'GZH': ('小榄', '珠海', '江门', '广州南站')}      # branches mapped as a line of their own, served by trains from the main line: branch-off, terminus of the main line in that direction, terminus of the branch, where its trains end on the main line
+WEAK = {'the', 'of', 'and', 'hong', 'kong', 'centre', 'center', 'building', 'tower', 'house'}
+FAME = {'金紫荊廣場', '香港體育館', '香港會議展覽中心', '廣華醫院', '星光大道', '尖沙咀鐘樓', '香港摩天輪', '凌霄閣', '黃大仙祠', '嗇色園黃大仙祠', '香港故宮文化博物館', 'M+', '大館', '香港文化中心', '香港太空館', '廟街夜市', '啟德郵輪碼頭', '啟德主場館', '廣州大剧院', '广州大剧院', '广东省博物馆', '广州图书馆', '陈家祠', '沙面', '六榕寺', '中山纪念堂', '圣心大教堂', '镇海楼', '海心沙', '天河体育中心', '广州东站', '广州站', '广州南站', '世界之窗', '深圳湾体育中心', '市民中心', '深圳北站', '深圳站', '莲花山公园', '大三巴牌坊', '澳門旅遊塔', '新葡京酒店', '議事亭前地', '媽閣廟', '祖庙', '岭南天地'}      # besides the models
+@functools.lru_cache(None)
+def _models():
+    """landmark models drawn by hand after a real building with a name"""
+    n = set()
+    for f in ('gz', 'hk', 'sz'):
+        for m in json.load(open(A+f'data/models/index_{f}.json')):
+            if m.get('kind') == 'tile' or m['slug'].startswith('hk_tile') or (m.get('rating') or 3) < 3 or m.get('auto') and (m.get('height_m') or 0) < 200: continue
+            for z, e in [(m.get('zh'), m.get('en'))]:
+                r = clean.points([dict(kind='bld', src='model', reg=1 if f == 'hk' else 0, x=0., y=0., rank=0, zh=re.sub('（.*?）', '', z) if z else None, en=e)]); n |= {v for q in r for v in (q['zh'], q['en']) if v}
+    return n
 AREA_NO = {'北京街道', '人民街道', '天水圍市'}      # would mislead or repeat when set large without their suffix
 # quarters that count as main ones although no heavy line stops under their name, and the other way round
 AREA_UP = {'蛇口', '南头', '华强北', '东门', '沙面', '天河南', '东山', '林和', '石牌', '珠江新城', '前海合作区', '九龍城', '跑馬地', '香港仔', '筲箕灣', '葵涌', '赤柱', '佐敦'}
@@ -1052,7 +1163,7 @@ PLACE = {'維多利亞港': (1765.5, 1067.), '深圳': (1600., 864.), '香港': 
 LAND = {'平安金融中心', '京基100', '广州塔', '環球貿易廣場', '國際金融中心二期', '中銀大廈', '澳門旅遊塔', '新葡京酒店', '广州周大福金融中心', '中国华润大厦', '地王大厦'}      # towers named on every scale
 PIN = {'体育中心', '尖沙咀', '灣仔', '上環', '北京路', '江南西', '大剧院', '尖東', '旺角東', '东门', '市中心', '香港西九龍', '柯士甸', '佐敦'}
 # thinned overview without lines: railway stations that rail.json counts as metro stops, towns of the two cities without districts, islands, limits
-RAILST = {'广州火车站', '广州站', '广州东站', '广州东', '罗湖', '深圳站', '深圳东', '紅磡', '珠海', '珠海站', '东莞西', '东莞西站', '东莞站', '东莞火车站', '惠州站', '惠州西'}
+RAILST = {'广州火车站', '广州站', '广州东站', '广州东', '罗湖', '深圳站', '深圳东', '紅磡', '珠海', '珠海站', '东莞西', '东莞西站', '东莞站', '东莞火车站', '惠州站', '惠州西'} | {v[0] for v in clean.FULL.values()}
 TOWNS = {'虎门镇', '长安镇', '厚街镇', '常平镇', '塘厦镇', '凤岗镇', '樟木头镇', '麻涌镇', '石龙镇', '小榄镇', '古镇镇', '三乡镇', '坦洲镇', '黄圃镇', '沙田', '屯門', '元朗', '荃灣', '大埔', '將軍澳', '東涌', '上水', '西貢', '大鹏新区'}
 BIG = dict(city=1.12, district=1.55, town=1.9, airport=2., strait=1.7, bay=1.9, island=1.6, peak=1.3)      # fewer names, larger letters
 def thin(r):

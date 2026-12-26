@@ -1,6 +1,6 @@
-"""Readers for the packs of the user's project generated-hk-twin-game (read-only copy, see docs/hktwin.md). World there: x east, y HKPD, z south of 835000/820000 (EPSG:2326)."""
+"""Readers for the packs of the project generated-hk-twin-game (read-only copy, see docs/hktwin.md). World there: x east, y HKPD, z south of 835000/820000 (EPSG:2326)."""
 import struct,zlib,numpy as np,collections
-SRC='/home/user/elqniemi/generated-hk-twin-game/data/'; T=160; HKPD=-1.23; TAG=b'\xffXY1'
+SRC='/home/user/generated-hk-twin-game/data/'; T=160; HKPD=-1.23; TAG=b'\xffXY1'
 def pages(name):
     with open(SRC+name+'.hk','rb') as f:
         n,=struct.unpack('<I',f.read(4)); E=list(struct.iter_unpack('<hhIII',f.read(16*n)))

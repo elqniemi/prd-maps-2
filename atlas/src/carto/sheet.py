@@ -55,7 +55,7 @@ class Sheet:
         O += sub; wt = max(width(s.c['zh'], hz, reg, 'B'), width(s.c['en'], he, 0, 'R'), x-hs*1.4-x0 if sub else 0)
         R_ = 24*b; step = {5: (250, 4), 20: (1000, 5), 110: (5000, 4)}[s.S]; U_ = step[0]/s.S*step[1]
         # credits: one line, wrapped where the sheet is narrower
-        cr = ' · '.join(CREDIT+([CREDIT_N] if night else [])); fs = 3.4*(b if s.S > 15 else 1.) if s.w > 600 else 1.25      # x-height .543 of the size: 1.8 mm and more
+        cr = ' · '.join(CREDIT[2 if s.name in ('macau', 'guangzhou', 'foshan', 'dongguan') else 0:]+([CREDIT_N] if night else [])); fs = 3.4*(b if s.S > 15 else 1.) if s.w > 600 else 1.25      # x-height .543 of the size: 1.8 mm and more
         L2 = ['']
         for q in cr.split(' '):
             t = (L2[-1]+' '+q).strip()

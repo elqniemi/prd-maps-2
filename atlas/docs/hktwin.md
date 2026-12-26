@@ -1,5 +1,5 @@
-# Data taken from the user's own project generated-hk-twin-game
-Local read-only copy: /home/user/elqniemi/generated-hk-twin-game (commit d29b506). Never modify it. Coordinates there: metres, X = E−835000, Z = 820000−N (EPSG:2326), Y = HKPD (msl = HKPD − 1.23).
+# Data taken from the project generated-hk-twin-game (https://github.com/elqniemi/generated-hk-twin-game)
+Local read-only copy: /home/user/generated-hk-twin-game (commit d29b506). Never modify it. Coordinates there: metres, X = E−835000, Z = 820000−N (EPSG:2326), Y = HKPD (msl = HKPD − 1.23).
 Its tools/geo.py loads raw/ files that are not in the repository, so do not import it: copy the decoding you need (tools/inspect_tile.py, tools/feature_bytes.py show the tile format; src/*.hpp the readers).
 - Ground: data/raw/hktwin/hk_ground_5m_hkpd.tif (decoded from data/terrain.hk by src/common/hktwin.py): bare ground without buildings, bridges, viaducts; nodata −9999 = sea or not covered. data/grade.hk = finer 2.5 m street/trail grading.
 - Checked 2026-12-25 against independent surveyed MTR exits (169): |error| median 0.40 m (old dem_hk5 1.15); under KTL Kwun Tong–Ngau Tau Kok 3–5 m (old 14–22). Weak where exits stand on decks or podiums (Hung Hom, Lam Tin A, LOHAS Park C).

@@ -149,7 +149,7 @@ def sts():
     for y in (-3.4,3.4): o.tube([15,y*2.4,46],[13,y*.5,74],.8,B,METAL,4); o.tube([-15,y*2.4,46],[11,y*.5,74],.6,B,METAL,4); o.tube([13,y*.5,74],[42,y,48.6],.32,R,METAL,4); o.tube([13,y*.5,74],[68,y,48.6],.32,R,METAL,4); o.tube([13,y*.5,74],[-36,y,48.6],.32,R,METAL,4)
     o.box(-30,0,11,8,48.6,54,W_,0,0,'#c9cfd0'); o.box(38,0,5,5.5,42,45.5,R); o.box(43,0,2.6,2.6,40,43,'#4f7486',0,1); return o
 def quay_port(M,polys,sea,ncr,o,rg,boxes=700,gap=36):
-    cr=sts(); pal=['#b5402f','#2f6db0','#d98a2c','#3f8a5a','#8a8f92','#7a3140','#e0dccf','#285a8a','#c7b23a']
+    cr=sts()                                                 # containers and yard gantries: src/ground/ports.py
     for g,n in zip(polys,ncr):
         L=shapely.transform(g,lambda q:q-o); mr=L.minimum_rotated_rectangle; p=np.array(mr.exterior.coords)[:4]; best=max(range(4),key=lambda i:((p[i]+p[(i+1)%4])/2-p.mean(0))@sea); a,b=p[best],p[(best+1)%4]; u=(b-a)/np.hypot(*(b-a)); N=np.array([u[1],-u[0]]); N=N if N@sea>0 else -N; Lq=np.hypot(*(b-a)); ang=np.degrees(np.arctan2(N[1],N[0]))
         for k in range(n):
@@ -159,28 +159,12 @@ def quay_port(M,polys,sea,ncr,o,rg,boxes=700,gap=36):
             cs=np.array(getattr(ln,'geoms',[ln])[0].coords) if not hasattr(ln,'geoms') else np.array(ln.geoms[0].coords); e=max(cs,key=lambda z:z@N)
             if abs((e-a)@N)>70: continue
             q=e-N*20; M.inst(cr,q[0],q[1],0,ang)
-        D=max(abs((p-a)@-N)); W_=Lq; au=np.degrees(np.arctan2(u[1],u[0]))
-        for d in np.arange(85,min(D-40,900),34.):                             # yard blocks parallel to the quay: 7 x 40-ft pairs, 3 double rows
-            for s in np.arange(15,W_-190,205.):
-                for r in range(3):
-                    for m in range(7):
-                        c0=a+u*(s+m*26.4+13)-N*(d+r*5.9)
-                        if rg.random()<.12 or not L.contains(Point(c0)): continue
-                        M.box(c0[0],c0[1],25.2,5.3,0,2.6*rg.integers(2,6),pal[rg.integers(9)],au)
-                q=a+u*(s+rg.uniform(20,170))-N*(d+6)
-                if L.contains(Point(q)) and rg.random()<.45: rtg(M,q,au)
-def rtg(M,q,ang):
-    o=Mesh(); B='#d98a2c'
-    for x in(-4,4):
-        for y in(-12,12): o.box(x,y,1.1,1.1,0,20,B)
-    for x in(-4,4): o.box(x,0,1.4,26,20,22,B)
-    o.box(0,3,8,4,22,24,'#e9ecec'); M.inst(o,q[0],q[1],0,ang)
 def lu(i):
     r=duckdb.sql(f"select geometry from '{A}/data/raw/landmarks_gz/land_use.parquet' where names.primary='{i}'").fetchall(); return shapely.transform(wkb.loads(bytes(r[0][0])),lambda p:np.c_[ll2xy(p[:,0],p[:,1])])
 def port(slug,zh,en,area,n,sea,lon,lat,src,boxes=160):
     @model(slug,zh,en,lon=lon,lat=lat,q=2,src=src,height=76,auto=False,view=290)
     def f(M,c): quay_port(M,[lu(area)],np.array(sea,float),[n],c.o,M.rng,boxes)
-S_='terminal polygon from OSM land use; crane count approximate, crane and stack positions by rule along the mapped quay'
+S_='terminal polygon from OSM land use; crane count approximate, crane positions by rule along the mapped quay'
 port('gz_nansha_port_1','南沙港区一期码头','Nansha Port Phase I','广州港南沙港区一期码头',13,(1,.35),113.6735,22.6530,S_)
 port('gz_nansha_port_2','南沙港区二期码头','Nansha Port Phase II','广州港南沙港区二期码头',18,(1,.25),113.6777,22.6380,S_)
 port('gz_nansha_port_3','南沙港区三期码头','Nansha Port Phase III','广州港南沙港区三期码头',20,(1,.2),113.6825,22.6175,S_)

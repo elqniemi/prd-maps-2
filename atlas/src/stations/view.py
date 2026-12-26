@@ -10,6 +10,7 @@ class View:
     def uv(s, p): p = np.asarray(p, float); return np.stack([p@s.r, p@s.u], -1)
 DAY = dict(sun=np.array([1., .93, .82])*1.55, st=np.array([.62, .74, .95])*.75, sh=np.array([.98, .95, .92])*.62, amb=.14, ex=.80, line=.55)
 NIGHT = dict(sun=np.array([.55, .70, 1.])*.030, st=np.array([.30, .42, .72])*.085, sh=np.array([.62, .60, .66])*.075, amb=.004, ex=1.05, line=.40)
+def sun_az(S, h): return 232 if S.get('reg') != 'SC' or abs((232-h-180+180) % 360-180) < 125 else 108      # afternoon sun; morning sun where the picture would lie against the light
 def render(M, V, width, out=None, spp=4, gspp=4, bounces=2, margin=.02, sun=(232, 44), bounds=None, threads=2, div=2, night=False, name=None):
     """path traced view; returns the page mapping and the picture (RGBA; also written to out). spp: visibility, direct light and edges at full size, gspp: first round of indirect samples at 1/div size (noisy places get more)"""
     from PIL import Image

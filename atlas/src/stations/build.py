@@ -92,16 +92,16 @@ def complete(S):
     return out
 def prepare(S):
     """pair the 3D network lines with the mapped escalator / stair / lift outlines to get their true widths; merge duplicates"""
-    Ls = S['levels']; out = []; lifts = []
+    Ls = S['levels']; out = []; lifts = []; RL = []
     U = {k: [(l, u) for l in Ls for u in l['units'] if u['k'] in ks] for k, ks in (('escalator', ('escalator', 'travelator')), ('stairs', ('stairs', 'steps')), ('lift', ('lift',)), ('ramp', ('ramp',)), ('stairlift', ('stairlift',)), ('travelator', ('travelator',)))}
     for c in S['con']+complete(S):
         p = np.asarray(c['p'], float); 
         if p[-1, 2] < p[0, 2]: p = p[::-1]
         run = np.linalg.norm(p[-1, :2]-p[0, :2]); dz = p[-1, 2]-p[0, 2]
-        if c['k'] == 'lift': lifts.append(p); continue
+        if c['k'] == 'lift': lifts.append(p); RL.append((p[0, :2], c['q'])) if c.get('q') else None; continue
         if c['k'] == 'stairlift' or run < .3: continue
-        w = c.get('w') if c['k'] == 'ramp' else None; m = Point((p[0, :2]+p[-1, :2])/2); t = (p[-1, :2]-p[0, :2])/run; line = LineString(p[:, :2])
-        for l, u in U.get(c['k'], []):
+        w = c.get('w') if c['k'] == 'ramp' or c.get('rule') else None; m = Point((p[0, :2]+p[-1, :2])/2); t = (p[-1, :2]-p[0, :2])/run; line = LineString(p[:, :2])
+        for l, u in U.get(c['k'], []) if not c.get('rule') else []:
             if not (p[0, 2]-.8 < l['z'] < p[-1, 2]+.8): continue
             x = line.intersection(u['g'].buffer(.3)); 
             if x.length < min(1.2, run*.3): continue
@@ -128,6 +128,7 @@ def prepare(S):
             d = u['g'].distance(Point(g['xy']))
             if d < 2 and (best is None or d < best[0]): best = (d, u['g'])
         g['g'] = best[1] if best else Point(g['xy']).buffer(1.2, cap_style='square')
+    for g in G: g['q'] = max([q for p, q in RL if np.linalg.norm(p-g['xy']) < .1] or [0])
     S['conn'] = K; S['lifts'] = G
 def loose_ends(S, H):
     """ends of stairs and escalators outside every surveyed floor and away from the street: (point, direction outwards, width)"""
@@ -178,7 +179,7 @@ def peel(S, vf, E, phi):
         if not b['edges']: continue
         core = core_of(b); up = []
         for a in Ls:
-            if a['z'] <= b['z']+2.2 or a['poly'].area < 120: continue
+            if a['z'] <= b['z']+2.2 or a['poly'].area < 120 or a.get('whole'): continue
             foot = unary_union([a['poly'].buffer(0)]+[u['g'] for u in a['units'] if u['k'] == 'track']); r = shapely.affinity.translate(core, *(-vf*(a['z']-b['z'])*cot)).intersection(foot)
             if r.area > .12*core.area: up.append((a, r, foot))
         if not up: continue
@@ -194,6 +195,14 @@ def peel(S, vf, E, phi):
             x = unary_union([x]+[p.buffer(.05) for p in polys(rest) if (p.area < 140 or p.buffer(-3).area < 25) and (p.area < 25 or max(core.distance(Point(v)) for v in p.exterior.coords) < 14)]); R[id(a)] = unary_union([R.get(id(a), Polygon()), x])
     return R
 THIRD, OHL = {'GZ4', 'GZ5', 'GZ6', 'SZ3'}, set(HK) | {'GZ1', 'GZ2', 'GZ3', 'GZ8', 'SZ1', 'SZ2', 'SZ4', 'SZ5', 'SZ6', 'SZ7', 'SZ9', 'SZ10', 'SZ11', 'GZ18', 'GZ22', 'XRL'}
+def orphans(S, RM):
+    """stairs by rule whose foot stood on a piece of floor that is cut away go with it"""
+    lo = lambda c: c['p'][np.argmin(np.asarray(c['p'])[:, 2])]; hi = lambda c: c['p'][np.argmax(np.asarray(c['p'])[:, 2])]; C = [c for c in S['conn'] if c.get('rule')]; out = []
+    for l in S['levels']:
+        rm = RM.get(id(l), Polygon())
+        if not rm.is_empty: k = unary_union([p for p in polys(unary_union([u['g'] for u in l['units'] if u['k'] != 'track']+[Polygon()]).difference(rm)) if p.buffer(-.5).area > 12]+[Polygon()]); out += [c for c in C if abs(lo(c)[2]-l['z']) < .7 and rm.distance(Point(lo(c)[:2])) < 3. and (k.is_empty or k.distance(Point(lo(c)[:2])) > 1.2)]
+    for _ in range(3): out += [c for c in C if not any(c is q for q in out) and any(abs(lo(c)[2]-hi(q)[2]) < .3 and np.hypot(*(lo(c)[:2]-hi(q)[:2])) < 6 for q in out)]
+    S['conn'] = [c for c in S['conn'] if not any(c is q for q in out)]
 def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
     """S from hk_official.build / osm_station.build; vf = unit horizontal view direction (2,); l['under'] and S['H'] (street surface) must be set"""
     M = Mesh(); M.roof = .32 if text else 1.05; vf = np.asarray(vf, float); prepare(S) if 'conn' not in S else None; S['tracks'] = []; Ls = S['levels']; RM = peel(S, vf, E, phi) if S.get('q', 0) < 2 else {}; rng = np.random.default_rng(seed); H = S['H']; ramps_down(S, H); org = None
@@ -307,7 +316,7 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
             M.part = 2; top_ = 0
             for q in parts(c): M.ribbon(q, -.62 if text else -1.05, -.10, zb, .015, col, obj=M.new()); M.ribbon(q, *((-.98, -.70) if text else (-1.5, -1.13)), zb, .02, hx('#D9BE62'), fl=NOLINE); M.beam(q, -.10, .0, zb, -.35, .02, hx('#F3F2EE'), nt=(1.6, 1.6, 1.5))
             dr = [(min(d), max(d)) for d in e['doors'] if max(d)-min(d) > .4]
-            if len(dr) >= 6 and S.get('psd', True):                     # platform screen doors / gates, true door positions
+            if len(dr) >= 6 and e.get('psd', S.get('psd', True)):                     # platform screen doors / gates, true door positions
                 top = top_ = 2.25 if und else 1.25; a0, a1 = max(0, dr[0][0]-3), min(g.length, dr[-1][1]+3); x = a0; ps = []; kk = lambda s: keep(g.interpolate(s).coords[0])
                 for d0_, d1_ in dr: ps.append((x, d0_)); x = d1_
                 ps.append((x, a1))
@@ -330,7 +339,7 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
             for f_ in (.2, .5, .8):                                    # platform signs across the platform edge, line colour
                 q = np.array(g.interpolate(f_, normalized=True).coords[0][:2]); q2 = np.array(g.interpolate(min(f_+.01, 1), normalized=True).coords[0][:2]); t = (q2-q)/np.linalg.norm(q2-q); n = np.array([-t[1], t[0]])
                 if keep(q): D.obox(M, q-n*2.6, n, 2.6, .14, zb, 2.45, 2.95, hx('#F4F4F1'), nt=D.NT_SIGN); sign_face(M, S, e, q-n*2.6, t, n, vf, zb, col, reg, text)
-            if trains and i in put.values():
+            if trains and (i in put.values() or e.get('trn')):
                 nc, lc_, w_, dpc, liv = stock(e['line'], S); L = nc*lc_; mids = [s0+(a+b)/2 for a, b in dr]
                 mid = (mids[0]+mids[-1])/2 if len(dr) >= nc*dpc*.6 and len(mids) > 4 else (s0+s1)/2
                 if len(mids) == nc*dpc: mid = (mids[0]+mids[-1])/2; lc_ = (mids[-1]-mids[0])/(nc-1/dpc) if nc*dpc > 6 else lc_; L = nc*lc_
@@ -345,6 +354,7 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
             if not T.is_empty: M.flat(T, zb, -2.1, C['slab'], up=False); [M.wall(np.array(r.coords)[:, :2], zb, -2.1, -1.45, hx('#B5B3AE')) for p in polys(T) for r in [p.exterior, *p.interiors]]
         if l.get('slope'):                                             # the passage slopes: everything on it follows
             for i_ in range(nv, len(M.v)): v = M.v[i_].copy(); v[:, 2] += height(l, v[:, :2])-zb; M.v[i_] = v
+    if reg == 'SC': orphans(S, RM)
     for c in S['conn']: add_connector(M, c)
     for e, d, w in loose_ends(S, H): w = w/2+.1; q = np.array([e[:2]-d*.05, e[:2]+d*1.7]); z = np.full(2, e[2]); M.beam(q, -w, w, z, -.28, .03, C['stair']); [(M.strip(np.c_[q+np.array([-d[1], d[0]])*sg*(w-.06), z, [.03, .03]], np.c_[q+np.array([-d[1], d[0]])*sg*(w-.06), z, [1.05, 1.05]], C['glass'], mat=GLASS, alpha=.35, fl=NOSHADOW|NOLINE)) for sg in (1, -1)]      # short landing where the survey ends
     M.part = 5

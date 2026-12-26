@@ -112,3 +112,4 @@ if __name__ == "__main__":
     w = sys.argv[1:] or ["lamps", "signs"]
     if "lamps" in w: lamps()
     if "signs" in w: signs()
+import portlight; portlight.run()   # working light of container terminals: lights_r.npy, port_r.npy

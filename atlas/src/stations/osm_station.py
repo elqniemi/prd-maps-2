@@ -101,7 +101,8 @@ def plats(s, r=170.):
             l, src = lev(t); o.append(dict(g=G[i], t=t, lev=l, src=src))
     return o
 def build(s, r=230.):
-    G, T, tree = data(); LN, AT = network(); P = plats(s); s['name'] = norm(s['name']); allp = unary_union([p['g'] for p in P]); c = allp.centroid; ox, oy = round(c.x, 1), round(c.y, 1); mv = lambda g: shapely.affinity.translate(g, -ox, -oy)
+    G, T, tree = data(); LN, AT = network(); P = plats(s); s['name'] = norm(s['name']); deep = unary_union([p['g'] for p in P if p['lev'] is not None and p['lev'] < 0]); P = [p for p in P if deep.is_empty or p['lev'] is not None and p['lev'] < 0 or p['g'].area > 700 or p['g'].distance(deep) < 160]; allp = unary_union([p['g'] for p in P]);      # a small tram stop further away is not part of the picture
+    c = allp.centroid; ox, oy = round(c.x, 1), round(c.y, 1); mv = lambda g: shapely.affinity.translate(g, -ox, -oy)
     near = allp.buffer(r); I = [i for i in tree.query(near) if near.intersects(G[i])]
     at = [l for l, st in AT.get(s['name'], {}).items() if st == 'open']; tr = []
     for i in I:
@@ -130,28 +131,30 @@ def build(s, r=230.):
     unit = lambda k, g, name=None, paid=False: dict(k=k, cat=k, name=name, paid=paid, g=MultiPolygon(polys(g)), occ=None)
     S = dict(slug=slug(s['en']) or s['name'], zh=s['name'], en=s['en'], ox=ox, oy=oy, lon=float(lon), lat=float(lat), q=1, zq=2, source='OpenStreetMap contributors (ODbL); storey heights by rule', lines=at, colors={}, stock={}, ground_z=round(gz, 2), con=[], psd=False, reg='HK' if s['name'] == '香港西九龍' else 'SC', one_box=s['name'] == '香港西九龍')
     for l in sorted({p['lev'] for p in P}):
-        q = L(l); Q = [p for p in P if p['lev'] == l]; W = unary_union([p['g'] for p in Q]); q['zh'], q['en'] = '月台', 'Platforms'; box_here = [g for g, t in box if any(g.intersection(p['g']).area > .3*p['g'].area for p in Q)]
-        tk = []; near_ = [k for k in tr if k['g'].distance(W) < 4.4]
+        q = L(l); Q = [p for p in P if p['lev'] == l]; W = unary_union([p['g'] for p in Q]); q['zh'], q['en'] = '月台' if s['name'] == '香港西九龍' else '站台', 'Platforms'; box_here = [g for g, t in box if any(g.intersection(p['g']).area > .3*p['g'].area for p in Q)]
+        tk = []; near_ = [k for k in tr if k['g'].distance(W) < (6.8 if k['kind'] == 'rail' and l >= 0 else 4.4)]; near_ = [k for k in near_ if any(k['g'].distance(p['g']) < 7 and parallel(k['g'], p['g'], 7.) for p in Q)]      # lines that only cross belong to another storey
         for p in Q: q['units'].append(unit('platform', p['g'], p['t'].get('name') or p['t'].get('ref'), True))
         Bf = {id(k): max(1.9, min(2.6, k['g'].distance(W)+.6)) for k in near_}
         strips = [k['g'].intersection(W.buffer(45)).buffer(2.15, cap_style='flat') for k in near_]; Tk = unary_union(strips).difference(W.buffer(.02)) if strips else Polygon(); Tk = unary_union([x for x in polys(Tk.buffer(-.15).buffer(.15)) if x.area > 40])
+        if l > 0 and len(Q) > 3 and all(k['kind'] == 'rail' for k in near_): Tk = unary_union([x for x in polys(W.buffer(9.5, join_style=2).buffer(-9.5, join_style=2).union(W.buffer(4.4, join_style=2)).difference(W.buffer(.02))) if x.area > 40])      # one deck carries all tracks
         if not Tk.is_empty: q['units'].append(unit('track', Tk, 'railway track'))
         E = []
         for p in Q:                                                    # one edge per platform side facing a track (ways are merged first: they are split at random places)
-            w = [k for k in near_ if k['g'].distance(p['g']) < 4.4 and k['g'].intersection(p['g'].buffer(4.6)).length > 6]
-            w = [k for k in w if parallel(k['g'], p['g'])]             # a crossing line cuts through; a served track runs alongside
+            lim = 4.4 if l < 0 else 6.8; w = [k for k in near_ if k['g'].distance(p['g']) < (lim if k['kind'] == 'rail' else 4.4) and k['g'].intersection(p['g'].buffer(lim+.2)).length > 6]
+            w = [k for k in w if parallel(k['g'], p['g'], lim+.2)]             # a crossing line cuts through; a served track runs alongside
             if not w: continue
             dl = lambda k: abs((k['lev'] if k['lev'] is not None else -1. if k['tun'] else 1. if k['br'] else 0.)-l); ml = {}
             for k in w: ml[k['line']] = min(ml.get(k['line'], 99), dl(k))
             w = [k for k in w if ml[k['line']] < min(ml.values())+.9]
             if any(k['kind'] == 'subway' or metro_id(k['line']) for k in w) and l < 0: w = [k for k in w if k['kind'] == 'subway' or metro_id(k['line'])]
-            area = unary_union([k['g'].intersection(p['g'].buffer(60)).buffer(max(1.2, min(k['g'].distance(p['g']), 4.4)+.35), cap_style='round') for k in w]).difference(p['g'])
+            area = unary_union([k['g'].intersection(p['g'].buffer(60)).buffer(max(1.2, min(k['g'].distance(p['g']), lim)+.35), cap_style='round') for k in w]).difference(p['g'])
             ref = [x for x in re.split(r'[;/,]', p['t'].get('ref') or re.sub('站台', '', p['t'].get('name', '')) or '') if x.strip()]; de = p['t'].get('description', ''); m = re.match(r'(.+?方向)', de)
-            for x in sorted(edges(p['g'], area, tol=.6) or [], key=lambda x: -x.length)[:2]:
+            main = l >= 0 and all(k['kind'] == 'rail' for k in w); near_x = [k['g'] for k in near_]
+            for x in (long_sides(p['g'], near_x) if main else sorted(edges(p['g'], area, tol=.6) or [], key=lambda x: -x.length)[:2]):
                 if x.length < .5*max(p['g'].minimum_rotated_rectangle.length/2-14, 20): continue
                 mid = x.interpolate(.5, normalized=True)
                 if any(mid.distance(y['g']) < 1.2 for y in E): continue
-                k = min(w, key=lambda k: k['g'].distance(mid)); E.append(dict(g=x, line=k['line'], no=ref[0].strip() if len(ref) == 1 else None, zh=(m.group(1) if m and len(ref) == 1 else ''), en='', doors=[], way=k, rail=k['kind'] == 'rail' and not metro_id(k['line']), pair='/'.join(ref)))
+                k = min(w, key=lambda k: k['g'].distance(mid)); E.append(dict(g=x, line=k['line'], no=re.sub(r'(号?站台|号)$', '', ref[0].strip()) if len(ref) == 1 else None, zh=(m.group(1) if m and len(ref) == 1 else ''), en='', doors=[], way=k, rail=k['kind'] == 'rail' and not metro_id(k['line']), pair='/'.join(ref)))
         rl = [x for x in at if LN[x]['class'] in ('ic', 'hsr')]
         for e in E:                                                    # main-line platforms: name the line only where it is unambiguous
             if e['rail']: e['line'] = rl[0] if len(rl) == 1 and e['line'] in (None, rl[0]) else e['line'] if len(rl) == 2 and e['line'] in rl else 'CR'
@@ -204,10 +207,20 @@ def build(s, r=230.):
             n = st[0] or max(1, int(round((pl-3)/st[1]))); n = min(n, max(1, int((pl+6)/st[1]))); S['stock'][l] = (n, st[1], st[2], st[3], 'hsr' if e['rail'] else 'gen')
             follow(e, w['g'], tr, w)
     for q in LV.values(): q['amen'] = []
-    S['levels'] = sorted([q for q in LV.values()], key=lambda q: q['z']); import rule_station; return rule_station.align(S)
-def parallel(g, p):
+    S['levels'] = sorted([q for q in LV.values()], key=lambda q: q['z']); import rule_station, equip; return equip.equip(rule_station.align(S))
+def long_sides(g, T, r=7.4):
+    """both long sides of a main-line platform that have a track beside them, outside on the left"""
+    from mesh import normals
+    q = np.array(g.minimum_rotated_rectangle.exterior.coords)[:, :2]; o = []
+    for a, b in sorted(zip(q[:-1], q[1:]), key=lambda s: -np.linalg.norm(s[1]-s[0]))[:2]:
+        x = LineString([a, b]); m = (a+b)/2; n = normals(np.array([a, b]))[0]
+        if g.contains(Point(m+n*1.5)): x = LineString([b, a]); n = -n
+        s = LineString([m+n*.3, m+n*r])
+        if any(s.intersects(t) for t in T): o.append(x)
+    return o
+def parallel(g, p, r=4.6):
     a = np.array(p.minimum_rotated_rectangle.exterior.coords); d = np.diff(a, axis=0); d = d[np.linalg.norm(d, axis=1).argmax()]; d = d/np.linalg.norm(d)
-    q = max(lns(g.intersection(p.buffer(4.6))), key=lambda x: x.length, default=None)
+    q = max(lns(g.intersection(p.buffer(r))), key=lambda x: x.length, default=None)
     if q is None: return False
     e = np.array(q.coords[-1][:2])-np.array(q.coords[0][:2]); return abs(np.dot(e, d))/(np.linalg.norm(e)+1e-9) > .93
 def allbox(box, P): return unary_union([g for g, _ in box]+[p['g'] for p in P])

@@ -1,4 +1,4 @@
-"""OSM roof tags conflated to the official Hong Kong outlines (pack roofs.hk of the user's project, see docs/hktwin.md) -> roof, roofh, rdir of bld_items / bld_attr. Idempotent; run after build.py merge."""
+"""OSM roof tags conflated to the official Hong Kong outlines (pack roofs.hk of the project, see docs/hktwin.md) -> roof, roofh, rdir of bld_items / bld_attr. Idempotent; run after build.py merge."""
 import sys,os,numpy as np,shapely
 A='/home/user/prd-atlas'; sys.path[:0]=[A+'/src/ground',A+'/src/common']; from hktwin_dec import *; from hkstreet import xy,turnxy; D=A+'/data/derived/'
 def save(n,v):

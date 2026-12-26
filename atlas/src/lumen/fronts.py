@@ -85,7 +85,7 @@ def image(r,pxm):
 def load(name,C,O,far=11000.):
     if not os.path.exists(P): return [],[]
     F,L=[],[]
-    for r in json.load(open(P)):
+    for r in json.load(open(P))+json.load(open(os.path.join(os.path.dirname(P),'fronts_rule.json'))):   # second file: real light walls whose picture is by rule
         if ('views' in r and name not in r['views']) or name in r.get('not',()): continue
         if 'lamps' in r: L.append(r); continue
         d=np.array(r['c'],float)-[C[0]+O[0],C[1]+O[1],0]

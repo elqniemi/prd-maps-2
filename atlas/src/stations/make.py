@@ -19,12 +19,14 @@ def semantic(S, zg):
         q = dict(ordinal=l['ord'], short=l['short'], zh=l['zh'], en=l['en'], z=round(l['z'], 2), underground=bool(l.get('under')), outline=pj(l['poly']))
         if 'z_hkpd' in l: q['z_hkpd'] = l['z_hkpd']
         if l.get('derived'): q.update(z_indoor_map=l['z_map'], q=l['qz'], z_source=l['derived'])
-        q['units'] = [dict(k=u['k'], paid=bool(u['paid']), **({'name': u['occ'] or u['name']} if (u.get('occ') or u.get('name')) else {}), poly=pj(u['g'])) for u in l['units']]
+        q['units'] = [dict(k=u['k'], paid=bool(u['paid']), **({'name': u['occ'] or u['name']} if (u.get('occ') or u.get('name')) else {}), **({'q': 2} if u.get('q') == 2 else {}), poly=pj(u['g'])) for u in l['units']]
         q['platforms'] = [dict(no=e['no'], line=e['line'], dest_zh=e['zh'], dest_en=e['en'], length=round(e['g'].length, 1), n_doors=len(e['doors']), edge=rnd(e['g'].coords), **({'track': rnd(e['track'].simplify(.05).coords), 'track_heading': round(float(np.degrees(np.arctan2(*(np.array(e['track'].coords[-1])-np.array(e['track'].coords[0]))[:2]))) % 360, 1)} if 'track' in e else {}), **({'train': e['train']} if 'train' in e else {})) for e in l['edges']]
         q['exits'] = [dict(no=x['no'], xy=rnd([x['xy']])[0]) for x in l['exits']]; q['shops'] = [dict(zh=x['zh'], en=x['en'], c=x['c'], xy=rnd([x['xy']])[0]) for x in l['shops']]; L.append(q)
-    d['connectors'] = [dict(k=c['k'], p=rnd([c['p'][0], c['p'][-1]]), w=round(c['w'], 2), **({'q': c['q']} if c.get('q') else {})) for c in S['conn']]+[dict(k='lift', xy=rnd([g['xy']])[0], z=[round(float(z), 2) for z in g['z']]) for g in S['lifts']]
+    d['connectors'] = [dict(k=c['k'], p=rnd([c['p'][0], c['p'][-1]]), w=round(c['w'], 2), **({'q': c['q']} if c.get('q') else {})) for c in S['conn']]+[dict(k='lift', xy=rnd([g['xy']])[0], z=[round(float(z), 2) for z in g['z']], **({'q': g['q']} if g.get('q') else {})) for g in S['lifts']]
+    if S.get('rule'): d['by_rule_parts'] = S['rule']
     return d
 HEROES = 'admiralty,hong-kong,central,tsim-sha-tsui,east-tsim-sha-tsui,kowloon-tong,mong-kok,prince-edward,yau-ma-tei,mei-foo,nam-cheong,lai-king,diamond-hill,ho-man-tin,quarry-bay,north-point,yau-tong,tiu-keng-leng,exhibition-centre,hung-hom,kowloon,tsing-yi,sunny-bay,tai-wai,wan-chai,causeway-bay,hku'.split(',')
+CAPS = {'canton-tower': 620.}                                           # height up to which buildings stand whole, where the general 60 m would cut the subject of the plate
 VIEWS = {}                                                              # slug: (heading, stretch) where the automatic azimuth is not the best one
 def store(p, f): t = p.rsplit('.', 1); q = f'{t[0]}.{os.getpid()}.{t[1]}'; f(q); os.replace(q, p)
 def to_webp(im, p):
@@ -40,11 +42,11 @@ def make(build, slug, ctx, a):
     t = time.time(); st = a.stage.split(','); [os.makedirs(d, exist_ok=True) for d in (OUT, REN+'raw', OUT+'plate')]; pk = OUT+f'plate/{slug}.pkl'; msg = []; img = {}; tk = [time.process_time()]; tick = lambda n: (tk.append(time.process_time()), msg.append(f'{n} {tk[-1]-tk[-2]:.1f}'))
     if 'map' in st: S = build(); n, _ = scene.write_map(S, OUT+'mesh/'); msg.append(f'map {n} tris')
     if 'json' in st or 'plate' in st or 'night' in st:
-        S = build(); h, phi, E = vw.auto_view(S); h, E = VIEWS.get(slug, (h, E)); h = a.heading if a.heading is not None else h; E = a.stretch or E; M, V, I = scene.plate(S, h, phi, E, ctx, cap=a.cap); d = semantic(S, I['zref']); d['view'] = dict(heading=h, phi=phi, stretch=E); msg.append(f'H{h} E{E} {len(M.f) and sum(map(len, M.f))} tris')
+        S = build(); h, phi, E = vw.auto_view(S); h, E = VIEWS.get(slug, (h, E)); h = scene.side(S, h, phi); h = a.heading if a.heading is not None else h; E = a.stretch or E; M, V, I = scene.plate(S, h, phi, E, ctx, cap=CAPS.get(slug, a.cap)); d = semantic(S, I['zref']); d['view'] = dict(heading=h, phi=phi, stretch=E); msg.append(f'H{h} E{E} {len(M.f) and sum(map(len, M.f))} tris')
         store(OUT+slug+'.json', lambda q: json.dump(d, open(q, 'w'), ensure_ascii=False, separators=(',', ':'))); S['audit'] = geometry(S, M, V, I); S_bld = I.pop('bld', None); tick('scene')
         for night in [n for n, s in ((False, 'plate'), (True, 'night')) if s in st]:
             if night: import led; msg.append(f'led {led.add(M, S, S_bld)}')
-            x = '_night' if night else ''; R, img[x] = vw.render(M, V, a.width, spp=a.spp, gspp=a.gspp*(2 if night else 1), threads=a.threads, night=night, margin=.004, div=3 if a.width >= 5000 else 2); to_webp(img[x], REN+f'raw/{slug}{x}.webp'); S.pop('_phys', None); tick('render files')
+            x = '_night' if night else ''; R, img[x] = vw.render(M, V, a.width, sun=(vw.sun_az(S, h), 44), spp=a.spp, gspp=a.gspp*(2 if night else 1), threads=a.threads, night=night, margin=.004, div=3 if a.width >= 5000 else 2); to_webp(img[x], REN+f'raw/{slug}{x}.webp'); S.pop('_phys', None); tick('render files')
             store(pk, lambda q: pickle.dump(dict(S=S, V=(h, phi, E), R=R, I=I), open(q, 'wb')))
     if set(st) & {'plate', 'night', 'layout'}:
         c = pickle.load(open(pk, 'rb')); V = vw.View(*c['V'])

@@ -1,9 +1,9 @@
-"""Muted Hong Kong wall tints by neighbourhood, from the palettes of the user's project generated-hk-twin-game
+"""Muted Hong Kong wall tints by neighbourhood, from the palettes of the project generated-hk-twin-game
 (src/facade_districts.hpp, illustrative colours, not a survey). Writes src/districts.rs."""
 import re, sys, colorsys
 sys.path.insert(0, "/home/user/prd-atlas/src"); from common.proj import ll2xy
 from pyproj import Transformer
-t = open("/home/user/elqniemi/generated-hk-twin-game/src/facade_districts.hpp").read(); T = Transformer.from_crs(2326, 4326, always_xy=True)
+t = open("/home/user/generated-hk-twin-game/src/facade_districts.hpp").read(); T = Transformer.from_crs(2326, 4326, always_xy=True)
 pal = {m[1]: [int(c, 16) for c in m[2].split(",")] for m in re.finditer(r"constexpr Palette (\w+)\{\s*\{([^}]*)\}", t)}
 def mute(c):
     r, g, b = (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255; h, l, s = colorsys.rgb_to_hls(r, g, b); m = (r + g + b) / 3

@@ -7,6 +7,7 @@ A=/home/user/prd-atlas; B=${3:-$A/data/tmp_renderer/target/release/atlasr}; L=$2
 export MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_TRIM_THRESHOLD_=4194304   # give freed buffers back at once
 export ATLASR_MAXMB=${ATLASR_MAXMB:-$((${SLOT_MEM:-3400}-700))}   # above this only one thread starts new tiles; the log ends with the time this cost
 want(){ [ "${THREADS:-1}" = auto ] || { echo ${THREADS:-1}; return; }; pgrep -f "release/lumen render" >/dev/null && echo 2 || echo 4; }
+$B bake $1 --rasters --threads 2 >> $L 2>&1   # unpacks new or changed rasters once; without them every tile reads the packed files
 try=1; while [ $try -le 3 ]; do
   n=$(want); $B render $1 --threads $n >> $L 2>&1 & p=$!; m=0; k=0; sw=; s=$SECONDS; trap "kill $p 2>/dev/null; exit 143" TERM
   while kill -0 $p 2>/dev/null; do r=$(awk '/RssAnon/{print int($2/1024)}' /proc/$p/status 2>/dev/null); [ "${r:-0}" -gt $m ] && m=$r

@@ -47,7 +47,7 @@ line, z_rail, depth, qxy, qz, z_src, ulev (mapped underground levels), box (mapp
 - OpenStreetMap contributors, ODbL 1.0: tracks, platforms, entrances, outlines, levels.
 - Lands Department / CSDI, HKSAR (3D indoor maps, platform levels) through `hk_station_levels.json`: open data terms of data.gov.hk, attribution required.
 - Lands Department HKSAR, 3D Visualisation Map, individualised structure models (216 sheets, 238 MB): track beds of the above-ground Hong Kong lines; open data terms as above, attribution required.
-- Interstation heights in Hong Kong: the user's project generated-hk-twin-game (its sources: Lands, Highways, Transport Departments of the HKSAR via DATA.GOV.HK, MTR open data, OpenStreetMap ODbL).
+- Interstation heights in Hong Kong: the project generated-hk-twin-game (its sources: Lands, Highways, Transport Departments of the HKSAR via DATA.GOV.HK, MTR open data, OpenStreetMap ODbL).
 - Ground: `dem_30.tif`, `dem_hk5.tif`, `landcover_10.tif` of the terrain and ground modules (sources there).
 - Documented depths (`src/rail/depths.py`): Futian high-speed station 28.95 m (China News Service, world.huanqiu.com/article/9CaKrnJR2OP); Tianhe Park line 13 box about 27 m
   (news.ycwb.com content_53589362); Shiziyang tunnel up to 62 m (news.ifeng.com/c/7rNoa9UcZGO); Pearl River mouth tunnel 116 m under water at the deepest
@@ -67,7 +67,7 @@ Station ground in Hong Kong = surveyed exit nearest to the median (`ground_ref`)
 
 `hkcheck.py` also measures every elevated span between two surveyed Hong Kong stations against the straight line between them and gives a reason for each deviation above 4 m.
 `tiledeck.py compare`: finished track against the measured track bed, every 20 m and per line. `steep.py`: gradients, steps and joins per system. `overlap.py`: tracks that lie above or in each other.
-`hkcompare.py`: Hong Kong heights against those of the user's project generated-hk-twin-game.
+`hkcompare.py`: Hong Kong heights against those of the project generated-hk-twin-game.
 
 ## Hong Kong heights between the stations
 Surveyed platform levels (LandsD) are fixed points. Between them the target is the profile of generated-hk-twin-game (`data/rail.hk`: train floor, HKPD; rail = floor − 1.1 m, msl = HKPD − 1.23;
@@ -181,6 +181,12 @@ The Guangzhou link is not mapped up to Guangzhou Railway Station: its track runs
 - GZ8 north extension: station order follows the mapped alignment.
 - West of x = −150 km some tracks run on for up to 6 km beyond the data edge; their heights there rest on terrain values of the edge cell and are not valid. In the rotated sheets this shows no railway: in the visible strip (x −158.5 to −150 km, y −88 to −46 km) OSM has none.
   The nearest one, Jiangmen to Zhanjiang, leaves the data area at y = −88.2 km, about 5 km below the page edge. `edgerail.py` would continue it once a wider terrain model is wanted there; it is not part of the pipeline.
+- Hong Kong ground repaired on 26 Dec 2026, 20:14 UTC (docs/terrain.md). `reground.py` brings the ground column of the changed points and the height of the Peak Tram up to date without a rebuild; it is not part of the pipeline, a rebuild from `zprep.py` on reads the new ground itself.
+  Peak Tram: smooth, always rising curve near the new ground between the two stations, estimated (q_z 2), at most 0.55 steep in the part recalculated. The 5 m official ground has jumps of 5 to 10 m along the line, so the track lies up to 6 m below and 8 m above it at single points (90 % within about 4 m).
+  Report: `data/raw/rail/reground.json`. Other surface tracks, viaducts and tunnels keep their heights.
+- Planned lines in Hong Kong: OSM draws South Island Line West and the East Kowloon line outside their one mapped tunnel as bridges, but the estimated heights ran through hills. `tunnelfix.py` (in the pipeline after `addlink.py`) makes a tunnel of every viaduct
+  that lies more than 3 m in the ground on both tracks, with portals where the ground opens. Four places, 57 to 176 m long: SILW near 44415,-69400 (tunnel lengthened) and 44375,-69780, EKL near 55695,-65215 (tunnel lengthened) and 53700,-62665. These tunnels are estimated and differ from OSM; heights are unchanged.
+  Left as viaduct: one of the two EKL tracks near 55625,-64290, up to 6.8 m in the ground over 120 m (the other track runs 30 m beside it, above ground). List: `data/raw/rail/tunnelfix.json`.
 
 ## Blocked hosts
 - zh.wikipedia.org (station pages with platform layouts); not replaced by another site.

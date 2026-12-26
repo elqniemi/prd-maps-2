@@ -77,6 +77,12 @@ python3 src/renderer/cut_tiles.py shenzhen snap/mesh @SLUGS.txt --out LIST.json 
 python3 src/renderer/part.py shenzhen_base PART.json 231_163 ...   # scene for these tiles; render it with --force
 python3 src/renderer/stamp.py FRESH.sig out/tiles/city/base        # afterwards: brings the other signatures up to date
 ```
+A whole city sheet is drawn beside the old one and exchanged when it is complete and checked:
+```
+python3 src/renderer/newsheet.py macau        # scenes for all tiles, day and night, middle of the sheet first, tone on
+src/renderer/newsheet.sh macau                # draws base, then cut (STAGES=b only base, BIN=program); stops below 6.5 GB free disk
+python3 src/renderer/swap.py macau --go
+```
 `python3 src/renderer/swap.py SHEET` checks a sheet drawn into `out/tiles/city_new`; with `--go` it takes the place of the old tiles in `out/tiles/city`, including `cut`, `bare` and `bare_cut`.
 
 `part.py` keeps all sheets of the folder in the tile table, so `anchors.json` and `manifest.json` stay complete. Run without `--force` on a finished tile it writes only these two files.
@@ -86,11 +92,24 @@ python3 src/renderer/stamp.py FRESH.sig out/tiles/city/base        # afterwards:
 
 `python3 src/renderer/decks.py` makes `dk_items`, `dk_rings` and `dk_verts` in the same place: decks of piers and crowns of breakwaters that the area table does not hold. It prints how many lie on each city sheet and writes the tiles to `data/tmp_renderer/deck_tiles.json`. Run it again after a change of `ar_*`, `ln_*`, `hks_ln_*` or the land masks.
 
+`python3 src/renderer/portlight.py` (called at the end of `lightprep.py`) adds the working light of container terminals: `lights_r.npy` gets lamps of kind 10 (`power` as usual, `dirx` = height that sets the width of the pool in m, `diry` = strength of the visible lamp) in place of the old yard lamps, and `port_r.npy` is `port_items.npy` with the masts of these lamps. The renderer reads `port_r.npy` if it is there.
+
+### Files of rules
+- `night.json`: own light of single models. `edge` colour of lit roof edges, `slot` of dark openings in a roof photo, `wash` even light on the roof, `face` even light on the walls, `low` height above the base in m where these start (14), `zone` outline in model metres to which they are limited, `gain` more light from the windows (split evenly into more lit rooms and brighter rooms).
+  `own` multiplies the light a model brings itself; `led` a second colour that plays over the skin up to `led_to` metres above the base.
+- `glass.json`: models in front of an opened station of which only parts become glass, see the head of the file. Outlines are in map metres.
+
 ### Fixed numbers of models and stations
 The pattern of lit windows on a landmark and the tint of its glass start from the number of the model. `src/renderer/model_numbers.json` holds these numbers: the position of a slug in the list, 1,569 entries, in the order used for all tiles drawn up to 26 December 2026, 11:31 UTC. It is copied to `snap/models/order.json`. **Do not reorder it or insert into it.** A model or station that is not in the list gets a number computed from its name, so nothing else changes when models are added. Without the file the running number counts and finished night tiles no longer match new ones at their borders.
 
+### Unpacked rasters
+Terrain, canopy and colour rasters are unpacked once into `snap/cache/bake/*.ras`. `grid.sh` does this at the start (`atlasr bake SCENE --rasters`) and removes the unpacked files of older versions. Without them a tile reads the packed files, which halves the speed.
+
 ### Memory
 `grid.sh` runs one scene and resumes after a stop. `THREADS=auto` takes 4 threads while no view final is being rendered and 2 otherwise. It passes the memory declared for the slot minus 700 MB as `ATLASR_MAXMB`. Above it only one thread starts new pieces; the log ends with the time this cost. The three `MALLOC_*` settings in `grid.sh` give freed memory back at once and belong to every long run, otherwise the limit is reached early. `cache_limit.py [MB]` keeps the prepared models below a size (`CACHE_MB`, default 1,000); they are made again on demand.
+
+### Earth walls of openings
+`openwalls.py test [SLUG...]` measures which share of a station the earth walls of its own opening hide in the view of the map (`MESH=folder` for other meshes). `openwalls.py trim FOLDER [SLUG...]` lowers walls that stand between the camera and a storey behind them: such a wall ends at the sight line to the lowest storey behind it. Of 740 stations 83 lost more than 2 % before, 4 after it (at most 2.7 %). `src/stations/ground.py` builds new meshes with the same rule; older ones need `trim`. The earth walls the renderer itself adds have the same light at night as those of the models.
 
 ### Ribbons alone
 `src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES] [real|dark|slim]` draws only network layers, without pictures. The style exists in `atlasr_lines`, built from the present source; `atlasr_final` is the frozen program of all pictures (its sources: `data/tmp_renderer/src_final`). A fingerprint contains the sources, so pictures have to be continued with `atlasr_final`. 280 overview tiles take about 110 s with 2 threads.
@@ -107,6 +126,7 @@ CUT=1 EDGE_MM="0.3,0.2" src/renderer/lines.sh hk-harbour,shenzhen,guangzhou 4.4 
 - `slim` (`out.slim`, with `plain`): below ground and planned plain colour without edge; the others a light deck (#e9e6df) with dark edges (#2e3438) and a coloured core of 0.8 of the width. A bundle shares its deck.
 - `dark` (`out.dark`): the edge is the darkened colour of the line. The coloured band is as wide as with the light edge, the dark edge lies outside it (0.18 mm of 1.6, main line 0.1). With `out.edge_mm` = [metro, main line] the edges have that width and lie inside `ribbon_mm`; the main line then gets 0.61 of the metro. Surface lines crossing an opening are drawn at 34 %.
 - `CUT=1` takes the cut scene of the product, so ribbons end at the openings. `IN_SLOT=1` is for callers that already hold a slot, `BIN` names another program.
+- `ALL=1` draws also the tiles that hold no ribbon changed by an opening. Every tile with a cut picture needs its ribbon layers in `net_cut`; `swap.py` refuses a sheet where one is missing.
 - The order in a bundle is decided once per common stretch, so lines do not swap sides in a bend.
 - Ribbons are cleaned after they have been set side by side: joints of one line are closed again, a second track closer than 1.5 widths to the first is left out, a ribbon ends at its terminus and not in the tail tracks behind it, pieces shorter than 1.2 widths that do not touch the rest of their line on the page are left out. `ATLASR_ENDS=FILE.json` writes every ribbon end with its distance to the nearest station and to the nearest other ribbon.
 - Beside an opening the rest of a dash is left out if less than a third of the dash would remain.
@@ -154,6 +174,7 @@ JSON; every field is optional, unknown fields are an error.
 - `python3 src/renderer/scale.py BIN 1 4` measures threads, `python3 src/renderer/budget.py BIN` samples tiles over every page grid and prints CPU hours per product.
 
 - `python3 src/renderer/tests/test_renderer.py [window ...]` renders 20 windows with tiles of 700 and 190 px and compares day, night, height, ids and (for windows with stations and earthworks) the network layers. At most 1 in 10,000 pixels may differ by more than 2 grey levels. `cargo test` checks that a pool on a podium mirrors nothing below its own level.
+- Feature `nstat` (`cargo build --features nstat`) with `ATLASR_NSTAT=FILE` writes the night light per building, model and roof as JSON lines at the end of a run. It is for measuring only and changes no picture.
 - Anything that reaches over a tile border must be gathered with a margin at least as wide as its reach: street lamps 60 m, signs 112 m, headlights 28 m (32 m gathered), glare 24 px, seabed line fade 160 m. A tile with water at night renders 298 m of page above it and 16 m below it and cuts them off.
 
 ### Measured on this machine
@@ -200,6 +221,15 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | trains and trams | on mapped tracks; car numbers and sizes from general knowledge, not from a timetable |
 | viaduct piers, masts, parapets | fixed spacing along mapped viaducts (piers 32 m, masts 50 m) |
 | containers, ship positions, wakes, crane direction | inside mapped yards, along mapped ferry routes, at mapped berths and cranes |
+| containers, berthed ships, moored boats up to 2.5 m/px | solids of `port_items.npy` (module ground: mapped places, content by rule). On coarser pictures the renderer fills mapped yards with its own simple stacks. No tree stands within 3 m of a solid on land |
+| light of container terminals | masts of 32 m in the lanes, about 85 m apart and 4 m clear of buildings; lamps under boom, girder and portal of the quay cranes; lamps every 34 m along both sides of ships of 90 m and more. All by rule |
+| light on moored boats | one in ten small boats has a weak cabin light, about 45 % of the larger ones; a third of the windows of a ship's house are lit; anchor lights where the port table has one |
+| small wind turbines (class 42) | vertical axis, on the roof or on the ground, height and rotor from the table |
+| light of well-known models | the mean wall light of every model was measured against ordinary buildings of the same sheet (`nstat`, see below). Models clearly darker than their neighbours have a `gain` in `night.json`: 29 in Hong Kong up to 2.6, 545 in Shenzhen up to 2.4, 130 in Guangzhou, Foshan and Dongguan up to 2.2, none in Macau. Rim and roof light of Hong Kong Stadium, the Coliseum, the cruise terminal and the Kai Tak venues is an assumption |
+| casino hotels of Macau | own light 1.4 to 1.9 times that of the models, faint warm light on their roofs, and warm lamps along the foot of each house (`houselight.py`: 7 m in front of the wall, about 15 m apart). Strength, number and place of these lamps are assumptions, also the orange pattern on the dome of the Grand Lisboa. Lisboeta, Broadway, Andaz and Raffles have no own model and get only the forecourt lamps |
+| tone beside photographic models (`look.tone`) | generic walls 10 to 34 % and roofs 12 to 38 % darker up to 50 m from a model with photographs, fading to nothing at 150 m, so that both kinds stand side by side quietly. On for all city sheets from 26 December 2026, off on overview and wall |
+| borders of natural ground on detailed pictures (below 3 m/px) | between grass, scrub, wood and the like bent and softened, following the 10 m land cover; built and sports areas keep their sharp outline |
+| depth lines | only on pictures coarser than 1 m/px |
 | pitch and court lines | regulation size, placed by mapped sport, surface and shape |
 | solar farms | mapped areas; rows of panels 6.5 m apart facing south, in blocks of 96 x 65 m with service lanes, are a drawn texture |
 | tubes of `ghost` on the overview | above 2.4 m/px they get wider (about 0.3 mm in print at 1:110,000) and firmer than their true width, otherwise they cannot be followed |
@@ -227,6 +257,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | slopes of embankments and cuttings | line flag 64: ground rises to the road, sides 1:1.2; flag 128 on motorways, trunk and primary roads: ground falls to the road, sides 1:1.5, upright in front of buildings and other roads. No cutting is deeper than 20 m: where the table goes further down, the road is drawn 20 m below the terrain model. Other road decks may lie up to 3 m below it (hillside roads) |
 | width of a road deck at a join | runs over within 30 m to the edges of a bridge model if they differ by less than 4 m, and to the width of a narrower road that follows |
 | trees beside roads | no trunk within the carriageway and 2 m beside it; crowns overhang motorways and trunk roads by 2 m at most; single mapped trees are removed only from motorway and trunk carriageways |
+| trees beside long thin models | bridges, cable cars and quay cranes keep trees off only where a part of them is less than 15 m above the ground; around other models an oval of their extent stays free |
 | default heights of small mapped points | one value per class |
 | open ground | class and colour from the 10 m land cover and the satellite mosaic. Their borders are bent by up to about 12 m and frayed so that no cells show; greens are calmed and grass and soil get a texture with cells of at least 4 px. A border between grass and soil is therefore no closer than about 15 m to its true place |
 | Hong Kong street layer (`hks_*`) | kerbs, pavements, lane marks, crossings, piers, railings and footbridges from the official sheets replace the generic roads below 2 m/px; elsewhere roads have the width of their class |

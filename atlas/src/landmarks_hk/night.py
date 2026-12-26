@@ -255,6 +255,21 @@ def hqifc(n):
     f, h = n.wall & n.like('#dfe9eb', 6), n.wall & n.like('#bcd0d5', 6); lo = n.z < 66; W_ = (.84, .92, 1)
     n.glow(f & lo, (1, .66, .32), 1.5); n.glow(h & lo, (1, .66, .32), .4); foot(n, f & ~lo, W_, 1.1, 66, 312, 1.4); n.glow(h & ~lo & (n.z < 306), W_, .22); n.glow(n.wall & (n.z >= 306), W_, .85)
 G['zh_hengqin_ifc'] = (hqifc, 'light strips along the rising lines, warm at the foot, cool white above, crown lit', ['#ffb066', '#dbebff'], 'suntechleds.com: static strip lights on both sides of the vertical structure, orange-yellow at the foot, white and blue above; design BIAD Lighting (Skyscraper Center)'+S_, 2)
+def crossbay(n):                                            # both arches and the pier heads washed in colour from the deck, blue in the west to violet in the east
+    k = n.like('#eef0ee', 4); u = np.clip((n.x-226)/195, 0, 1)[:, None]; col = np.array([.16, .34, 1.])*(1-u)+np.array([.66, .16, 1.])*u; dz = np.clip((n.z-20)/40, 0, 1)[:, None]; n.e[k] = np.maximum(n.e[k], (col*(.95-.35*dz))[k]); n.glow(n.wall & n.like('#dcdcd6', 4), W30, .4); beads(n, 25)
+night('hk_cross_bay_bridge', 'arches and main piers floodlit in slowly changing colour, shown between blue and violet; lit parapets', ['#2957ff', '#a829ff'], 'Ming Pao 2023, HK01 (search summaries): coloured floodlights every evening 19-21 h, fading from blue to violet, yellow, red; blue-violet moment shown', 1)(crossbay)
+def footbr(n): n.glow((n.n[:, 2] > .5) & n.like('#b7b3a9', 6), W40, .42); n.flood(n.like('#eef0ee', 4), W50, .34); n.glow(n.wall & n.like('#dcdcd6', 4), W30, .3); n.glow(n.wall & (n.m == 1), W40, .35)
+for s_ in ('hk_tko_south_bridge', 'hk_hoi_ying_footbridge', 'hk_artist_square_bridge'): night(s_, 'lit walkway, arch softly floodlit', ['#ffcc94', '#ffedd6'])(footbr)
+night('mo_skycab_cableway', 'lit cabins, masts softly lit', ['#ffc58a'])(lambda n: (n.glow(n.like('#33414a', 4), W30, .7), n.flood(n.like('#d9c27a', 6), W30, .3)))
+def bigbr(col, lev, step=12):                               # arch ribs, towers and cables floodlit from the deck, falling off with height; lit parapets
+    def f(n):
+        k = (n.like('#c9cfd2', 3) | n.like('#c4ccd1', 3) | n.like('#d2d1ca', 3) | n.like('#d4d6d2', 3) | n.like('#dfe1de', 3) | n.like('#d8dbdb', 3) | (n.like('#bdbcb6', 6) & (n.z > 24)) | (n.like('#b9c4c9', 3) & (n.z > 20))) & (n.z > 6); d = np.clip((n.z-15)/max(20, n.top-15), 0, 1)[:, None]
+        n.e[k] = np.maximum(n.e[k], (np.array(col)*lev*(1-.45*d))[k]); n.glow(n.wall & n.like('#dcdcd6', 4), W30, .4); step and beads(n, step)
+    return f
+for s_ in ('gz_luoxi_bridge', 'zh_hengqin2_bridge', 'zh_hengqin_bridge', 'fs_pingsheng_bridge', 'gz_haixingang_bridge'): night(s_, 'towers or arch softly floodlit, lit parapets', ['#ffedd6', '#ffc58a'])(bigbr(W50, .55))
+night('sz_rainbow_bridge', 'arch softly floodlit, lit parapets', ['#ffedd6', '#ffc58a'])(bigbr(W50, .6))
+night('sz_futian_lok_ma_chau_bridge', 'lit walkway behind the glass, tower softly floodlit', ['#fff4e2'])(lambda n: (bigbr(W50, .5, 0)(n), n.glow(n.like('#5f7f93', 6) & n.wall, WW, .75)))
+for s_ in ('sz_bantian_bridge', 'sz_xinzhou_mouth_bridge', 'sz_xinzhou_river_bridge', 'hk_fo_tan_arch_bridge', 'sz_bay_park_n_footbridge'): night(s_, 'lit parapets', ['#ffc58a'])(lambda n: n.glow(n.wall & n.like('#dcdcd6', 4), W30, .3))
 def run(rx='.', gz=False):
     rx = re.compile(rx); X = OUT+'index_gz.json' if gz else IDX; J = {j['slug']: j for j in json.load(open(X))}; E = []
     for s, (fn, desc, pal, src, q) in (G if gz else R).items():

@@ -5,6 +5,7 @@ fields.py sat big|small [seconds]  -> fld/sat*.npy   NDVI, NDWI, near infrared o
 fields.py list                     -> fld/hide_small.npy  hits of 500-3,000 m2: rule, clean, KEEP2
 fields.py apply LIST.npy [measured.json] [tag]       bld_items.npy.new beside the old files, checked
 fields.py swap BACKUPDIR                             second swap: checks the .new files against data/derived/bld_hidden_2.npy, backs up, replaces, checks again, merges the lists
+fields.py swap BACKUPDIR list=NAME.npy                same for another list in data/derived (container stacks: bld_port_boxes.npy); the row list goes to BACKUPDIR, which may exist
 rule(d,T) is the decision, KEEP the rows left standing after looking.
 Groups: 0 machine detection without any other evidence (may be hidden), 1 official HK, 2 OSM with height, floors, class or name, 3 OSM outline only, 4 other machine rows (tag, name, parts, landmark)."""
 import sys,os,glob,time,json,numpy as np
@@ -142,11 +143,11 @@ if cmd=='apply':
         if b==S: np.save(O+f'hidden_h{tag}.npy',old[:len(l)]); K and np.save(O+f'measured_h{tag}.npy',old[len(l):])
 if cmd=='swap':
     """swap BACKUPDIR [restore] : hides the rows of bld_hidden_2.npy; 'restore' also gives the rows of fld/restore.npy (hidden by the first swap) their old height back"""
-    B=A+'data/backup/'+sys.argv[2]+'/'; V=A+'data/derived/'; H=np.load(V+'bld_hidden_2.npy'); H0=np.load(V+'bld_hidden.npy'); assert not np.isin(H['row'],H0['row']).any(); os.makedirs(B)
+    B=A+'data/backup/'+sys.argv[2]+'/'; V=A+'data/derived/'; LN=([q[5:] for q in sys.argv if q.startswith('list=')]+['bld_hidden_2.npy'])[0]; H=np.load(V+LN); H0=np.load(V+'bld_hidden.npy'); assert not np.isin(H['row'],H0['row']).any(); assert len(np.unique(H['row']))==len(H) and (H['h_new']==0).all(); os.makedirs(B,exist_ok=LN!='bld_hidden_2.npy')
     Rs=np.load(O+'restore.npy') if 'restore' in sys.argv else H0[:0]; assert np.isin(Rs['row'],H0['row']).all() and (Rs['h_new']==0).all(); J=[A+f'data/{n}/bld_items.npy' for n in('derived','staging_edge')]
     for p in J:
         a=np.load(p); h=H[H['row']<len(a)]; q=Rs[Rs['row']<len(a)]; r,s=h['row'].astype(int),q['row'].astype(int); assert (a['h'][r]==h['h_old']).all() and (a['h0'][r]==h['h0_old']).all() and (a['h'][s]==0).all() and (a['lm'][r]==0).all(); b=a.copy(); b['h'][r]=0; b['h0'][r]=0; b['h'][s]=q['h_old']; b['h0'][s]=q['h0_old']; np.save(open(p+'.new','wb'),b)
         b=np.load(p+'.new'); d=np.sort(np.r_[r,s]); assert all(np.array_equal(np.nonzero(a[f]!=b[f])[0],d) if f=='h' else np.isin(np.nonzero(a[f]!=b[f])[0],d).all() if f=='h0' else np.array_equal(a[f],b[f]) for f in a.dtype.names); print(p,'hidden',len(r),'restored',len(s),'checked: only h, h0 of these rows differ',flush=True)
-    N=np.sort(np.concatenate([H0[~np.isin(H0['row'],Rs['row'])],H]),order='row'); np.save(B+'bld_hidden_2.npy',H); np.save(B+'restored.npy',Rs); np.save(B+'bld_hidden_before.npy',H0); np.save(V+'bld_hidden.tmp.npy',N)
+    N=np.sort(np.concatenate([H0[~np.isin(H0['row'],Rs['row'])],H]),order='row'); np.save(B+('6_' if LN!='bld_hidden_2.npy' else '')+LN,H); LN=='bld_hidden_2.npy' and np.save(B+'restored.npy',Rs); np.save(B+'bld_hidden_before.npy',H0); np.save(V+'bld_hidden.tmp.npy',N)
     for p in J: os.replace(p+'.new',p); print(time.strftime('%H:%M:%S',time.gmtime()),'UTC replaced',p)
     os.replace(V+'bld_hidden.tmp.npy',V+'bld_hidden.npy'); print('bld_hidden.npy now',len(N),'rows')

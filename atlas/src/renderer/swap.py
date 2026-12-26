@@ -13,7 +13,7 @@ def files(d):
     return q
 F = {k: files(N+k) for k in ('base', 'cut', 'bare', 'bare_cut')}; E = {k: files(O+k) for k in F}; bad = []; new = [t for t in al if f'basen_{t}.jpg' in F['base'].get(t, [])]
 day = [t for t in new if f'base_{t}.jpg' in F['base'][t]]; done = '--resume' in sys.argv
-skip = {f'{c}_{r}' for c, r in json.load(open(A+'data/tmp_renderer/sheets.json')).get(g, {}).get('empties', [])}   # no building, lamp or sign near: the old night picture stays
+skip = {f'{c}_{r}' for c, r in json.load(open(A+'data/tmp_renderer/sheets2.json')).get(g, {}).get('empties', [])}   # no building, lamp or sign near: the old night picture stays
 for t in al:
     if t not in new and not done and not (t in skip and f'basen_{t}.jpg' in E['base'].get(t, [])): bad.append(f'no new night picture {t}')
     if f'base_{t}.jpg' not in F['base'].get(t, []) and f'base_{t}.jpg' not in E['base'].get(t, []): bad.append(f'no day picture {t}')
@@ -47,7 +47,7 @@ for t in gone:
     for d in ('cut', 'bare_cut'):
         for f in E[d].get(t, []): os.remove(O+f'{d}/{f}')
 own = {tuple(map(int, t.split('_'))) for t in al}   # anchors: entries on this sheet from the new drawing, all others stay as long as their pictures are old
-for d in ('base', 'cut'):
+for d in ('base', 'cut') if cut else ('base',):
     a, b = [json.load(open(q+d+'/anchors.json')) for q in (O, N)]; on = lambda q: tuple(int(v//2048) for v in (q.get('px') or q['a'])[:2]) in own; m = [q for q in a if not on(q)]+[q for q in b if on(q)]
     json.dump(m, open(O+d+'/anchors.json.tmp', 'w'), ensure_ascii=False); os.replace(O+d+'/anchors.json.tmp', O+d+'/anchors.json'); print(d, 'anchors', len(a), '->', len(m), 'of this sheet', sum(map(on, m)))
 print('swapped')

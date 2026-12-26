@@ -24,5 +24,11 @@
  "wind_night": 0.18,
  "ev_night": 1.23,
  "glow": 1.0,
- "mood": "skyline"
+ "mood": "skyline",
+ "eve": [
+  0.3,
+  0,
+  0.45,
+  268
+ ]
 }

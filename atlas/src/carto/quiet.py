@@ -88,6 +88,7 @@ def areas(s, P, T):
                     if best and c > best[0] or c > 1.6: continue
                     b = (x+dx-w/2, y+dy-H/2, x+dx+w/2, y+dy+H/2)
                     if any(b[0]-h*1.5 < q[2] and b[2]+h*1.5 > q[0] and b[1]-h < q[3] and b[3]+h > q[1] for *_, q in done): continue
+                    if b[0] < 12 or b[1] < 12 or b[2] > s.W-12 or b[3] > s.H-12: continue
                     t_ = s.test(b, .8)
                     if t_[0] or wet and t_[1] > 0: continue
                     if wet and not (s.zb.look(*(v.ravel() for v in np.meshgrid(np.linspace(b[0]-6, b[2]+6, 14), np.linspace(b[1]-5, b[3]+5, 6)))) < 2.5).all(): continue

@@ -1,6 +1,6 @@
 # views – perspective pictures of the neighbourhoods
 
-30 cameras, day and night (about 20:30), real-city mode: no network lines, railways above ground as built objects. Path tracer: `src/lumen` (docs/lumen.md).
+One camera file per view, day and night (about 20:30), real-city mode: no network lines, railways above ground as built objects. Path tracer: `src/lumen` (docs/lumen.md).
 
 ## Files
 | file | content |
@@ -22,7 +22,7 @@
 lon, lat; `h` metres above ground or `z` metres above sea level; `look` [lon, lat, z above sea level]; `hfov` horizontal angle in degrees; `aspect`; `level` 1 = horizontal lens axis
 (vertical edges stay vertical), `cy` = height of the horizon in the picture (0 top, 1 bottom); `range` m; `sun` [azimuth, altitude]; `wet` 0…1 wet streets; `hide` [[lon, lat, radius]…].
 Railway: `rail_detail` m, `train_gap` factor for the spacing, `train_at` [[lon, lat]…] = a train stands at this point. `led_lamps` m: lamps nearer than this are warm white LED instead of sodium.
-Sky and haze: `vis_day` m (haze coefficient = 3 / vis_day; default 120000 here, 62000 in the renderer), `clouds`, `clouds_night`, `dusk` 0…1 (0 full night, 1 blue hour), `body` colour of the water. The builder does not pass the first four on, run.sh writes them into scene.json; before 26 December 05:00 `vis_day` had no effect.
+Sky and haze: `vis_day` m (haze coefficient = 3 / vis_day; default 120000 here, 62000 in the renderer), `clouds`, `clouds_night`, `dusk` 0…1 (0 full night, 1 blue hour), `body` colour of the water. The builder does not pass the first four on, run.sh writes them into scene.json.
 `carsfrom` m: no road vehicles nearer than this.
 Land use: `fields` radius m, `fields_az` row direction, `bamboo` [[lon, lat]…]. `crop_day`, `crop_night` [top, bottom]: shares of the picture height that run.sh cuts off after rendering (Tsim Sha Tsui: less water by day, all of it by night for the reflections). `extras`: list of {type: railing (line, z, in) | junk (at) | cship (at, size) | led (line, z [low, high], out, cell, e)}.
 The other keys (near, signs, ground, terrain, trees, boats_at) are described in docs/lumen.md.
@@ -33,6 +33,8 @@ Night: `wind_night` (waves at night, else `wind`), `ev_night` (factor on the aut
 Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set by eye against the real evening view: `hk_braemar_wide`, `hk_braemar_hill`, `hk_braemar_hill_night`, `sz_st_regis`. Everything taken from there is marked "own observation" (q "o"); no picture and no part of one is in the data.
 - `src/views/front_table.py <camera> <scene dir>` holds a table of light fronts, screens and lamps: box in the picture, colour, level, pattern. The ray through the box meets our own building, which gives plane and distance. It writes `src/lumen/fronts.json`. Options: `wall` (takes the direction of the wall behind), `glow` (extra lamp in front), `flood` (hidden lamps on the roof edge), `be` (lit panel), `views` / `not`.
 - `src/views/front_check.py <view> <scene dir>` sends rays through the lit parts of each front and lists fronts that have no building behind them. The tracer also leaves out cells of wall patterns with no building within 45 m behind (flag 64). A pattern is a flat sheet: on stepped or tapered towers it stands up to about 13 m before the wall along the line of sight.
+- `src/views/front_gap.py <view> <scene dir> [limit m]` measures how far each front stands before the wall straight behind it; `src/views/front_snap.py <view> <scene dir> [write [id,id]]` moves fronts onto the fitted plane of that wall. Order: `front_table.py`, then `front_snap.py` (a new run of the table undoes the snap). Moved so far: the grid block and the amber tower in Kowloon.
+- No single flat wall stands behind these fronts, so they keep their own plane: crowns and masts, the observation wheel, free roof letters, the waterfront towers a, c, d and e, the club shed, the pink edge, the library cornice and corner, the top of the framed block. The hour and minute fronts and the lower pattern of ICC differ from the wall by about 7 degrees and stay as set.
 - `src/views/model_light_check.py slug...` tests the light parts of a landmark model against its mesh. Ping An, KK100, Canton Tower, Guangzhou IFC and CTF, 1 and 2 IFC, Bank of China, Central Plaza, The Center: no part hangs free. ICC: two parts 1.4 and 2.3 m from the next one.
 - Panels carry no writing by rule, except real names of real signs; logos are not drawn.
 
@@ -49,11 +51,18 @@ Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set b
 | `adverts`, `adverts_from`, `tenantboards` | display surfaces within this many metres, from this height above ground, become single panels; with `tenantboards` a few evenly lit boards with the whole name of a real tenant of the same building (place on the wall, size and colour by rule), the wall between them stays |
 | `whiteboards`, `signlevel`, `neon`, `namemax` | level of white boards and of all other boards, neon tubes, greatest height of free letters (m) |
 | `vertsigns` | share of the boards over the pavement that stands upright, characters below each other; the name is real, size and colour are by rule |
-| `wholenames` | names nearer than this many metres that the left or right edge of the picture would cut are left out |
+| `wholenames` | names nearer than this many metres that the edge of the picture would cut, or that a house beside the camera half hides, are left out |
+| `wallfall` | [height m, share]: light on the walls falls off above the shop floors with this height, down to this share |
+| `modelgain` | level of the light parts of single landmark models, `*` = all others |
 | `onewall` | houses within this many metres get one wall colour from the pavement to the roof (median of the official model; flush outlines on top of each other count as one house) |
 | `shopspill`, `spillrange`, `ac_all`, `hkwalls` | shop light on the pavement and how far, air conditioners, Hong Kong walls with first storeys let to trades |
 | `near_night`, `soft_night` | leaves nearer than this many metres are out of focus by so many pixels (picture 7000 px wide) |
 | `city_night` | 0-1: deeper blacks and clearer lights in the city alone, by the distance in the tiles; sky and water keep their values. The curve comes from the shares of dark and light in own evening photos |
+| `bayrange`, `wallrange` | curved walls (340 m) and flat walls (260 m) nearer than this get whole windows |
+| `photocoarse` | a photographed wall nearer than 900 m whose photo pixels would cover more than this many picture pixels (3, counted for a picture at least 7680 px wide) is drawn as a modelled wall, one colour per house taken from the photo; 0 = off. Landmark models keep their photographs |
+| `ports`, `portrange` | 1 = containers, moored ships, cargo and small craft from `port_items.npy`; moorings of the camera file then count only if they are `moving` |
+| `figures` | radius of the detailed pedestrian figures (95 m) |
+| `atlas` | width of the lettering atlas in pixels |
 | `exp`, `ev`, `con`, `lift`, `lsat`, `glare` + `_day` / `_night` | development of the picture |
 
 `src/views/crops.py name W day|night x,y ... [--spp] [--size] [--keep]` renders parts of a large picture at full size, finished exactly like the whole. `KEEPTILES=1 run.sh` keeps the tiles of a finished picture, so that the development can be changed without tracing again.
@@ -81,9 +90,13 @@ railing. The large screen in `hk_causeway_bay` hangs where the official 3D model
 - Pictures over 1000 px use one slot per view for scene, day and night.
 
 ## Status
-Set (26 December): hk_peak_front (main Peak picture), hk_peak, hk_tst_promenade, hk_west_kowloon, hk_north_point, hk_sha_tin, hk_che_kung_viaduct, hk_kwai_chung, hk_tsing_ma, hk_causeway_bay, sz_lianhuashan, sz_futian_aerial, sz_luohu, sz_north_station, gz_canton_tower, gz_haixinsha, gz_pazhou, gz_tianhe, gz_shamian, mo_peninsula, mo_cotai, fs_dongping.
-To be decided on the next preview: hk_kwun_tong, sz_houhai, pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha; hk_mongkok only if it becomes clearly better. Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao: temple hemmed in by plain buildings, replaced by fs_dongping).
-Finals (7680 px, Peak 10000 px) follow after a test round with the new sky.
+26 December 2026, 22:15 UTC.
+- Finished and accepted: hk_braemar_wide, hk_braemar_hill (dusk and night), sz_st_regis. hk_mongkok night: accepted, with corrections to come (name plate, soft photo walls, rounded corners, wall tiles, two signs).
+- Finished earlier, to be made again: hk_che_kung_viaduct, hk_tsing_ma (day).
+- Framing accepted, final to come: hk_mongkok day, hk_tst_promenade, hk_peak_front (10,000 px), hk_west_kowloon, hk_kwun_tong_b (turned right, narrower).
+- Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, hk_causeway_bay, sz_lianhuashan, sz_futian_aerial, sz_luohu, sz_north_station, gz_canton_tower, gz_haixinsha, gz_pazhou, gz_tianhe, gz_shamian, mo_peninsula, mo_cotai, fs_dongping.
+- To be decided: sz_houhai, pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
+- Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).
 
 ## Known limits
 Street level shows every simplification; therefore only Mong Kok and Causeway Bay are street views. Bare lots stay bare where no buildings are mapped (Qianhai, West Kowloon east of M+).

@@ -87,7 +87,7 @@ Not reachable when tried: api.csdi.gov.hk, api.hkmapservice.gov.hk, geodata.gov.
 
 ## Edge strips (data/staging_edge, only for overview and wall)
 `src/buildings/edge.py fetch ov gba | prep | join | block | append | check` (run in this order, each through `src/common/slot.sh`) adds the buildings of x -158,520..-150,000 (whole height) and y -135,540..-120,000 with the sources and rules of the main run.
-The downloads are deleted; `data/raw/buildings_edge/blk` and `feat` are kept, so `block`, `append` and `check` run without `fetch`, `prep`, `join`. The class and slim rules use the ground agent's strips.
+The downloads are deleted; `data/raw/buildings_edge/blk` and `feat` are kept, so `block`, `append` and `check` run without `fetch`, `prep`, `join`. The class and slim rules use the strips of the ground module.
 - Files: `bld_items, bld_rings, bld_verts, bld_attr, bld_tiles (.npy)`, `bld_ids.parquet`, `bld_lm.json`, `bld_tiles.json`. Records 0..7,398,867 are the main run, byte for byte; 119,119 new ones follow (106,501 west, 12,618 south). No landmark lies in the strips.
 - `bld_tiles.npy` is [128,148,2] (row from south, column from west), 2 km cells, origin (-160000,-136000), as in `bld_tiles.json`; `[8:128,5:148]` equals the old index.
 - Seam: 3 doubles removed; 2 pairs still overlap by 75 and 108 m2 (neighbouring houses drawn overlapping in the source). Buildings per 1,000 built-up 10 m cells: 113 in the strip, 137 in the equally wide strip east of it.
@@ -100,7 +100,7 @@ The downloads are deleted; `data/raw/buildings_edge/blk` and `feat` are kept, so
 - Vegetation: NDVI at least 0.40 in each year and 0.55 on average, 10 % quantile at least 0.35, red reflectance at most 0.09, near infrared at least 0.15, local green minus blue at least 27. NDVI alone also hits pale green and cyan painted roofs.
 - Water: NDWI above 0.1 in each year, near infrared below 0.09 (90 % quantile below 0.12).
 - Every hit over 3,000 m2 was looked at; the 24 doubtful ones are in `KEEP`.
-- `data/derived/bld_hidden.npy`: row, kind (1 field, 2 water, 3 measured height), old h and h0, new h. `data/derived/bld_hidden_tiles.json`: tiles touched, from `src/buildings/hidden_tiles.py`. Old files: `data/backup/bld_items_1226`.
+- `data/derived/bld_hidden.npy`: row, kind (1 field, 2 water, 3 measured height, 4 container stack or crane in a port), old h and h0, new h. `data/derived/bld_hidden_tiles.json`: tiles touched, from `src/buildings/hidden_tiles.py`. Old files: `data/backup/bld_items_1226`.
 - `canopy_4` is blank under the hidden outlines, so in woodland a treeless patch stays.
 
 | First swap (26 Dec 2026), over 3,000 m2 | Vegetation | Water |
@@ -114,9 +114,16 @@ The same rule plus `clean`: hardly any grey pixel inside, no grey roof under eig
 - Pictures and footprints: the list rests on Q4 2023, 2024 and 2025, checked against Q1 and Q2 2026. The East Asian Buildings footprints were published in July 2023, the exact image years are not known; GlobalBuildingAtlas uses images of 2019. A tower begun after the last picture has no footprint in these sources.
 - Of 38,488 official and OSM-tagged buildings in this size class, the field rule with `clean` would hit 24 (0.06 %) and the water rule 14 (0.04 %).
 - Not testable: 304,417 machine-detected footprints of this size (mostly under 1,000 m2) have fewer than 3 inner pixels. They stay, and so does everything under 500 m2.
-- Swapped on 26 Dec 2026, 12:39 UTC. In the same step 42 rows of the first swap became buildings again, because the second check applies to them too (12 in construction or cleared areas, 30 not green or wet any more in 2026). `bld_hidden.npy` now lists all 1,662 hidden rows and the 17 measured heights.
+- Swapped on 26 Dec 2026, 12:39 UTC. In the same step 42 rows of the first swap became buildings again, because the second check applies to them too (12 in construction or cleared areas, 30 not green or wet any more in 2026). After this step `bld_hidden.npy` listed 1,662 hidden rows and the 17 measured heights.
 - All rows changed after the first swap, Macau included: `data/derived/bld_changed_1226.npy` (row, h_old, h_new), tiles in `bld_changed_1226_tiles.json`.
-- Backup: `data/backup/bld_items_1226` holds one full table from before the first swap and the row lists of the five steps; `src/buildings/from_backup.py` rebuilds the table at any step (`verify` compares it with the live files).
+- Backup: `data/backup/bld_items_1226` holds one full table from before the first swap and the row lists of the six steps; `src/buildings/from_backup.py` rebuilds the table at any step (`verify` compares it with the live files).
+
+### Container stacks and cranes in the ports (third swap)
+Machine-detected footprints in the mainland container terminals are mostly container stacks and quay cranes. The ports are drawn with container rows from `port_items.npy`, so these rows are hidden.
+- Candidates (`src/ground/portboxes.py`): outside Hong Kong, centre inside a mapped container terminal, no name, height only from the height model, under 700 m2. 4,182 rows.
+- 36 random rows (1 of them a building) and the groups likely to hold real buildings (300 m2 and more with fewer than four neighbours within 12 m, bright roofs, regular outlines of 100 m2 and more clear of the generated rows) were looked at on the Sentinel-2 mosaic of Q1 2026. 88 rows with a separate roof or inside a building group stay: `data/derived/bld_port_keep.npy`. This is a judgement by eye at 10 m resolution; small sheds under about 100 m2 cannot be told from stacks and are mostly hidden, and so are 86 rows of 300 m2 and more that stand tightly between other candidates.
+- 4,094 rows hidden on 26 Dec 2026, 18:03 UTC: `data/derived/bld_port_boxes.npy`, kind 4, tiles in `bld_port_boxes_tiles.json`, swap with `fields.py swap bld_items_1226 list=bld_port_boxes.npy`. `bld_hidden.npy` now has 5,773 rows: 5,756 hidden and 17 measured heights.
+- Pictures: `out/proof/port_boxes_stay.png`, `out/proof/port_boxes_hidden_sample.png` (red = the row, orange = other candidates, blue = other buildings).
 
 ## Heights measured near KK100
 17 buildings in Luohu (`src/buildings/measured.json`) have heights from own observation, about 4 m uncertainty. `h_source` in `bld_ids.parquet` still names the older source of these rows.

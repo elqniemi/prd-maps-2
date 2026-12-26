@@ -1,4 +1,2334 @@
 {
- "hk_hkcec": {"edge": [0.60, 0.50, 0.33], "slot": [0.42, 0.32, 0.18], "wash": [0.055, 0.046, 0.032]},
- "hk_west_kowloon_station": {"slot": [0.075, 0.062, 0.042], "wash": [0.03, 0.03, 0.03]}
+"hk_hkcec": {
+"edge": [
+0.6,
+0.5,
+0.33
+],
+"slot": [
+0.42,
+0.32,
+0.18
+],
+"wash": [
+0.055,
+0.046,
+0.032
+],
+"zone": [
+[
+-48.7,
+218.5
+],
+[
+-28.7,
+241.8
+],
+[
+-10.3,
+249.2
+],
+[
+9.7,
+241.8
+],
+[
+23.7,
+225.2
+],
+[
+49.7,
+193.5
+],
+[
+69.7,
+153.5
+],
+[
+92.3,
+105.2
+],
+[
+94.3,
+85.2
+],
+[
+77.0,
+34.5
+],
+[
+55.3,
+-6.5
+],
+[
+33.0,
+-0.8
+],
+[
+28.7,
+7.8
+],
+[
+-16.0,
+5.2
+],
+[
+-33.7,
+-12.5
+],
+[
+-70.3,
+27.8
+],
+[
+-97.0,
+61.2
+],
+[
+-93.0,
+95.2
+],
+[
+-81.3,
+145.2
+],
+[
+-72.0,
+170.2
+],
+[
+-53.7,
+205.8
+]
+]
+},
+"hk_west_kowloon_station": {
+"slot": [
+0.075,
+0.062,
+0.042
+],
+"wash": [
+0.03,
+0.03,
+0.03
+]
+},
+"hk_admiralty_centre": {
+"gain": 1.39
+},
+"hk_apm_mt5": {
+"gain": 2.04
+},
+"hk_boa_tower": {
+"gain": 2.6
+},
+"hk_chater_alexandra_princes": {
+"gain": 2.16
+},
+"hk_china_resources": {
+"gain": 1.43
+},
+"hk_citic_tower": {
+"gain": 1.68
+},
+"hk_entertainment_building": {
+"gain": 2.6
+},
+"hk_far_east_finance": {
+"gain": 1.63
+},
+"hk_festival_walk": {
+"gain": 2.6
+},
+"hk_government_towers": {
+"gain": 2.22
+},
+"hk_happy_valley": {
+"gain": 1.45,
+"edge": [
+0.3,
+0.28,
+0.22
+],
+"low": 8
+},
+"hk_hkust": {
+"gain": 2.08
+},
+"hk_hopewell_centre": {
+"gain": 1.31
+},
+"hk_hopewell_centre_ii": {
+"gain": 2.6
+},
+"hk_jardine_house": {
+"gain": 2.6
+},
+"hk_k11_musea": {
+"gain": 1.96
+},
+"hk_kai_tak_arena": {
+"gain": 1.35,
+"edge": [
+0.3,
+0.31,
+0.34
+],
+"wash": [
+0.022,
+0.022,
+0.024
+],
+"low": 8
+},
+"hk_langham_place": {
+"gain": 1.3
+},
+"hk_legco": {
+"gain": 1.4
+},
+"hk_mandarin_oriental": {
+"gain": 2.6
+},
+"hk_oxford_house": {
+"gain": 1.41
+},
+"hk_pacific_place": {
+"gain": 1.67
+},
+"hk_peak_galleria": {
+"gain": 1.4
+},
+"hk_sogo": {
+"gain": 1.16
+},
+"hk_tamar_cgo": {
+"gain": 1.59
+},
+"hk_times_square": {
+"gain": 2.18
+},
+"hk_two_taikoo_place": {
+"gain": 1.21
+},
+"hk_world_trade_centre": {
+"gain": 1.87
+},
+"hk_kai_tak_stadium": {
+"edge": [
+0.34,
+0.35,
+0.38
+],
+"wash": [
+0.03,
+0.031,
+0.034
+],
+"low": 8
+},
+"hk_stadium": {
+"edge": [
+0.34,
+0.34,
+0.34
+],
+"wash": [
+0.04,
+0.039,
+0.036
+],
+"face": [
+0.05,
+0.048,
+0.043
+],
+"low": 8
+},
+"hk_coliseum": {
+"edge": [
+0.4,
+0.35,
+0.26
+],
+"wash": [
+0.034,
+0.03,
+0.024
+],
+"face": [
+0.12,
+0.104,
+0.078
+],
+"low": 8
+},
+"hk_kai_tak_cruise_terminal": {
+"edge": [
+0.34,
+0.34,
+0.34
+],
+"wash": [
+0.022,
+0.022,
+0.023
+],
+"face": [
+0.05,
+0.049,
+0.046
+],
+"low": 8,
+"gain": 2.0
+},
+"hk_ocean_park_tower": {
+"face": [
+0.1,
+0.1,
+0.11
+]
+},
+"sz_pa_pcic": {
+"gain": 2.1
+},
+"sz_metro_tower": {
+"gain": 1.81
+},
+"sz_t_f17116a6": {
+"gain": 1.35
+},
+"sz_t_c8b76455": {
+"gain": 1.9
+},
+"sz_t_eacdabef": {
+"gain": 1.16
+},
+"sz_t_d7f80970": {
+"gain": 1.22
+},
+"sz_t_f353d911": {
+"gain": 1.21
+},
+"sz_t_ecb8fc5c": {
+"gain": 1.64
+},
+"sz_t_84d1ea3a": {
+"gain": 1.9
+},
+"sz_t_6600a2dd": {
+"gain": 1.9
+},
+"sz_t_43939373": {
+"gain": 1.9
+},
+"sz_t_6cad7884": {
+"gain": 1.76
+},
+"sz_baoan_80242": {
+"gain": 2.4
+},
+"sz_t_f3cc1dcc": {
+"gain": 1.34
+},
+"sz_t_b5daa70c": {
+"gain": 1.9
+},
+"sz_t_75986016": {
+"gain": 1.9
+},
+"sz_t_b6ff108d": {
+"gain": 1.9
+},
+"sz_t_db4b94f5": {
+"gain": 1.59
+},
+"sz_t_30ad8263": {
+"gain": 1.9
+},
+"sz_kerry2": {
+"gain": 2.1
+},
+"sz_futian_port": {
+"gain": 2.4
+},
+"sz_t_b0feb155": {
+"gain": 1.65
+},
+"sz_t_fa0c50a9": {
+"gain": 1.9
+},
+"sz_t_5bdded99": {
+"gain": 1.58
+},
+"sz_t_a1d6edab": {
+"gain": 1.28
+},
+"sz_one_shenzhen_bay": {
+"gain": 1.91
+},
+"sz_t_58bc8e5d": {
+"gain": 1.9
+},
+"sz_xinxi": {
+"gain": 2.18
+},
+"sz_t_21450e13": {
+"gain": 1.9
+},
+"sz_t_3c93c49f": {
+"gain": 1.78
+},
+"sz_nanshan_zhigu": {
+"gain": 2.4
+},
+"sz_t_836d2aa6": {
+"gain": 1.2
+},
+"sz_t_302f3b69": {
+"gain": 1.88
+},
+"sz_cmb_hq": {
+"gain": 1.9
+},
+"sz_t_2b32132b": {
+"gain": 1.71
+},
+"sz_t_7806e252": {
+"gain": 1.37
+},
+"sz_t_3619424a": {
+"gain": 1.9
+},
+"sz_yuntou": {
+"gain": 1.68
+},
+"sz_t_a641b196": {
+"gain": 1.25
+},
+"sz_t_1f34b4fd": {
+"gain": 1.77
+},
+"sz_t_951e4e22": {
+"gain": 1.52
+},
+"sz_t_3597c215": {
+"gain": 1.24
+},
+"sz_t_f393011a": {
+"gain": 1.51
+},
+"sz_t_a19b6772": {
+"gain": 1.9
+},
+"sz_t_4778a93d": {
+"gain": 1.9
+},
+"sz_t_0d42b96e": {
+"gain": 1.9
+},
+"sz_t_cb454a54": {
+"gain": 1.9
+},
+"sz_t_af314351": {
+"gain": 1.83
+},
+"sz_t_d6314708": {
+"gain": 1.34
+},
+"sz_t_be485be0": {
+"gain": 1.71
+},
+"sz_t_ccd9203f": {
+"gain": 1.36
+},
+"sz_t_fa3d63dc": {
+"gain": 1.65
+},
+"sz_t_6308fde8": {
+"gain": 1.76
+},
+"sz_t_34e3c40c": {
+"gain": 1.9
+},
+"sz_t_e8a5d0bc": {
+"gain": 1.42
+},
+"sz_t_43ee01db": {
+"gain": 1.23
+},
+"sz_t_03a37702": {
+"gain": 1.9
+},
+"sz_icbc": {
+"gain": 2.33
+},
+"sz_t_c5ec6e9e": {
+"gain": 1.2
+},
+"sz_t_6fb2630a": {
+"gain": 1.44
+},
+"sz_t_cfc0557b": {
+"gain": 1.18
+},
+"sz_t_45b0a5cb": {
+"gain": 1.36
+},
+"sz_t_127eb499": {
+"gain": 1.86
+},
+"sz_t_25c0ffc9": {
+"gain": 1.9
+},
+"sz_t_45e1fd08": {
+"gain": 1.33
+},
+"sz_t_a9f5b450": {
+"gain": 1.9
+},
+"sz_ellipse_houhai": {
+"gain": 2.07
+},
+"sz_newworld": {
+"gain": 1.26
+},
+"sz_pingan": {
+"gain": 1.16
+},
+"sz_t_8f6ef9f4": {
+"gain": 1.9
+},
+"sz_t_803d2c78": {
+"gain": 1.9
+},
+"sz_t_281f671b": {
+"gain": 1.9
+},
+"sz_t_6d0a886a": {
+"gain": 1.34
+},
+"sz_t_9dd45817": {
+"gain": 1.69
+},
+"sz_t_7c8e0349": {
+"gain": 1.78
+},
+"sz_t_879445e4": {
+"gain": 1.45
+},
+"sz_t_17c18575": {
+"gain": 1.9
+},
+"sz_t_ae8bff4a": {
+"gain": 1.66
+},
+"sz_t_23e5ecb2": {
+"gain": 1.9
+},
+"sz_t_593396a6": {
+"gain": 1.18
+},
+"sz_t_9d017cc9": {
+"gain": 1.9
+},
+"sz_t_0d5513f3": {
+"gain": 1.33
+},
+"sz_guosen": {
+"gain": 1.79
+},
+"sz_t_ad8c537a": {
+"gain": 1.4
+},
+"sz_t_45d18538": {
+"gain": 1.44
+},
+"sz_t_3ee56ba9": {
+"gain": 1.71
+},
+"sz_t_6d0e7e87": {
+"gain": 1.52
+},
+"sz_t_b9ae44b7": {
+"gain": 1.2
+},
+"sz_childrens_palace": {
+"gain": 2.04
+},
+"sz_t_165c75ff": {
+"gain": 1.69
+},
+"sz_t_7efa93b4": {
+"gain": 1.9
+},
+"sz_t_42171fce": {
+"gain": 1.61
+},
+"sz_t_321fd7ee": {
+"gain": 1.9
+},
+"sz_t_b445dc20": {
+"gain": 1.9
+},
+"sz_t_06aa32d6": {
+"gain": 1.42
+},
+"sz_t_f8d46f5f": {
+"gain": 1.62
+},
+"sz_t_05b62647": {
+"gain": 1.55
+},
+"sz_t_87627665": {
+"gain": 1.9
+},
+"sz_t_c0420eb2": {
+"gain": 1.9
+},
+"sz_t_82e92473": {
+"gain": 1.61
+},
+"sz_t_a9a051e9": {
+"gain": 1.9
+},
+"sz_t_624ac3c5": {
+"gain": 1.26
+},
+"sz_t_695a8212": {
+"gain": 1.78
+},
+"sz_t_d29dcfb5": {
+"gain": 1.19
+},
+"sz_t_be7d49dd": {
+"gain": 1.9
+},
+"sz_t_92e895bb": {
+"gain": 1.9
+},
+"sz_t_9f068a2d": {
+"gain": 1.9
+},
+"sz_convention_center": {
+"gain": 1.44
+},
+"sz_t_8f5b2783": {
+"gain": 1.23
+},
+"sz_t_482a5051": {
+"gain": 1.35
+},
+"sz_t_71ff69c6": {
+"gain": 1.53
+},
+"sz_t_c4e91ec0": {
+"gain": 1.9
+},
+"sz_t_83020ead": {
+"gain": 1.65
+},
+"sz_qh_a_tower": {
+"gain": 2.15
+},
+"sz_t_777d97f6": {
+"gain": 1.9
+},
+"sz_t_2e805246": {
+"gain": 1.9
+},
+"sz_t_5383d54d": {
+"gain": 1.9
+},
+"sz_cruise": {
+"gain": 2.2
+},
+"sz_t_780eb5e0": {
+"gain": 1.9
+},
+"sz_t_ceb9766b": {
+"gain": 1.9
+},
+"sz_t_c172c0d5": {
+"gain": 1.9
+},
+"sz_t_94f06382": {
+"gain": 1.9
+},
+"sz_t_be8490aa": {
+"gain": 1.9
+},
+"sz_zte_rd": {
+"gain": 2.19
+},
+"sz_super_b88d": {
+"gain": 2.4
+},
+"sz_t_4eb691ca": {
+"gain": 1.32
+},
+"sz_t_b16be9af": {
+"gain": 1.65
+},
+"sz_library_concert": {
+"gain": 1.49
+},
+"sz_t_7e2389fd": {
+"gain": 1.21
+},
+"sz_t_b11b054f": {
+"gain": 1.86
+},
+"sz_t_70cd20ad": {
+"gain": 1.9
+},
+"sz_t_fe998108": {
+"gain": 1.21
+},
+"sz_t_ff207aa1": {
+"gain": 1.9
+},
+"sz_t_33621548": {
+"gain": 1.49
+},
+"sz_casc_a": {
+"gain": 2.38
+},
+"sz_t_9433871f": {
+"gain": 1.9
+},
+"sz_hytera": {
+"gain": 2.4
+},
+"sz_t_633ecda9": {
+"gain": 1.9
+},
+"sz_t_6c8b2fed": {
+"gain": 1.9
+},
+"sz_t_867f0142": {
+"gain": 1.9
+},
+"sz_t_6f4187ae": {
+"gain": 1.62
+},
+"sz_t_d8ea3b9f": {
+"gain": 1.28
+},
+"sz_t_4fa409a5": {
+"gain": 1.19
+},
+"sz_t_89d19034": {
+"gain": 1.33
+},
+"sz_bocom": {
+"gain": 2.4
+},
+"sz_citic": {
+"gain": 1.75
+},
+"sz_t_97677d67": {
+"gain": 1.19
+},
+"sz_t_5cc6013e": {
+"gain": 1.5
+},
+"sz_t_c5cc0531": {
+"gain": 1.41
+},
+"sz_t_b0998437": {
+"gain": 1.45
+},
+"sz_t_6481c3af": {
+"gain": 1.59
+},
+"sz_t_9aa04516": {
+"gain": 1.23
+},
+"sz_t_514a5930": {
+"gain": 1.9
+},
+"sz_t_41bdddda": {
+"gain": 1.29
+},
+"sz_t_1b5f9fa4": {
+"gain": 1.83
+},
+"sz_t_70cb9b7c": {
+"gain": 1.43
+},
+"sz_t_4c79fe78": {
+"gain": 1.9
+},
+"sz_t_23d01dbd": {
+"gain": 1.9
+},
+"sz_t_7ee2b296": {
+"gain": 1.9
+},
+"sz_t_1dde4825": {
+"gain": 1.69
+},
+"sz_t_972a4ef4": {
+"gain": 1.9
+},
+"sz_t_3b83b3c6": {
+"gain": 1.28
+},
+"sz_t_c566491c": {
+"gain": 1.9
+},
+"sz_t_3a584539": {
+"gain": 1.46
+},
+"sz_t_fa13ef82": {
+"gain": 1.3
+},
+"sz_t_3713d27e": {
+"gain": 1.22
+},
+"sz_t_eeaf80b8": {
+"gain": 1.23
+},
+"sz_t_b3e7b048": {
+"gain": 1.9
+},
+"sz_t_ade937e1": {
+"gain": 1.28
+},
+"sz_t_18da2968": {
+"gain": 1.57
+},
+"sz_t_25653e43": {
+"gain": 1.73
+},
+"sz_t_e6813003": {
+"gain": 1.84
+},
+"sz_t_f2a8c5eb": {
+"gain": 1.37
+},
+"sz_taiping": {
+"gain": 2.19
+},
+"sz_t_55b135d9": {
+"gain": 1.9
+},
+"sz_t_ec844e29": {
+"gain": 1.62
+},
+"sz_kingkey_timemark": {
+"gain": 1.46
+},
+"sz_t_491a6c5e": {
+"gain": 1.9
+},
+"sz_t_bc33db65": {
+"gain": 1.76
+},
+"sz_t_d82d23d3": {
+"gain": 1.9
+},
+"sz_t_639ea5c5": {
+"gain": 1.17
+},
+"sz_press_tower": {
+"gain": 2.11
+},
+"sz_t_9b471cc5": {
+"gain": 1.9
+},
+"sz_t_6e4810ab": {
+"gain": 1.9
+},
+"sz_t_8d0878d3": {
+"gain": 1.9
+},
+"sz_guangdian": {
+"gain": 1.97
+},
+"sz_t_42201aaf": {
+"gain": 1.73
+},
+"sz_t_e3bd203d": {
+"gain": 1.9
+},
+"sz_t_9567305d": {
+"gain": 1.9
+},
+"sz_t_a8808547": {
+"gain": 1.37
+},
+"sz_t_b077d4dd": {
+"gain": 1.27
+},
+"sz_t_29724af5": {
+"gain": 1.9
+},
+"sz_zhongzhou": {
+"gain": 1.7
+},
+"sz_t_691b9e5c": {
+"gain": 1.36
+},
+"sz_t_65f2e0dd": {
+"gain": 1.9
+},
+"sz_t_5840de33": {
+"gain": 1.9
+},
+"sz_t_4e8cd0e6": {
+"gain": 1.9
+},
+"sz_t_e980a7f9": {
+"gain": 1.59
+},
+"sz_guomao": {
+"gain": 2.4
+},
+"sz_t_47cada98": {
+"gain": 1.9
+},
+"sz_avic": {
+"gain": 2.11
+},
+"sz_t_adbb182c": {
+"gain": 1.9
+},
+"sz_t_02d08773": {
+"gain": 1.43
+},
+"sz_hongling_333": {
+"gain": 2.4
+},
+"sz_qh_177c_n": {
+"gain": 2.36
+},
+"sz_t_06a24b02": {
+"gain": 1.73
+},
+"sz_t_df4e65d9": {
+"gain": 1.77
+},
+"sz_t_5c4603ee": {
+"gain": 1.58
+},
+"sz_t_312b2f31": {
+"gain": 1.9
+},
+"sz_t_89816c10": {
+"gain": 1.9
+},
+"sz_t_b588b745": {
+"gain": 1.48
+},
+"sz_t_b0a1a441": {
+"gain": 1.51
+},
+"sz_t_681d89c0": {
+"gain": 1.65
+},
+"sz_t_937855e7": {
+"gain": 1.9
+},
+"sz_t_61410f14": {
+"gain": 1.2
+},
+"sz_t_a7e4c426": {
+"gain": 1.57
+},
+"sz_t_7f480362": {
+"gain": 1.9
+},
+"sz_t_473425db": {
+"gain": 1.8
+},
+"sz_t_7207ee21": {
+"gain": 1.9
+},
+"sz_t_8be62c70": {
+"gain": 1.71
+},
+"sz_t_47651c69": {
+"gain": 1.9
+},
+"sz_pingan_south": {
+"gain": 2.4
+},
+"sz_t_8aed5627": {
+"gain": 1.51
+},
+"sz_t_9534d6a2": {
+"gain": 1.57
+},
+"sz_t_70cc3fbd": {
+"gain": 1.28
+},
+"sz_t_5c975b3d": {
+"gain": 1.48
+},
+"sz_t_18e1cd7e": {
+"gain": 1.59
+},
+"sz_changfu_jinmao": {
+"gain": 2.06
+},
+"sz_great_china": {
+"gain": 2.21
+},
+"sz_t_e885dea6": {
+"gain": 1.46
+},
+"sz_t_ad606de3": {
+"gain": 1.9
+},
+"sz_t_9da485e1": {
+"gain": 1.9
+},
+"sz_t_622519e3": {
+"gain": 1.46
+},
+"sz_t_6fda1bde": {
+"gain": 1.24
+},
+"sz_t_4aabd017": {
+"gain": 1.65
+},
+"sz_dinghe": {
+"gain": 2.4
+},
+"sz_t_857a399f": {
+"gain": 1.39
+},
+"sz_t_1bac6c37": {
+"gain": 1.9
+},
+"sz_t_e6c89a35": {
+"gain": 1.25
+},
+"sz_t_6d300b12": {
+"gain": 1.44
+},
+"sz_t_725c41be": {
+"gain": 1.9
+},
+"sz_t_e82cb675": {
+"gain": 1.64
+},
+"sz_t_22ff6b74": {
+"gain": 1.9
+},
+"sz_t_58b0e196": {
+"gain": 1.9
+},
+"sz_t_a03a4539": {
+"gain": 1.69
+},
+"sz_super_200e": {
+"gain": 1.29
+},
+"sz_t_a2653253": {
+"gain": 1.42
+},
+"sz_uniway": {
+"gain": 1.98
+},
+"sz_t_e8475fa6": {
+"gain": 1.15
+},
+"sz_t_5d3fa4ca": {
+"gain": 1.9
+},
+"sz_t_bce3f6a8": {
+"gain": 1.9
+},
+"sz_t_bb8edc3b": {
+"gain": 1.5
+},
+"sz_t_ecd924a1": {
+"gain": 1.37
+},
+"sz_t_cfea7bd7": {
+"gain": 1.38
+},
+"sz_ruifu": {
+"gain": 2.4
+},
+"sz_t_3bb9376c": {
+"gain": 1.9
+},
+"sz_t_3bf1329c": {
+"gain": 1.9
+},
+"sz_t_96307d80": {
+"gain": 1.52
+},
+"sz_qh_268": {
+"gain": 2.4
+},
+"sz_t_c485320e": {
+"gain": 1.82
+},
+"sz_t_394e6dee": {
+"gain": 1.25
+},
+"sz_rongchao_a": {
+"gain": 1.99
+},
+"sz_t_29f37662": {
+"gain": 1.36
+},
+"sz_cr_qianhai": {
+"gain": 2.4
+},
+"sz_t_4607ad84": {
+"gain": 1.32
+},
+"sz_t_e191d290": {
+"gain": 1.27
+},
+"sz_t_c930730a": {
+"gain": 1.51
+},
+"sz_t_0e0532e7": {
+"gain": 1.2
+},
+"sz_t_868d0aae": {
+"gain": 1.24
+},
+"sz_t_9e2e265f": {
+"gain": 1.9
+},
+"sz_t_039322d1": {
+"gain": 1.34
+},
+"sz_t_f8bdfd08": {
+"gain": 1.55
+},
+"sz_t_4f0c60d1": {
+"gain": 1.74
+},
+"sz_t_e759d531": {
+"gain": 1.9
+},
+"sz_t_ac072ba3": {
+"gain": 1.9
+},
+"sz_shangri_la": {
+"gain": 2.13
+},
+"sz_t_aa54de31": {
+"gain": 1.57
+},
+"sz_t_17d11d24": {
+"gain": 1.53
+},
+"sz_t_f4ff75e1": {
+"gain": 1.9
+},
+"sz_t_0c792ac7": {
+"gain": 1.9
+},
+"sz_t_9af393b6": {
+"gain": 1.9
+},
+"sz_t_f3c822d2": {
+"gain": 1.27
+},
+"sz_t_78dddea6": {
+"gain": 1.9
+},
+"sz_t_aadcf20e": {
+"gain": 1.9
+},
+"sz_t_88aabf60": {
+"gain": 1.28
+},
+"sz_t_8458c8e7": {
+"gain": 1.72
+},
+"sz_t_0978e18f": {
+"gain": 1.9
+},
+"sz_t_3192f28e": {
+"gain": 1.9
+},
+"sz_t_5992b1fb": {
+"gain": 1.56
+},
+"sz_t_0eb2a8ca": {
+"gain": 1.85
+},
+"sz_t_724f04ba": {
+"gain": 1.9
+},
+"sz_t_50dd56e9": {
+"gain": 1.9
+},
+"sz_t_0371e13d": {
+"gain": 1.9
+},
+"sz_t_96989797": {
+"gain": 1.66
+},
+"sz_t_53ca7f5f": {
+"gain": 1.18
+},
+"sz_t_6f22e197": {
+"gain": 1.9
+},
+"sz_t_e460ed4e": {
+"gain": 1.19
+},
+"sz_t_d5ad359e": {
+"gain": 1.19
+},
+"sz_t_1fc8d891": {
+"gain": 1.9
+},
+"sz_t_1f4f4b8c": {
+"gain": 1.77
+},
+"sz_t_eab8d0ab": {
+"gain": 1.7
+},
+"sz_t_e4eebf4f": {
+"gain": 1.6
+},
+"sz_t_159b6bbd": {
+"gain": 1.31
+},
+"sz_qh_cf8b_s": {
+"gain": 2.36
+},
+"sz_t_b747ed22": {
+"gain": 1.83
+},
+"sz_t_b63083dc": {
+"gain": 1.9
+},
+"sz_t_0e79bdec": {
+"gain": 1.34
+},
+"sz_t_0f3eb066": {
+"gain": 1.9
+},
+"sz_donghai_a": {
+"gain": 2.4
+},
+"sz_t_f1d91a47": {
+"gain": 1.9
+},
+"sz_one_excellence": {
+"gain": 2.4
+},
+"sz_t_5ee756ad": {
+"gain": 1.37
+},
+"sz_t_02dfacff": {
+"gain": 1.25
+},
+"sz_t_df616d1f": {
+"gain": 1.9
+},
+"sz_t_ce341aa4": {
+"gain": 1.34
+},
+"sz_t_6d35be0b": {
+"gain": 1.9
+},
+"sz_t_2ac47f89": {
+"gain": 1.9
+},
+"sz_t_65154367": {
+"gain": 1.4
+},
+"sz_t_7a59270b": {
+"gain": 1.89
+},
+"sz_t_7be7fa19": {
+"gain": 1.9
+},
+"sz_t_428d7a93": {
+"gain": 1.2
+},
+"sz_t_44a31ec5": {
+"gain": 1.77
+},
+"sz_t_4438a0f3": {
+"gain": 1.53
+},
+"sz_t_3e3b6bcd": {
+"gain": 1.9
+},
+"sz_t_aabf406b": {
+"gain": 1.59
+},
+"sz_t_afb4dc1b": {
+"gain": 1.9
+},
+"sz_t_ad32989c": {
+"gain": 1.62
+},
+"sz_t_30b875d9": {
+"gain": 1.59
+},
+"sz_t_37149cd6": {
+"gain": 1.23
+},
+"sz_baoneng_center": {
+"gain": 1.95
+},
+"sz_land_314": {
+"gain": 1.72
+},
+"sz_prince_bay": {
+"gain": 2.4
+},
+"sz_bay_smart_plaza": {
+"gain": 2.19
+},
+"sz_donghai_b": {
+"gain": 2.02
+},
+"sz_t_8fa8b915": {
+"gain": 1.26
+},
+"sz_oct_tower": {
+"gain": 1.24
+},
+"sz_gemdale": {
+"gain": 1.4
+},
+"sz_t_26d40af2": {
+"gain": 1.65
+},
+"sz_t_42d06c4b": {
+"gain": 1.36
+},
+"sz_t_cbb4f6d1": {
+"gain": 1.29
+},
+"sz_t_e135cd32": {
+"gain": 1.66
+},
+"sz_t_879a6ce8": {
+"gain": 1.36
+},
+"sz_futian_225": {
+"gain": 2.3
+},
+"sz_t_9f28a0fe": {
+"gain": 1.9
+},
+"sz_t_2954f009": {
+"gain": 1.9
+},
+"sz_t_93bb0533": {
+"gain": 1.16
+},
+"sz_t_da792b55": {
+"gain": 1.15
+},
+"sz_t_5f129807": {
+"gain": 1.9
+},
+"sz_upperhills": {
+"gain": 1.3
+},
+"sz_t_66b39c70": {
+"gain": 1.86
+},
+"sz_t_1dcecad0": {
+"gain": 1.4
+},
+"sz_t_d388e1a4": {
+"gain": 1.54
+},
+"sz_t_5bc0799e": {
+"gain": 1.75
+},
+"sz_t_1be673a9": {
+"gain": 1.61
+},
+"sz_mocape": {
+"gain": 1.79
+},
+"sz_book_city": {
+"gain": 2.4
+},
+"sz_t_5fa776d3": {
+"gain": 1.9
+},
+"sz_noble": {
+"gain": 1.45
+},
+"sz_t_fc6b97f5": {
+"gain": 1.7
+},
+"sz_t_a370d3e4": {
+"gain": 1.9
+},
+"sz_t_32cc885c": {
+"gain": 1.9
+},
+"sz_cm_tower": {
+"gain": 2.4
+},
+"sz_t_48ca682a": {
+"gain": 1.67
+},
+"sz_t_d36c6083": {
+"gain": 1.33
+},
+"sz_t_14814304": {
+"gain": 1.65
+},
+"sz_qh_ec56": {
+"gain": 1.73
+},
+"sz_t_a7be327a": {
+"gain": 1.9
+},
+"sz_tencent_building": {
+"gain": 1.46
+},
+"sz_t_c828d9c8": {
+"gain": 1.9
+},
+"sz_t_7382e814": {
+"gain": 1.89
+},
+"sz_t_67a75a6c": {
+"gain": 1.9
+},
+"sz_t_5fdd432c": {
+"gain": 1.5
+},
+"sz_t_cf0a7bbe": {
+"gain": 1.9
+},
+"sz_t_b354f4ec": {
+"gain": 1.9
+},
+"sz_t_19e2c45a": {
+"gain": 1.75
+},
+"sz_t_d85e85ae": {
+"gain": 1.9
+},
+"sz_t_cdb5aef4": {
+"gain": 1.9
+},
+"sz_t_b7c25525": {
+"gain": 1.18
+},
+"sz_t_85c7e89f": {
+"gain": 1.41
+},
+"sz_szvc": {
+"gain": 2.03
+},
+"sz_t_542dec5b": {
+"gain": 1.79
+},
+"sz_t_58cbebd2": {
+"gain": 1.9
+},
+"sz_t_6b306f6d": {
+"gain": 1.75
+},
+"sz_t_56a01024": {
+"gain": 1.55
+},
+"sz_t_c9034bc2": {
+"gain": 1.58
+},
+"sz_t_0c18125c": {
+"gain": 1.9
+},
+"sz_t_4f60de0f": {
+"gain": 1.7
+},
+"sz_t_712c4dcf": {
+"gain": 1.9
+},
+"sz_t_6855135f": {
+"gain": 1.54
+},
+"sz_t_72f02099": {
+"gain": 1.88
+},
+"sz_t_d12383c2": {
+"gain": 1.9
+},
+"sz_t_f7c1f0a2": {
+"gain": 1.9
+},
+"sz_gd_landmark": {
+"gain": 1.99
+},
+"sz_t_dff957d9": {
+"gain": 1.22
+},
+"sz_t_245db05e": {
+"gain": 1.45
+},
+"sz_t_a4868cb5": {
+"gain": 1.38
+},
+"sz_t_1978c40f": {
+"gain": 1.32
+},
+"sz_t_ab5341ad": {
+"gain": 1.73
+},
+"sz_t_39999f64": {
+"gain": 1.42
+},
+"sz_t_16f2b63b": {
+"gain": 1.25
+},
+"sz_super_312": {
+"gain": 2.4
+},
+"sz_t_e1c1cdc0": {
+"gain": 1.9
+},
+"sz_t_41b747e3": {
+"gain": 1.19
+},
+"sz_prince_grand": {
+"gain": 1.61
+},
+"sz_excellence_houhai": {
+"gain": 2.0
+},
+"sz_t_c209a182": {
+"gain": 1.81
+},
+"sz_t_78ce3a47": {
+"gain": 1.9
+},
+"sz_t_54cfed37": {
+"gain": 1.54
+},
+"sz_t_a3d9ee7e": {
+"gain": 1.77
+},
+"sz_t_efc38801": {
+"gain": 1.2
+},
+"sz_bosera": {
+"gain": 1.54
+},
+"sz_t_50a3e05a": {
+"gain": 1.9
+},
+"sz_t_7b859de7": {
+"gain": 1.7
+},
+"sz_huiyun": {
+"gain": 1.57
+},
+"sz_t_367173e7": {
+"gain": 1.83
+},
+"sz_pab_bank": {
+"gain": 2.4
+},
+"sz_t_71aa22a4": {
+"gain": 1.9
+},
+"sz_capital_plaza": {
+"gain": 1.3
+},
+"sz_t_11e9d578": {
+"gain": 1.9
+},
+"sz_qh_talent_a": {
+"gain": 2.4
+},
+"sz_t_76d1a683": {
+"gain": 1.9
+},
+"sz_t_86aacd66": {
+"gain": 1.57
+},
+"sz_t_7eb26c61": {
+"gain": 1.22
+},
+"sz_t_258638a4": {
+"gain": 1.9
+},
+"sz_t_e813a31b": {
+"gain": 1.9
+},
+"sz_t_80870414": {
+"gain": 1.59
+},
+"sz_t_119bda1f": {
+"gain": 1.9
+},
+"sz_t_9e6f7be2": {
+"gain": 1.25
+},
+"sz_t_3cec4434": {
+"gain": 1.29
+},
+"sz_t_09f1f055": {
+"gain": 1.9
+},
+"sz_t_095bf434": {
+"gain": 1.82
+},
+"sz_t_4d1df5e6": {
+"gain": 1.69
+},
+"sz_kingboard": {
+"gain": 2.4
+},
+"sz_t_e3242385": {
+"gain": 1.28
+},
+"sz_t_a5e573c3": {
+"gain": 1.9
+},
+"sz_dafen": {
+"gain": 2.4
+},
+"sz_t_e09fbb16": {
+"gain": 1.9
+},
+"sz_t_6c1f227b": {
+"gain": 1.74
+},
+"sz_cmb_sz_branch": {
+"gain": 1.91
+},
+"sz_t_7566bb95": {
+"gain": 1.64
+},
+"sz_t_0cbc4547": {
+"gain": 1.52
+},
+"sz_t_87f989de": {
+"gain": 1.15
+},
+"sz_t_f79c15ef": {
+"gain": 1.9
+},
+"sz_t_7d470e87": {
+"gain": 1.9
+},
+"sz_mixc": {
+"gain": 1.66
+},
+"sz_t_8f395eeb": {
+"gain": 1.48
+},
+"sz_t_9dd49efa": {
+"gain": 1.9
+},
+"sz_t_b0a69623": {
+"gain": 1.56
+},
+"sz_t_4699c6b3": {
+"gain": 1.78
+},
+"sz_t_2372ec4a": {
+"gain": 1.9
+},
+"sz_t_b8ef0515": {
+"gain": 1.9
+},
+"sz_t_78bbbc41": {
+"gain": 1.17
+},
+"sz_t_cba0c9db": {
+"gain": 1.5
+},
+"sz_t_a1876860": {
+"gain": 1.9
+},
+"sz_ccb": {
+"gain": 2.4
+},
+"sz_t_5f6fc003": {
+"gain": 1.28
+},
+"sz_t_e9b7d802": {
+"gain": 1.23
+},
+"sz_t_0308df85": {
+"gain": 1.68
+},
+"sz_t_22cfea94": {
+"gain": 1.84
+},
+"sz_t_ea99b8a1": {
+"gain": 1.9
+},
+"sz_t_e948a532": {
+"gain": 1.55
+},
+"sz_t_d7d881c4": {
+"gain": 1.42
+},
+"sz_t_c42c841c": {
+"gain": 1.25
+},
+"sz_t_152b5031": {
+"gain": 1.44
+},
+"sz_t_106a924f": {
+"gain": 1.28
+},
+"sz_t_7fd10c0a": {
+"gain": 1.78
+},
+"sz_t_9c94e43b": {
+"gain": 1.9
+},
+"sz_t_31e2ac86": {
+"gain": 1.9
+},
+"sz_seg_plaza": {
+"gain": 2.06
+},
+"sz_exc_178": {
+"gain": 1.5
+},
+"sz_t_e9b360b1": {
+"gain": 1.9
+},
+"sz_t_7e620003": {
+"gain": 1.79
+},
+"sz_xincheng_cbd": {
+"gain": 1.85
+},
+"sz_t_a91e3e2d": {
+"gain": 1.33
+},
+"sz_t_0ce0f396": {
+"gain": 1.48
+},
+"sz_lenovo_houhai": {
+"gain": 2.14
+},
+"sz_t_d602c089": {
+"gain": 1.25
+},
+"sz_t_49a53b25": {
+"gain": 1.37
+},
+"sz_t_105ccee0": {
+"gain": 1.9
+},
+"sz_t_f7ac78ab": {
+"gain": 1.64
+},
+"sz_t_e3b6b044": {
+"gain": 1.42
+},
+"sz_stock_exchange": {
+"gain": 2.4
+},
+"sz_t_2a721db8": {
+"gain": 1.19
+},
+"sz_t_895b5e5c": {
+"gain": 1.9
+},
+"sz_t_8303985f": {
+"gain": 1.9
+},
+"sz_dji_sky_city": {
+"gain": 2.31
+},
+"sz_t_000624fb": {
+"gain": 1.9
+},
+"sz_t_12d813da": {
+"gain": 1.9
+},
+"sz_t_fc66e3d4": {
+"gain": 1.69
+},
+"sz_t_6f5ec51d": {
+"gain": 1.9
+},
+"sz_t_f27872b2": {
+"gain": 1.9
+},
+"sz_t_46a066bb": {
+"gain": 1.9
+},
+"sz_t_dfd617d1": {
+"gain": 1.34
+},
+"sz_tianyin": {
+"gain": 1.72
+},
+"sz_t_130d3364": {
+"gain": 1.26
+},
+"sz_t_2f6ab6e7": {
+"gain": 1.21
+},
+"sz_t_8b2441d2": {
+"gain": 1.4
+},
+"sz_t_04ce5d20": {
+"gain": 1.55
+},
+"sz_t_7f826713": {
+"gain": 1.19
+},
+"sz_t_aafb8d07": {
+"gain": 1.7
+},
+"sz_t_2e94125c": {
+"gain": 1.79
+},
+"sz_t_8b9c5fa5": {
+"gain": 1.9
+},
+"sz_t_5e7405be": {
+"gain": 1.17
+},
+"sz_t_f1834319": {
+"gain": 1.9
+},
+"sz_t_ec4072f2": {
+"gain": 1.28
+},
+"sz_energy_hq": {
+"gain": 2.4
+},
+"sz_qh_talent_b": {
+"gain": 2.4
+},
+"sz_t_aa00a725": {
+"gain": 1.9
+},
+"sz_t_3aa59b05": {
+"gain": 1.9
+},
+"sz_t_06a1c3fd": {
+"gain": 1.67
+},
+"sz_t_6735e2a8": {
+"gain": 1.77
+},
+"sz_t_0e131985": {
+"gain": 1.68
+},
+"sz_crland_hq": {
+"gain": 2.4
+},
+"sz_t_a67b9f63": {
+"gain": 1.9
+},
+"sz_t_0fd0fbec": {
+"gain": 1.48
+},
+"sz_t_ff26c49f": {
+"gain": 1.27
+},
+"sz_t_87724595": {
+"gain": 1.35
+},
+"sz_t_15042c4f": {
+"gain": 1.48
+},
+"sz_t_7fb5add5": {
+"gain": 1.9
+},
+"sz_t_5424d06a": {
+"gain": 1.59
+},
+"sz_t_ac6410ef": {
+"gain": 1.5
+},
+"sz_t_bf9fb103": {
+"gain": 1.9
+},
+"sz_t_ba551d27": {
+"gain": 1.9
+},
+"sz_t_78382117": {
+"gain": 1.85
+},
+"sz_t_993e4441": {
+"gain": 1.9
+},
+"sz_t_ee378c74": {
+"gain": 1.61
+},
+"sz_t_9fb668ee": {
+"gain": 1.33
+},
+"sz_t_8a02cbe8": {
+"gain": 1.17
+},
+"sz_t_7a04464d": {
+"gain": 1.9
+},
+"sz_t_4f8031af": {
+"gain": 1.9
+},
+"sz_jiangsu": {
+"gain": 2.4
+},
+"sz_t_ea3a804a": {
+"gain": 1.9
+},
+"sz_t_385ee1a5": {
+"gain": 1.46
+},
+"sz_t_6a784777": {
+"gain": 1.9
+},
+"sz_t_96e10176": {
+"gain": 1.15
+},
+"sz_t_2dce7eee": {
+"gain": 1.2
+},
+"sz_t_145f2b79": {
+"gain": 1.41
+},
+"sz_t_ef61d611": {
+"gain": 1.9
+},
+"sz_t_6d768f4a": {
+"gain": 1.9
+},
+"sz_qh_54c7_n": {
+"gain": 2.4
+},
+"sz_t_ca7a9020": {
+"gain": 1.28
+},
+"sz_t_56040b23": {
+"gain": 1.9
+},
+"sz_t_11cdb66e": {
+"gain": 1.41
+},
+"sz_t_1e32f606": {
+"gain": 1.9
+},
+"sz_cmb_tower": {
+"gain": 2.4
+},
+"gz_tianhe_ellipse": {
+"gain": 1.18
+},
+"gz_canton_fair_westin": {
+"gain": 1.26
+},
+"gz_zhengjia_huanshi": {
+"gain": 2.2
+},
+"gz_tianying_east": {
+"gain": 2.06
+},
+"gz_gf_securities": {
+"gain": 1.25
+},
+"gz_rf_center": {
+"gain": 1.54
+},
+"gz_shangrila": {
+"gain": 1.22
+},
+"gz_pazhou_6ae": {
+"gain": 1.89
+},
+"fs_arena": {
+"gain": 1.49
+},
+"gz_nanfang_center": {
+"gain": 1.9
+},
+"gz_zhukong": {
+"gain": 2.13
+},
+"gz_ifp": {
+"gain": 1.46
+},
+"fs_huayi": {
+"gain": 1.3
+},
+"gz_gitic": {
+"gain": 2.2
+},
+"gz_tianhe_city": {
+"gain": 1.25
+},
+"gz_picc": {
+"gain": 1.72
+},
+"gz_igc": {
+"gain": 1.88
+},
+"fs_tv_tower": {
+"gain": 2.07
+},
+"gz_huayitai": {
+"gain": 1.37
+},
+"gz_rf_yinglong": {
+"gain": 1.19
+},
+"gz_pearl_river_intl": {
+"gain": 1.43
+},
+"gz_pazhou_2bf": {
+"gain": 1.19
+},
+"fs_poly_dongping_b": {
+"gain": 1.28
+},
+"gz_quanqiutong": {
+"gain": 1.34
+},
+"gz_gtland_autumn": {
+"gain": 2.2
+},
+"fs_cm_land_1": {
+"gain": 1.99
+},
+"fs_cm_land_3": {
+"gain": 1.31
+},
+"gz_gtland_summer": {
+"gain": 1.18
+},
+"gz_baietan_250": {
+"gain": 1.31
+},
+"fs_qdh_1": {
+"gain": 2.02
+},
+"fs_qdh_169": {
+"gain": 2.2
+},
+"gz_chuangzhan": {
+"gain": 1.19
+},
+"fs_qdh_twin170": {
+"gain": 1.21
+},
+"gz_xinzhongguo": {
+"gain": 1.78
+},
+"gz_zhongjing_a": {
+"gain": 1.88
+},
+"gz_poly_center": {
+"gain": 1.66
+},
+"gz_southern_securities": {
+"gain": 1.32
+},
+"gz_tianhe_48f": {
+"gain": 1.92
+},
+"gz_xinde": {
+"gain": 2.2
+},
+"gz_tv_tower_guangdong": {
+"gain": 1.32
+},
+"gz_wanling_yide": {
+"gain": 1.57
+},
+"gz_gaosheng": {
+"gain": 2.2
+},
+"gz_huanju": {
+"gain": 1.99
+},
+"fs_poly_dongping_a": {
+"gain": 2.2
+},
+"gz_sinopec": {
+"gain": 2.2
+},
+"gz_global_city_square": {
+"gain": 1.86
+},
+"gz_devcenter": {
+"gain": 2.2
+},
+"gz_museum": {
+"gain": 1.62
+},
+"gz_vipshop": {
+"gain": 2.2
+},
+"gz_gtland_winter": {
+"gain": 1.3
+},
+"gz_poly_skyline": {
+"gain": 1.23
+},
+"gz_hengda_huanshi": {
+"gain": 1.32
+},
+"gz_gtland_spring": {
+"gain": 1.58
+},
+"gz_poly_parcel5_a": {
+"gain": 1.26
+},
+"gz_grand_hyatt": {
+"gain": 1.17
+},
+"gz_sys_hospital": {
+"gain": 2.01
+},
+"gz_tv_tower_guangzhou": {
+"gain": 2.2
+},
+"gz_garden_hotel": {
+"gain": 1.29
+},
+"gz_wansheng": {
+"gain": 1.76
+},
+"gz_ccb": {
+"gain": 1.4
+},
+"gz_huaxia_hotel": {
+"gain": 2.2
+},
+"gz_shamian": {
+"gain": 1.61
+},
+"gz_star_river_center": {
+"gain": 2.2
+},
+"gz_poly_parcel5_b": {
+"gain": 2.2
+},
+"gz_asia_intl_hotel": {
+"gain": 2.2
+},
+"gz_renfeng": {
+"gain": 1.59
+},
+"gz_zhonghe": {
+"gain": 1.57
+},
+"gz_yuecaimei": {
+"gain": 1.42
+},
+"gz_pazhou_6b2": {
+"gain": 1.52
+},
+"gz_oppein": {
+"gain": 1.48
+},
+"gz_bank_of_guangzhou": {
+"gain": 1.95
+},
+"fs_qdh_230_e": {
+"gain": 1.17
+},
+"gz_tianhe_twin": {
+"gain": 2.2
+},
+"fs_jinhai": {
+"gain": 2.2
+},
+"dg_rcb": {
+"gain": 2.2
+},
+"gz_evergrande_center": {
+"gain": 1.31
+},
+"gz_gmb_chamber": {
+"gain": 1.89
+},
+"gz_itc": {
+"gain": 1.49
+},
+"gz_zhonghui": {
+"gain": 1.54
+},
+"gz_wansheng_a": {
+"gain": 1.73
+},
+"gz_mayors": {
+"gain": 1.61
+},
+"gz_trendy_hq": {
+"gain": 1.6
+},
+"gz_citic_plaza": {
+"gain": 2.2
+},
+"gz_customs": {
+"gain": 1.19
+},
+"gz_xiaomi": {
+"gain": 2.2
+},
+"gz_yaozhong": {
+"gain": 1.25
+},
+"gz_gdb": {
+"gain": 1.2
+},
+"gz_telecom_plaza": {
+"gain": 1.7
+},
+"gz_telecom_tianhe": {
+"gain": 2.2
+},
+"fs_qdh_162": {
+"gain": 2.2
+},
+"dg_metro": {
+"gain": 1.79
+},
+"gz_chuangju": {
+"gain": 1.59
+},
+"fs_jianfa": {
+"gain": 2.2
+},
+"gz_poly_intl_plaza": {
+"gain": 1.5
+},
+"gz_znt_south_tower": {
+"gain": 1.24
+},
+"gz_langham": {
+"gain": 2.2
+},
+"fs_qdh_170": {
+"gain": 1.24
+},
+"gz_gaozhi": {
+"gain": 2.2
+},
+"gz_gie_tower": {
+"gain": 2.2
+},
+"gz_taikoo_hui": {
+"gain": 1.48
+},
+"gz_chengjian": {
+"gain": 1.82
+},
+"gz_ctf": {
+"gain": 2.2
+},
+"gz_times_property": {
+"gain": 1.74
+},
+"gz_fengxing": {
+"gain": 2.2
+},
+"gz_rf_yingtong": {
+"gain": 1.39
+},
+"gz_tianying_west": {
+"gain": 1.46
+},
+"gz_gdtv_centre": {
+"gain": 2.2
+},
+"gz_foreign_trade": {
+"gain": 1.91
+},
+"gz_xinyu": {
+"gain": 2.2
+},
+"gz_huanmao": {
+"gain": 1.7
+},
+"dg_civic": {
+"gain": 1.74
+},
+"dg_itc_t1": {
+"gain": 1.59
+},
+"gz_banghua": {
+"gain": 1.3
+},
+"gz_zhongtai": {
+"gain": 1.76
+},
+"gz_pearl_river_tower": {
+"gain": 1.29
+},
+"dg_itc_t3": {
+"gain": 1.22
+},
+"gz_fosun": {
+"gain": 2.09
+},
+"gz_gac": {
+"gain": 1.29
+},
+"gz_grandview": {
+"gain": 2.2
+},
+"gz_rf_46f": {
+"gain": 1.28
+},
+"gz_ifc": {
+"gain": 1.16
+},
+"gz_rf_new": {
+"gain": 2.2
+},
+"fs_qdh_3": {
+"gain": 2.2
+},
+"gz_fortune_century": {
+"gain": 1.81
+},
+"gz_lifung": {
+"gain": 2.2
+},
+"gz_tianlun": {
+"gain": 1.39
+},
+"gz_gwm": {
+"gain": 1.21
+},
+"gz_tianhe_curved": {
+"gain": 1.47
+},
+"gz_dongzhao": {
+"gain": 1.67
+},
+"gz_poly_parcel5_c": {
+"gain": 1.43
+},
+"mo_grand_lisboa": {"own": 1.7, "led": [1.0, 0.24, 0.10], "led_to": 48, "wash": [0.12, 0.085, 0.045]},
+"mo_hotel_lisboa": {"own": 1.8, "wash": [0.12, 0.085, 0.045]},
+"mo_wynn_macau": {"own": 1.75, "wash": [0.12, 0.085, 0.045]},
+"mo_mgm_macau": {"own": 1.6, "wash": [0.12, 0.085, 0.045]},
+"mo_galaxy": {"own": 1.7, "wash": [0.12, 0.085, 0.045]},
+"mo_venetian": {"own": 1.75, "wash": [0.12, 0.085, 0.045]},
+"mo_four_seasons": {"own": 1.6, "wash": [0.12, 0.085, 0.045]},
+"mo_parisian": {"own": 1.9, "wash": [0.12, 0.085, 0.045]},
+"mo_londoner": {"own": 1.8, "wash": [0.12, 0.085, 0.045], "face": [0.15, 0.092, 0.032]},
+"mo_studio_city": {"own": 1.8, "wash": [0.12, 0.085, 0.045], "face": [0.1, 0.075, 0.045]},
+"mo_city_of_dreams": {"own": 1.5, "wash": [0.08, 0.075, 0.07]},
+"mo_wynn_palace": {"own": 1.75, "wash": [0.12, 0.085, 0.045]},
+"mo_mgm_cotai": {"own": 1.6, "wash": [0.12, 0.085, 0.045]},
+"mo_grand_lisboa_palace": {"own": 1.8, "wash": [0.12, 0.085, 0.045]},
+"mo_starworld": {"own": 1.4},
+"mo_sands": {"own": 1.5, "wash": [0.12, 0.085, 0.045]}
 }

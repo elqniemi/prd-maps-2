@@ -29,7 +29,7 @@ Procedural 3D models of real buildings. Code `src/landmarks_gz`, output `data/mo
 
 ## Known inaccuracies
 - Table-driven towers (m_03, m_08, m_09): outline and height are real, but facade grid, colour family, mechanical bands and crown shape are generic choices, not taken from drawings or photographs.
-- Rooftop units, containers, port cranes and stands are placed by rule.
+- Rooftop units, port cranes and stands are placed by rule.
 - Unnamed towers carry neutral names (place + floors or height); names are not verified.
 - Fins and mullions: spacing follows real order of magnitude; IFC, CTF and Canton Tower lattice counts follow published figures (30-column diagrid, 24 columns / 46 rings).
 - Changdi front: floors mapped, storey heights and ornament simplified. Customs House height 31.85 m published.

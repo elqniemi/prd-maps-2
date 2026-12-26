@@ -1,0 +1,5 @@
+# newsheet.sh sheet...   complete city sheets into out/tiles/city_new, day + night: base (middle first), then cut. A file data/tmp_renderer/STOP_<sheet> ends the run after the tiles in work (kill of the renderer: finished tiles stay)
+T=/home/user/prd-atlas/data/tmp_renderer; cd /home/user/prd-atlas; export ATLASR_MAXMB=2600
+( while kill -0 $$ 2>/dev/null; do sleep 150; python3 src/renderer/cache_limit.py 2000 >/dev/null; done ) &   # prepared models stay below 2 GB during the run
+for g in "$@"; do for k in ${STAGES:-b c}; do python3 src/renderer/cache_limit.py 1000; [ -f $T/s2_${g}_$k.json ] || continue; [ -f $T/STOP_$g ] && { echo "stopped before $g $k"; exit 4; }; [ $(df --output=avail -m /home | tail -1) -lt ${MIN_MB:-6500} ] && { echo "disk below ${MIN_MB:-6500} MB, stopped before $g $k"; exit 3; }
+  SLOT_MEM=3400 THREADS=${THREADS:-auto} bash src/common/slot.sh src/renderer/grid.sh $T/s2_${g}_$k.json $T/s2_${g}_$k.log ${BIN:-$T/atlasr_hz}; echo "$g $k rc $? $(date +%T)"; done; echo "SHEET_DONE $g"; done; echo ALL_DONE

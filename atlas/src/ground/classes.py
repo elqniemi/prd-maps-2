@@ -29,6 +29,7 @@ def area_class(k,t):
         if le=='garden' and (l in('residential',)): c=34
         if le=='pitch': c=5 if (s.split(';')[0] in('soccer','rugby','rugby_union','baseball','softball','cricket','american_football','hockey','field_hockey','golf','gateball','archery','multi','') and g('surface') not in('concrete','asphalt','tartan','acrylic','paved')) else 6
         if le=='track' and g('surface') in('grass','dirt','sand'): c=30
+        if le=='track' and s.split(';')[0].strip() in('horse_racing','equestrian') and g('surface') not in('asphalt','concrete','paved','paving_stones','tartan','acrylic','rubber'): c=12 if g('surface') in('sand','dirt','earth') else 3   # racecourse: mown turf, not a running track
         if le=='swimming_pool' and g('covered')=='yes': c=0
         if c: return c
     if mm:

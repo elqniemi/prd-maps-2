@@ -35,7 +35,7 @@ of them changed; the tracer deletes old tiles by itself when the stamp of the sc
 ## Night light data (data/derived)
 Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in lumen; intensity = power/π/60 for a cut-off lamp.
 - `night_30.tif` f4, nW cm⁻² sr⁻¹: mean of five cloud-free monthly composites (Oct 2024 – Feb 2025).
-- `lights.npy` 4,459,472 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
+- `lights.npy` 4,446,205 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
   kinds: 0 street, 2 pitch, 3 airport, 4 port, 6 beacon, 9 rail platform.
   q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,363 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
   Roads without a `lit` tag burn in sections of about 300 m (200–425 m, cut at crossings where there is one), and only where the mean radiance of the section reaches 1.0 to 1.3 nW; `lit=yes` always, `lit=no` never.
@@ -55,6 +55,13 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Undergrowth and scrub fill mapped woodland between the trees near the camera (generated, q 3).
 - People and close-range vehicles come from `src/views/people.py` and `vehicles.py`; people within 95 m stand at least 0.9 m apart, no figure twice among the five nearest neighbours, children about one in fourteen; no vehicle on tram lanes within 60 m, no person within 2.6 m of tram rails, no lorry within 120 m of a street-level camera.
 - Mainland and Macau, and Hong Kong roads without survey: mapped centre lines; kerbs, lane lines and railings by rule (q 3).
+- Crossings (`crossings()` in `build_scene.py`): yellow bars of the survey, elsewhere the box of the mapped crossing. People walk across there, no vehicle stands there. Between two opposing carriageways nobody walks, except a few on a refuge island at a crossing.
+- Curved walls (`walldir.py bays`): a chain of narrow facets that turns step by step is cut into bays of about 3 m, one window each. The division is a rule (q 3), the wall itself is from the official model. The wall is shaded as a true curve, not facet by facet; small round corners without windows as well.
+- Near official walls carry fine detail by rule (q 3): mosaic joints, floor lines, stains, drain pipes, window cages, laundry racks.
+- Mosaic joints (45 mm) are uneven in tone and fade out where a tile covers less than about 3 pixels.
+- Name plates that the survey places in a railing stand 0.32 m clear of it, on their own side or on the side of the camera.
+- Names that the picture edge, a neighbouring house or a larger board would cut are left out as a whole. Names that consist only of "Branch", "Shop", "Store" or "Office" are not lettered.
+- Port (`portitems.py`): containers, ships, cargo and craft of `port_items.npy`. Cabin lights are a rule (q 3): about one craft in three, uneven in strength.
 - Rule everywhere (q 3): people, vehicles, small roof parts.
 
 ### What is real and what is a rule
@@ -66,13 +73,14 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Lamps: Hong Kong rule lamps are 95 % LED (Highways Department); posts of the rule stand at irregular distances; lamps over open water without bridge, pier or breakwater are dropped. On mainland river fronts in bright, paved districts a row of low
   promenade lamps is added by rule (q 3).
 - Photographed walls of the Hong Kong models: `curtain.py` decides per facade strip whether it is curtain glass (lit floors in whole bays) or a wall with single windows (the photograph shows where they are). Which rooms are lit is generated. On photographed walls that are not curtain glass, only what looks like a window lights up.
-- 15 rooftop and waterfront signs around Victoria Harbour (`src` harbour) come from the list of harbour signs in the user's own Hong Kong project (docs/hktwin.md): host building, side, size, name; plain lettering. q 2 documented, q 3 inferred.
+- 15 rooftop and waterfront signs around Victoria Harbour (`src` harbour) come from the list of harbour signs in the Hong Kong project (docs/hktwin.md): host building, side, size, name; plain lettering. q 2 documented, q 3 inferred.
 - Colour temperature of mainland and Hong Kong street lamps is not published per lamp: rule by road class (q 2).
 - Which window is lit, rooms, curtains, air conditioners, laundry, vehicles, positions of vessels and roof plant are generated (q 3).
 - Façade lighting of landmarks belongs to the landmark modules (field `e` of the meshes, sources in their documents).
 
 ### Flags of signs, light on water
-- Flags: 1 two-sided, 2 upright lettering, 8 free letters, 16 own light front, 32 advertising panel, 64 wall pattern whose cells are drawn only where a building stands within 45 m behind.
+- Flags: 1 two-sided, 2 upright lettering, 8 free letters, 16 own light front, 32 advertising panel, 64 wall pattern whose cells are drawn only where a building stands within 45 m behind, 128 pure light pattern (invisible by day).
+- `fronts_rule.json`: light walls that really exist but whose picture is by rule. So far the media wall of M+: place and size from the model, slow blue and pink colour field invented.
 - Light fronts of `fronts.json` stand in front of the walls. On stepped towers they follow one flat plane.
 - Shadow rays from water end at a random point up to 14 m beside the lamp and ignore everything within the last 6 m. A real lamp group is wider than the point that stands for it; without this rule one mast draws a hard dark wedge over the glitter. Buildings, piers and ships still shade.
 - Wall region 3 is the Hong Kong home with drawn air conditioners and their shadow, region 4 the first storeys above shops (offices, clinics, schools; which rooms are lit is by rule).
@@ -147,7 +155,7 @@ Single measurements on a shared machine with changing load; no series, no contro
 - Lettering: Noto Sans CJK and Noto Serif CJK, SIL OFL 1.1. Character conversion: OpenCC, Apache 2.0.
 - Light levels: Highways Department says about 95 % of road lamps are LED (March 2025); Futian show on 43 buildings only on Friday, Saturday and holidays (sz.gov.cn, post_10423574), so views show steady lighting.
 
-- Harbour signs, façade and weathering ideas: the user's own project `generated-hk-twin-game` (docs/hktwin.md); no artwork taken over.
+- Harbour signs, façade and weathering ideas: the project `generated-hk-twin-game` (docs/hktwin.md); no artwork taken over.
 - Hong Kong street survey: Highways Department, Transport Department, Lands Department, Leisure and Cultural Services Department (HKSAR), as processed in docs/ground.md.
 
 ## Hosts that were not reachable
@@ -160,4 +168,12 @@ Before this step only heights were compared, so a sign could hang in the air whe
 - Rooftop letters: 1,301 taken out whose text is no hotel, office or block name (open place lists also hold estates, rooms, travel notes), 196 second boards at one identical place. 83 official roof boards carry no text any more: it was only a guess from the shops in the house.
 - Aviation beacons (`beacon_tops.py`): of 2,244, 813 moved to the real top of their building, 2 off (the model there is 23 m high).
 - Light on landmark models is part of the mesh: 53,625 lit pieces in 513 models tested, 8 stand more than 2 m from the rest (hk_wong_tai_sin 5, gz_guangzhou_station, mo_grand_lisboa, sz_mocape).
+- Dark country (`src/lumen/dark.py`, 26 Dec 2026): no lamps by rule (q 2) on service roads, footways, paths and steps inside country parks, nature reserves and woodland or scrub over 20 ha (OSM outlines), unless a building stands within 40 m or OSM says lit=yes. 13,267 lamps removed; surveyed posts stay. Rows were taken out and `lights_tiles.npy` and `lights_changed_walls.npy` renumbered; the old row numbers of the removed lamps are in `lights_dropped_rows.npy` (new = old - searchsorted(dropped, old)).
 - Lists: `signs_changed_walls.npy`, `lights_changed_walls.npy`; old rows in `data/backup/signs_1226`. After a new run of `signs.py`: `sign_walls.py check`, then `write`, then `beacon_tops.py write` (needs `lights.py` output).
+
+## Repaired ground in Hong Kong (26 Dec 2026)
+`dem_hk5.tif` was repaired at 20:14 UTC, so lamps and signs made before stood at old heights. `src/lumen/ground_shift.py` corrected them once (marker, old and new heights: `data/derived/ground_shift_1226.npz`; row order and numbers unchanged).
+- Lamps on ground that changed by more than 1 m: 6,497. At grade (5,089) they stand on the 5 m ground with their own mast height; heads were 20 m under to 24 m above the ground (1 and 99 %), now 3 to 17 m above. 436 others (platforms, masts, some lamps) moved with the ground, 3 aviation beacons with their building, 937 on road decks stay.
+- Signs: 309 on 151 footprint buildings moved with the base of the building. Photo tiles and Hong Kong models have fixed heights, so their signs stay. 22 signs lie behind the slope of an uphill wall and are not seen.
+- A new run of `lights.py` and `signs.py` reads the repaired ground itself; `ground_shift.py` is then not needed.
+- Outside Hong Kong the ground was repaired at 23:24 UTC (shores of lakes, rivers and the sea). `src/lumen/ground_shift_main.py` did the same there: 4,573 lamps on changed ground, 389 on road decks and 35 others (mostly navigation lights at sea level) stay, 612 got the mast height of their road class because their old base came from a neighbouring 30 m cell; 3 signs moved with their house. List: `data/derived/ground_shift_main_1226.npz`.

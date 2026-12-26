@@ -44,13 +44,15 @@ def street(c):
     RT=shapely.STRtree(c['RN']) if c['RN'] else None
     inwood=shapely.contains_xy(shapely.Polygon([np.array(ll2xy(*q_),float)-O[:2] for q_ in V['woodpoly']]),x,y) if 'woodpoly' in V else np.zeros(len(x),bool)   # no lit shelter in a wood that is dark at night
     if RT is not None:
+        SP=[]
         for ms,q in(('shelter',near&(((cl==28)&(A['sub']==1))|(cl==36))&(d<900)&~inwood),('stop',near&(cl==28)&(A['sub']!=1)&(d<700))):
-            for i in np.nonzero(q)[0]:
+            for i in np.nonzero(q)[0][np.argsort(d[q],kind='stable')]:
+                if ms=='stop' and any((x[i]-a_)**2+(y[i]-b_)**2<400 for a_,b_ in SP): continue   # one pole for the lines that stop side by side
                 p=shapely.Point(x[i],y[i]); g=c['RN'][RT.nearest(p)]; s=g.project(p); a=np.array(g.interpolate(s).coords[0]); b=np.array(g.interpolate(min(s+3,g.length)).coords[0])-np.array(g.interpolate(max(s-3,0)).coords[0]); l=np.hypot(*b); v=np.array([x[i],y[i]])-a; m=np.hypot(*v)
                 if l<.1 or m>30: continue
                 b/=l; o=np.array([-b[1],b[0]]); sg=1 if v@o>0 else -1; w=float(c['liw'][c['RP'][RT.nearest(p)]])/2; t=max(m,w+1.6)*sg; q_=a+o*t; r=np.arctan2(b[1],b[0])+(0 if sg>0 else np.pi)
                 if c['bldmask'](q_[:1],q_[1:])[0]: continue
-                inst(np.array([[*q_,zat(q_[0],q_[1])[0]]]),r,1,1,ix(ms),i%991); n[ms]=n.get(ms,0)+1
+                inst(np.array([[*q_,zat(q_[0],q_[1])[0]]]),r,1,1,ix(ms),i%991); n[ms]=n.get(ms,0)+1; SP.append((x[i],y[i])) if ms=='stop' else None
     for x_,y_,a,*_ in c['ENT']: inst(np.array([[x_,y_,zat(x_,y_)[0]]]),np.radians(a),1,1,ix('entrance'),1); n['exits']=n.get('exits',0)+1
     k=np.nonzero(near&((cl==22)|(cl==3))&(d<1800))[0]
     if len(k):
@@ -102,8 +104,27 @@ def street(c):
         for h in(.55,1.08): obox(np.c_[a[:,:2],z+h],np.c_[np.full(m,1.),np.full(m,.025),np.full(m,.025)],a[:,2],a[:,3],g)
         for t in(-1.,-.5,0.,.5): r_=.03 if t==-1. else .012; obox(np.c_[a[:,0]+a[:,2]*t,a[:,1]+a[:,3]*t,z+.55],np.c_[np.full(m,r_),np.full(m,r_),np.full(m,.55)],a[:,2],a[:,3],g)
         n['railings']=m
+    XG=c.get('XING') or []
+    if XG and V.get('crowd',1.)>0: # people on the crossings, most of them walking across
+        for g in shapely.get_parts(XG[0]):
+            q_=g.centroid
+            if g.area<8 or np.hypot(q_.x-C[0],q_.y-C[1])>ped: continue
+            r_=np.array(g.minimum_rotated_rectangle.exterior.coords); e_=np.diff(r_,axis=0)[:2]; l_=np.hypot(*e_.T); j_=int(l_.argmax()) if l_.max()>1.3*l_.min() else 0
+            if RT is not None: # across the road
+                w_=c['RN'][RT.nearest(q_)]; s_=w_.project(q_); t_=np.array(w_.interpolate(min(s_+2,w_.length)).coords[0])-np.array(w_.interpolate(max(s_-2,0)).coords[0]); an=np.arctan2(t_[1],t_[0])+np.pi/2
+            else: an=np.arctan2(e_[j_][1],e_[j_][0])
+            m=rn.poisson(g.area*.03*min(V.get('crowd',1.),4.)**.7); x0,y0,x1,y1=g.bounds; Q=np.c_[rn.uniform(x0,x1,m*3),rn.uniform(y0,y1,m*3)]; Q=Q[shapely.contains_xy(g,Q[:,0],Q[:,1])][:m]; pe.append(np.c_[Q,an+np.where(rn.random(len(Q))<.5,0,np.pi)+rn.normal(size=len(Q))*.15])
     if pe:
-        a=np.concatenate(pe); d_=np.hypot(a[:,0]-C[0],a[:,1]-C[1]); m=infr(a[:,0],a[:,1],5.)&(d_<ped)&(d_>V.get('peoplefrom',12.))&~c['bldmask'](a[:,0],a[:,1]); g=c['gcls'](a[:,0],a[:,1]); m&=(g!=1)&((g!=2)|(rn.random(len(a))<.06)); m&=(c['TRK'].query(a[:,:2])[0]>2.6) if c.get('TRK') is not None else True; a,d_=a[m],d_[m]; m=apart(a[:,:2],d_,95.,.9); a,d_=a[m],d_[m]; j=rn.random(len(a)); nr=d_<95; fg=figures(a[:,:2],nr,j<.4,rn,ix); s=rn.uniform(.93,1.06,len(a)); inst(np.c_[a[:,:2],zat(a[:,0],a[:,1])+.008],a[:,2],s,s,np.where(nr,fg,np.where(j<.4,ix('person0'),ix('person1'))),rn.integers(0,2**31,len(a))); n['people']=len(a)
+        a=np.concatenate(pe); d_=np.hypot(a[:,0]-C[0],a[:,1]-C[1]); m=infr(a[:,0],a[:,1],5.)&(d_<ped)&(d_>V.get('peoplefrom',12.))&~c['bldmask'](a[:,0],a[:,1]); g=c['gcls'](a[:,0],a[:,1]); onx=shapely.contains_xy(XG[0],a[:,0],a[:,1]) if XG else np.zeros(len(a),bool); nrx=shapely.contains_xy(XG[1],a[:,0],a[:,1]) if XG else onx
+        mid=np.zeros(len(a),bool) # strip between two carriageways: nobody walks there
+        if RT is not None:
+            RNA=np.array(c['RN'],object); Wd=np.array([float(c['liw'][i])/2 for i in c['RP']]); Kd=np.array([int(c['lic'][i]) for i in c['RP']]); P_=shapely.points(a[:,:2]); i_,j_=RT.query(P_,predicate='dwithin',distance=16.); ok=~np.isin(Kd[j_],(8,10,7,6)); i_,j_=i_[ok],j_[ok]
+            q_=shapely.line_interpolate_point(RNA[j_],shapely.line_locate_point(RNA[j_],P_[i_])); vx,vy=shapely.get_x(q_)-a[i_,0],shapely.get_y(q_)-a[i_,1]; l_=np.maximum(np.hypot(vx,vy),1e-3); ok=l_<Wd[j_]+4.5; i_,vx,vy=i_[ok],(vx/l_)[ok],(vy/l_)[ok]; sx,sy,nn_=np.zeros(len(a)),np.zeros(len(a)),np.zeros(len(a)); np.add.at(sx,i_,vx); np.add.at(sy,i_,vy); np.add.at(nn_,i_,1); mn=np.ones(len(a))
+            o_=np.argsort(i_,kind='stable'); i_,vx,vy=i_[o_],vx[o_],vy[o_]; st_=np.r_[0,np.nonzero(np.diff(i_))[0]+1,len(i_)]
+            for u_,w_ in zip(st_[:-1],st_[1:]):
+                if w_-u_>1: V_=np.c_[vx[u_:w_],vy[u_:w_]]; mn[i_[u_]]=(V_@V_.T).min()
+            mid=mn<-.6
+        m&=(g!=1)&(((g!=2)&~mid)|onx|(mid&nrx&(rn.random(len(a))<.35))); m&=(c['TRK'].query(a[:,:2])[0]>2.6) if c.get('TRK') is not None else True; a,d_=a[m],d_[m]; FG=float(V.get('figures',95)); m=apart(a[:,:2],d_,FG,.9); a,d_=a[m],d_[m]; j=rn.random(len(a)); nr=d_<FG; fg=figures(a[:,:2],nr,j<.4,rn,ix); s=rn.uniform(.93,1.06,len(a)); inst(np.c_[a[:,:2],zat(a[:,0],a[:,1])+.008],a[:,2],s,s,np.where(nr,fg,np.where(j<.4,ix('person0'),ix('person1'))),rn.integers(0,2**31,len(a))); n['people']=len(a)
     # roof clutter: tanks, ducts, small plant, water pipes on flat roofs seen from above
     r=c['roofs']; m=np.nonzero(r['flat']&(r['bd']<V.get('clutter',700.))&(r['H']>5)&(r['H']+r['zb']<V.get('_camz',1e9))&(r['area']>45))[0]; ob=[]; mats=[pm(hx(q)) for q in(0xb9bcbb,0x8e9496,0xc9c4b6,0x6f7a7e,0x9b6b4e,0xd8d8d4)]
     for i in m:

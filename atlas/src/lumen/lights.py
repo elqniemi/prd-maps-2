@@ -96,6 +96,17 @@ if __name__=='__main__':
         i=np.nonzero(I['cls']<=17)[0]; v=np.repeat(I['v0'][i].astype('i8')-np.r_[0,np.cumsum(I['nv'][i].astype('i8'))[:-1]],I['nv'][i])+np.arange(int(I['nv'][i].astype('i8').sum())); return v,np.round(V[v,0]*10.).astype('i8')*(1<<32)+np.round(V[v,1]*10.).astype('i8')
     vi_,ky=keys(IA); ky.sort(); vi_,q=keys(I); X=np.zeros(len(V),np.bool_); X[vi_]=np.searchsorted(ky,q,'right')-np.searchsorted(ky,q,'left')>1; print('crossing vertices',int(X.sum()),'of',len(vi_)); del vi_,ky,q,IA
     q=(I['v0'],I['nv'],I['cls'],I['width'],I['flags'],I['seed'],lit,V,X,SP,dem,vi,reg,X0,Y1); a=np.zeros(road(*q,np.zeros(1,DT),PAL,False),DT); road(*q,a,PAL,True); print('rule lamps',len(a),time.time()-t0,flush=True)
+    import dark; j=np.isin(I['cls'],dark.CLS)&(lit!=1); q=(I['v0'][j],I['nv'][j],I['cls'][j],I['width'][j],I['flags'][j],I['seed'][j],lit[j],V,X,SP,dem,vi,reg,X0,Y1); b=np.zeros(road(*q,np.zeros(1,DT),PAL,False),DT); road(*q,b,PAL,True); k=dark.drop(a,b); print('lamps in dark country left out',int(k.sum()),'of',len(b),flush=True)
+    if 'dark' in sys.argv:   # the same rule on finished tables
+        out={}
+        for n_ in(D,ST):
+            o=np.load(n_+'lights.npy'); k=dark.drop(o,b) if n_==D else np.isin(dark.key(o),out['k'])&(o['q']==2)&(o['kind']==0); out.setdefault('k',dark.key(o[k])); print(n_,len(o),'less',int(k.sum())); out[n_]=o[~k]
+            if n_==D: np.save(D+'../tmp_ground/lights_dropped.npy',o[k])
+        a=out[D]; k=((a['y']-EXTENT[1])/2000).astype(int).clip(0,119)*143+((a['x']-EXTENT[0])/2000).astype(int).clip(0,142); assert (np.diff(k)>=0).all(); c=np.bincount(k,minlength=120*143); t=np.stack([np.r_[0,np.cumsum(c)[:-1]],c],1).reshape(120,143,2).astype('i8')
+        if 'write' in sys.argv:
+            for n_,q_ in((D+'lights',a),(D+'lights_tiles',t),(ST+'lights',out[ST])): np.save(n_+'.tmp.npy',q_); os.replace(n_+'.tmp.npy',n_+'.npy')
+        sys.exit()
+    a=a[~k]
     E=[a]
     if not EDGE:   # neither strip touches Hong Kong
         # Hong Kong: official lamp posts (Highways Department) replace the rule on public roads

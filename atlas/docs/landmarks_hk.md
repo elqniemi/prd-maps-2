@@ -77,6 +77,35 @@ Kap Shui Mun 176; Stonecutters 224 stays, Tsing Ma cable sag, anchor heights and
 Tsing Ma, later change (views module): the loose lamp boxes beside the main cables are removed and the tower heads are plain light grey; `night.py` uses the common `cables` rule for it. After a rebuild from the official mesh run `tsing_ma_clean.py`.
 The index still gives the old triangle count (54,101; the file has 52,881); the value is information only.
 
+### More bridges and cable cars (26 Dec)
+`hk_bridges.py`, `hk_bridges2.py` (bridges), `cableways.py` (cable cars); input `data/raw/landmarks_hk/bridges_osm.json` and `aerialway.geojson` (OpenStreetMap, ODbL). Alignment and pier lines from OpenStreetMap, deck level from the road or rail layer, main dimensions from the
+sources below. **All of them were read as search summaries, not as the full papers.** Not published, hence estimated on every model: section sizes of ribs and truss members, stay and hanger spacing, colours of paint where not named.
+Build: `build.py '<regex>' --noprev`, `night.py '<regex>'`, then `src/views/nopier.py` (takes the generic deck and piers out of the picture there).
+
+| model | dimensions used | source | estimated |
+|---|---|---|---|
+| Cross Bay Bridge | main span 200 m, twin steel arches, footway and cycle track on the north side, opened Dec 2022 | AECOM, CEDD, HKIE, ICE paper "The construction of the Cross Bay Link bridge" | arches over 40 m high; lean 17 degrees, rib section, hanger spacing, shape of the V piers |
+| Tseung Kwan O Promenade Southern Bridge | about 150 x 6 m, 2024 | CEDD | arch form and rise, deck camber (q 2) |
+| Hoi Ying - Hoi Tat footbridge | 145 m, main span 111 m, 6 m wide, top 37 m, 2021 | Hong Kong Housing Authority | springing level, rib section |
+| Artist Square Bridge | span 73-79 m, total 94 m, deck 8 m, twin arch with Vierendeel web, 2021 | CEDD, Gammon, IABSE paper | arch rise, web spacing |
+| Rainbow Bridge, Shenzhen | tied arch 150 m, rise 1/4.5, two ribs of four 750 mm tubes, deck 23.5 m | Li Yong et al. 2002; Fuzhou University arch bridge list | light grey paint, truss depth |
+| Futian - Lok Ma Chau passenger bridge | one tower 72 m above and 18 m below the girder, 32 + 133.65 + 69.65 m, 16.5 m wide, two enclosed levels | China Railway Engineering Consulting; structurae.net | the 32 m span is put at the Shenzhen end (order of the published figures); girder level, number of stays |
+| Luoxi Bridge | two cable-stayed bridges 30 + 95 + 305 + 110 + 30 m, towers 125 m, 13 m wide each; old bridge 65 + 125 + 180 + 110 m | journal abstract, press | spans of the old bridge from general knowledge; position fitted to the river |
+| Dongping Waterway railway bridge | steel truss arch 85 + 286 + 85 m, two ribs | China Railway Siyuan papers 2011, 2015 | rise and truss depth; taken as the northern of two river crossings |
+| Second Hengqin Bridge | steel truss arch 100 + 400 + 100 m, crown about 90 m above water, 33.5 m wide | IABSE paper, Monash University database | truss depth |
+| Hengqin Bridge | one tower, two cable planes, 2 x 120 m, 31 m wide | maigoo.com; OpenStreetMap says suspension bridge | tower height 78 m (q 2) |
+| Pingsheng Bridge | self-anchored suspension bridge, one tower 143.38 m, main span 350 m | structurae.net | three columns, side of the tower, sag (q 2) |
+| Haixingang Bridge | 526 m, main span 250 m | Wikipedia list; OpenStreetMap: arch | plain tied arch, rise 1/5 (q 2) |
+| Bantian Bridge, two bridges on the Xinzhou River, arch bridge in Sha Tin, footbridge in Shenzhen Bay Park | mapped length and width | OpenStreetMap | one plain deck arch form for all (q 2) |
+| Ocean Park cable car | 252 round cabins, 17 masts, 1.5 km | Wikipedia; OpenStreetMap | mast heights from the terrain and cable clearance |
+| Ngong Ping 360 | 108 cabins, 8 towers with mapped heights | Wikipedia; OpenStreetMap | station halls simplified |
+| Guia, Macau SkyCab, Baiyun Mountain, Knight Valley (OCT East), Chimelong, Jingshan, Jinzhong, Qiushui, Jiujiang, Luofu, Gudou, Feitiancan, a hill in Heyuan | mapped lines, masts and stations | OpenStreetMap | cabin number and masts where none are mapped (Chimelong) |
+
+- **Not built:** Zhongshan Second Bridge. OpenStreetMap tags it as suspension bridge, no second source found. Footbridge at the Huangsha ferry pier (lies under the mapped pier building) and a second, 15 m long footbridge in Shenzhen Bay Park (its banks are missing in the land mask, it would stand alone in the water). Long concrete girder bridges (Zhujiang bridges, Tsing Yi bridges) stay the generic viaduct. Two goods cableways (OSM w667963861, w667963862) have no model.
+- Night: Cross Bay arches in the documented evening colours (blue to violet moment shown); all other bridges plain floodlight and lit parapets, not documented (q 2). Cable cars are dark except SkyCab: they close in the evening.
+- Tseung Kwan O Southern Bridge: the road layer gives wrong low levels in mid-channel (0.75-5.3 m); the model has its own camber.
+- Cross Bay Bridge: at the western approach the road layer puts the southern carriageway up to 3 m too low (items at x 57,540-57,720); the model deck covers it there, so its cars are hidden on about 70 m.
+
 ## Quality (own rating after viewing; 5 = like the real building at 1:1000)
 | group | rating |
 |---|---|
@@ -107,6 +136,7 @@ The index still gives the old triangle count (54,101; the file has 52,881); the 
 
 ## Blocked hosts (not used)
 - Macau night light, project pages: www.ledsmagazine.com, www.arc-magazine.com, www.acclaimlighting.com, www.ligman.com (name not resolved in this session; facts from search summaries).
+- Bridges: www.hkengineer.org.hk (Cross Bay Link article, https://www.hkengineer.org.hk/issue/vol49-june_2021/cover_story/), en.wikipedia.org (https://en.wikipedia.org/wiki/Cross_Bay_Link): name not resolved in this session; facts from search summaries.
 | host | dataset |
 |---|---|
 | 3d.map.gov.hk | download API of the 3D Visualisation Map |

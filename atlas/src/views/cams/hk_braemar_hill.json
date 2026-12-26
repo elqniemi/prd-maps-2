@@ -207,5 +207,6 @@
  "atlas": 16384,
  "near_night": 8,
  "soft_night": 5,
- "city_night": 0.9
+ "city_night": 0.9,
+ "ports": 0
 }

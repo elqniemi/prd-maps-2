@@ -1,5 +1,5 @@
 import struct,zlib,numpy as np
-R='/home/user/elqniemi/generated-hk-twin-game/data/terrain.hk'
+R='/home/user/generated-hk-twin-game/data/terrain.hk'
 def load():
     f=open(R,'rb'); n,=struct.unpack('<I',f.read(4)); D=list(struct.iter_unpack('<hhIII',f.read(16*n)))
     G=np.zeros((9728,12800+256),'f4'); K=np.zeros(G.shape,bool); bad=0
