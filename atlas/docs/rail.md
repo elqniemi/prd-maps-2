@@ -184,6 +184,22 @@ The Guangzhou link is not mapped up to Guangzhou Railway Station: its track runs
 - Hong Kong ground repaired on 26 Dec 2026, 20:14 UTC (docs/terrain.md). `reground.py` brings the ground column of the changed points and the height of the Peak Tram up to date without a rebuild; it is not part of the pipeline, a rebuild from `zprep.py` on reads the new ground itself.
   Peak Tram: smooth, always rising curve near the new ground between the two stations, estimated (q_z 2), at most 0.55 steep in the part recalculated. The 5 m official ground has jumps of 5 to 10 m along the line, so the track lies up to 6 m below and 8 m above it at single points (90 % within about 4 m).
   Report: `data/raw/rail/reground.json`. Other surface tracks, viaducts and tunnels keep their heights.
+- Ground outside Hong Kong repaired on 26 Dec 2026, 23:24 UTC. `reground_main.py IN OUT` brings the ground column up to date (1,892 points of `rail_phys` by more than 1 m, on viaducts with the rule for ground below decks) and shifts railways at grade by the mean ground change over 700 m, which is what `zsolve.py` would do.
+  Checked: 1,521 points with a ground change of more than 1 m within 7 m, of which 232 at grade, 614 in tunnel, 675 on viaducts, 8 portals; no tram, light rail or depot track at grade among them. Lowered: 1,300 points by at most 1.34 m, 25 of them by more than 1 m. Tunnels, viaducts and all of Hong Kong are unchanged.
+  Of the 232 points, 146 lay more than 1.7 m above or below the ground before and 147 after: conventional railways run level through hilly ground, and the terrain there knows no cuttings or embankments. 1 to 2 % of all railways at grade outside Hong Kong differ by 8 m or more for the same reason. The map draws an embankment where the track is higher and lays it on the ground where it is lower.
+  Report: `data/raw/rail/reground_main.json`; changed map tiles: `reground_main_tiles.json` (none in the overview or a city sheet, two in the wall grid).
+- Depth order at four interchanges in Guangzhou corrected on 27 Dec 2026 (`levelfix.py IN OUT`, after `reground_main.py`; not part of a full rebuild, run it again after one). The track layer in OSM had decided the order against the mapped platforms. Storeys now:
+
+  | station | upper | lower | evidence |
+  |---|---|---|---|
+  | Gongyuanqian | line 1, second storey, rail -5.6 m | line 2, third storey, -12.5 m | platform levels in OSM |
+  | Cultural Park | line 6, third storey, -18.9 m | line 8, fourth storey, -25.8 m | platform levels in OSM |
+  | Caihong Bridge | lines 11 and 13, second storey, -11.7 m | line 8, third storey, -18.6 m | platform level of line 8, platform layer of lines 11 and 13 in OSM; Wikipedia, read through a search |
+  | Jiahewanggang | lines 2 and 3, second storey, -5.1 m | line 14, third storey, -12.0 m | track layer in OSM and Wikipedia, read through a search; the mapped platform level of line 14 says second storey |
+
+  The order is supported by sources, the metres follow the storey rule (2 + 6.9 n below ground). Between the stations the tracks return to their old height on a smooth curve, at most 3.5 % steep; platforms of all other stations keep their height. The Guangzhou-Foshan extension under construction gives way at Caihong Bridge (up to 3.3 m). At the corrected crossings the rails lie 6 m or more apart.
+  In use since 27 Dec 2026, 02:51 UTC, together with the ground correction above.
+  Report: `data/raw/rail/levelfix.json`; 4,097 points with old and new height: `levelfix_points.tsv`; map tiles: `levelfix_tiles.json`.
 - Planned lines in Hong Kong: OSM draws South Island Line West and the East Kowloon line outside their one mapped tunnel as bridges, but the estimated heights ran through hills. `tunnelfix.py` (in the pipeline after `addlink.py`) makes a tunnel of every viaduct
   that lies more than 3 m in the ground on both tracks, with portals where the ground opens. Four places, 57 to 176 m long: SILW near 44415,-69400 (tunnel lengthened) and 44375,-69780, EKL near 55695,-65215 (tunnel lengthened) and 53700,-62665. These tunnels are estimated and differ from OSM; heights are unchanged.
   Left as viaduct: one of the two EKL tracks near 55625,-64290, up to 6.8 m in the ground over 120 m (the other track runs 30 m beside it, above ground). List: `data/raw/rail/tunnelfix.json`.

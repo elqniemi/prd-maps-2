@@ -31,7 +31,7 @@ if mode == 'verify':
     print(len(M), 'files listed,', bad, 'different,', miss, 'not here'); sys.exit(bad > 0)
 if mode == 'reset': put(old, T); os.path.exists(F) and os.remove(F); times(); sys.exit('token restored')
 put(old, R); open(F, 'w').write(R+'\n')
-for d in 'data/locks data/tmp_renderer data/tmp_lumen data/tmp_views data/tmp_carto data/tmp_ground data/work/stn data/work/lhk out/tiles out/final out/stations/raw out/views'.split(): os.makedirs(d, exist_ok=True)
+for d in 'data/locks/queue_12 data/locks/queue_s data/tmp_renderer data/tmp_lumen data/tmp_views data/tmp_carto data/tmp_ground data/work/stn data/work/lhk out/tiles out/final out/stations/raw out/views'.split(): os.makedirs(d, exist_ok=True)
 def link(a, b):   # the same download is used by both projects and lies here once
     if os.path.exists(a) and not os.path.lexists(b): os.makedirs(os.path.dirname(b), exist_ok=True); os.symlink(os.path.relpath(a, os.path.dirname(b)), b)
 for a, b in (('data/raw/osm/prd.osm.pbf', 'metro-map/data/prd.osm.pbf'), ('data/raw/terrain/ov_water.parquet', 'metro-map/data/ov_water.parquet'), ('data/raw/terrain/ov_division_area.parquet', 'metro-map/data/ov_division_area.parquet'), ('metro-map/data/ov_division.parquet', 'metro-map/v2/src/data/ov_division.parquet'), ('metro-map/data', 'metro-map/data/work/data')): link(a, b)

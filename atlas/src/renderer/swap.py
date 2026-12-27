@@ -1,10 +1,11 @@
-"""swap.py SHEET [--go]   Moves a finished city sheet from out/tiles/city_new into out/tiles/city: base, cut, bare, bare_cut. Without --go it only checks.
+"""swap.py SHEET [--tiles LIST.json] [--from FOLDER] [--go]   Moves a finished city sheet from out/tiles/city_new into out/tiles/city: base, cut, bare, bare_cut. Without --go it only checks.
 Conditions: every cut tile has the ribbon layers of net/ in net_cut/ too, every tile of the sheet has a night picture (and a day picture, new or old), every picture opens. Layers of a tile that the new drawing left empty are removed;
 an old cut tile that the new drawing left out is removed too. anchors.json takes the entries of this sheet from the new drawing. Tiles are moved one by one, pictures last, so an interrupted run can simply be started again."""
 import json, os, re, sys, glob
 from PIL import Image
-A = '/home/user/prd-atlas/'; N, O = A+'out/tiles/city_new/', A+'out/tiles/city/'; g = sys.argv[1]; go = '--go' in sys.argv; G = json.load(open(A+'src/carto/products/tiles.json'))['grids'][g]
+A = '/home/user/prd-atlas/'; N, O = A+'out/tiles/city_new/', A+'out/tiles/city/'; g = sys.argv[1]; go = '--go' in sys.argv; N = sys.argv[sys.argv.index('--from')+1].rstrip('/')+'/' if '--from' in sys.argv else N; G = json.load(open(A+'src/carto/products/tiles.json'))['grids'][g]
 al = [f'{c}_{r}' for r, a, b in G['runs'] for c in range(a, b+1)]
+if '--tiles' in sys.argv: want = {f'{c}_{r}' for c, r in json.load(open(sys.argv[sys.argv.index('--tiles')+1]))}; al = [t for t in al if t in want]   # single tiles of a sheet that is in place already
 def files(d):
     q = {}
     for f in os.listdir(d) if os.path.isdir(d) else []:

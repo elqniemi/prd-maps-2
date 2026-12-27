@@ -1,6 +1,6 @@
 """dark.py: places without street lighting. Rule lamps (q 2) on service roads, footways, paths and steps are left out inside country parks, nature reserves and large woodland (OSM outlines), unless a building stands within 40 m or the way itself is tagged lit=yes. Mapped lamps and the official posts of Hong Kong stay.
 Used by lights.py. `lights.py dark` lists the lamps of the finished tables that stand in the dark (data/tmp_ground/lights_dropped.npy); `dark.py write` takes these rows out of lights.npy
-(data/derived and data/staging_edge) and in the same step renumbers what refers to rows: lights_tiles.npy and lights_changed_walls.npy. Old row numbers: lights_dropped_rows.npy. Backup: data/tmp_ground/lights_before."""
+(data/derived and data/staging_edge) and in the same step renumbers what refers to rows: lights_tiles.npy and lights_changed_walls.npy. Old row numbers: lights_dropped_rows.npy. They also mark that the rule has been applied. `write` puts a backup into data/tmp_ground/lights_before."""
 import os,sys,json,numpy as np,shapely,pyarrow.parquet as pq
 A='/home/user/prd-atlas/'; D=A+'data/derived/'; CLS=(7,10,11,12); MINWOOD=200000.; NOT={16505283}   # Victoria Harbour is a protected area by law of 1997, but no dark place
 def zones():
@@ -32,7 +32,7 @@ def drop(a,b):
     b=b[dark(b['x'].astype(float),b['y'].astype(float))]; return np.isin(key(a),key(b))&(a['q']==2)&(a['kind']==0)
 if __name__=='__main__' and sys.argv[1:]==['write']:
     import shutil; ST=A+'data/staging_edge/'; BK=A+'data/tmp_ground/lights_before/'; F=[D+'lights.npy',ST+'lights.npy',D+'lights_tiles.npy',D+'lights_changed_walls.npy']
-    if os.path.exists(BK): sys.exit('backup exists: rule already applied')
+    if os.path.exists(D+'lights_dropped_rows.npy'): sys.exit('lights_dropped_rows.npy exists: rule already applied')
     q=key(np.load(A+'data/tmp_ground/lights_dropped.npy')); L,M,T,W=(np.load(f) for f in F); assert (M[:len(L)]==L).all()
     tl=lambda a: ((a['y'].astype('f8')+120000)//2000).astype(int).clip(0,119)*143+((a['x'].astype('f8')+150000)//2000).astype(int).clip(0,142)
     k=np.isin(key(M),q)&(M['q']==2)&(M['kind']==0); kl=k[:len(L)]; r=np.flatnonzero(k); a,m=L[~kl],M[~k]; t0=np.repeat(np.arange(120*143),T.reshape(-1,2)[:,1]); assert len(t0)==len(L) and (T[...,0].ravel()==np.r_[0,np.cumsum(T[...,1].ravel())[:-1]]).all()

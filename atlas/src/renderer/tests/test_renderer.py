@@ -3,7 +3,7 @@ different tile sizes and window offsets gives identical pixels. Run: python3 src
 import json, os, subprocess, sys, tempfile, numpy as np
 from PIL import Image
 A = "/home/user/prd-atlas"; sys.path.insert(0, A + "/src"); from common.proj import Camera, ll2xy
-R = os.environ.get("ATLASR_BIN", A + "/data/tmp_renderer/target/release/atlasr"); T = tempfile.mkdtemp(dir=A + "/data/tmp_renderer"); import shutil; R = shutil.copy(R, T + "/atlasr")
+R = os.environ.get("ATLASR_BIN", A + "/data/tmp_renderer/atlasr_final"); T = tempfile.mkdtemp(dir=A + "/data/tmp_renderer"); import shutil; R = shutil.copy(R, T + "/atlasr")
 S = os.environ.get("ATLASR_SNAP", A + "/data/tmp_renderer/snap")  # frozen inputs (snapshot.py): other modules may write new files during the test
 LIVE = dict(dir=A + "/data/derived", models=A + "/data/models", stations=A + "/data/stations/mesh", cache=A + "/data/tmp_renderer/livecache") if "ATLASR_LIVE" in os.environ else None  # earthworks windows on the current data
 def scene(name, **k):

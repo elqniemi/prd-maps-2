@@ -128,7 +128,7 @@ def ferry(pm,double=True):
         for x in np.arange(-l,l+.1,2.4):
             for s in(-1,1): L.append(box(x-.12,s*w-.08,z+.8,x+.12,s*w+.08,z+2.0,wh))
     for x in(-9,9): L.append(box(x-1.5,-1.6,6.6,x+1.5,1.6,8.7,wh))
-    L.append(box(-1.2,-1.,6.6,1.2,1.,10.2,h,.2,.2)); L.append(box(-.05,-.05,10,.05,.05,14,wh)); L.append(box(-.15,-.15,14,.15,.15,14.3,pm((1,1,1),(120,115,100)))); L.append(box(8.9,-1.9,7.5,9.1,-1.65,7.8,pm((.5,0,0),(60,3,1)))); L.append(box(8.9,1.65,7.5,9.1,1.9,7.8,pm((0,.5,0),(2,50,14)))); return join(L)
+    L.append(box(-1.2,-1.,6.6,1.2,1.,10.2,h,.2,.2)); L.append(box(-.05,-.05,10,.05,.05,14,wh)); L.append(box(-.11,-.11,14,.11,.11,14.2,pm((1,1,1),(26,25,21)))); L.append(box(8.9,-1.9,7.5,9.1,-1.65,7.8,pm((.5,0,0),(60,3,1)))); L.append(box(8.9,1.65,7.5,9.1,1.9,7.8,pm((0,.5,0),(2,50,14)))); return join(L)
 def barge(pm):
     d=pm(hx(0x5b4a40)); g=pm(hx(0x7c7f80)); wh=pm(hx(0xdad7cc)); w=pm((.05,.05,.05),(1.,.8,.5)); L=[box(-22,-6.5,-.5,22,6.5,2.2,d,.6,.3),box(-20,-5.5,2.2,10,5.5,2.9,g),box(13,-4,2.2,20,4,5.4,wh),box(13.4,-3.6,5.4,18,3.6,7.6,w),box(13,-4,7.6,18.5,4,7.9,wh),box(8.7,-.5,2.2,9.7,.5,18,pm(hx(0xc09a3a)),.3,.3),box(-6,-.25,16.5,9,.25,17.2,pm(hx(0xc09a3a))),box(15,-.05,7.9,15.1,.05,12,wh),box(14.9,-.15,12,15.2,.15,12.3,pm((1,1,1),(120,115,100)))]; return join(L)
 def person(pm,step):
@@ -136,10 +136,20 @@ def person(pm,step):
     a,b,sk,hr=pm((.4,.4,.4),seed=3),pm((.1,.1,.12),seed=4),pm(hx(0xb98d70)),pm((.02,.016,.014)); s=step; L=[box(-.075+s,.02,0,.075+s,.15,.82,b,.02,.01),box(-.075-s,-.15,0,.075-s,-.02,.82,b,.02,.01),box(-.11,-.19,.80,.11,.19,1.42,a,.02,.03),box(-.06-s*.8,.19,.82,.05-s*.8,.27,1.38,a),box(-.06+s*.8,-.27,.82,.05+s*.8,-.19,1.38,a),box(-.05,-.05,1.42,.05,.05,1.50,sk),box(-.095,-.08,1.48,.095,.08,1.70,sk,.02,.02),box(-.105,-.088,1.58,.06,.088,1.73,hr,.03,.03)]
     if step>.1: L.append(box(-.26,-.14,1.0,-.11,.14,1.36,b))
     return join(L)
+def disc(x,y,z,r,p,s=1,n=16):
+    """round lens in the plane x, facing x*s"""
+    a=np.linspace(0,2*np.pi,n+1)*s; P=np.c_[np.full(n+1,x),y+r*np.cos(a),z+r*np.sin(a)]; return np.stack([np.broadcast_to([x,y,z],(n,3)),P[:-1],P[1:]],1),np.full(n,p)
+def visor(x,y,z,r,l,p,s=1,n=10):
+    """hood over a lens, open below, seen from both sides"""
+    a=np.radians(np.linspace(-20,200,n+1)); o=[]
+    for i in range(n): q=lambda k,e:[x+s*e*(1 if .05<k/n<.95 else .5),y+r*np.cos(a[k]),z+r*np.sin(a[k])]; o+=[quad(q(i,0),q(i,l),q(i+1,l),q(i+1,0),p),quad(q(i,0),q(i+1,0),q(i+1,l),q(i,l),p)]
+    return join(o)
 def signal(pm):
-    p=pm(hx(0x8d9296)); k=pm((.02,.02,.02)); L=[box(-.05,-.05,0,.05,.05,3.6,p),box(-.16,-.17,2.5,.10,.17,3.5,k)]
-    for z,c,e in((3.18,(.4,.02,.02),(26,.9,.4)),(2.86,(.2,.15,.02),(0,0,0)),(2.54,(.02,.2,.1),(0,0,0))): L.append(quad([.105,-.1,z],[.105,.1,z],[.105,.1,z+.2],[.105,-.1,z+.2],pm(c,e)))
-    L.append(quad([-.165,.1,2.62],[-.165,-.1,2.62],[-.165,-.1,2.84],[-.165,.1,2.84],pm((.02,.3,.15),(.5,14,6.5)))); return join(L)
+    """vehicle signal with three round lenses, on the back the two lenses for pedestrians; lenses that are off are almost black"""
+    p=pm(hx(0x8d9296)); k=pm((.02,.02,.02)); L=[box(-.05,-.05,0,.05,.05,3.6,p),box(-.16,-.17,2.44,.10,.17,3.56,k)]
+    for z,c,e in((3.36,(.85,.03,.02),(26,.9,.4)),(3.0,(.055,.035,.006),(0,0,0)),(2.64,(.006,.04,.024),(0,0,0))): L+= [disc(.103,0,z,.105,pm(c,e)),visor(.10,0,z,.125,.17,k)]
+    for z,c,e in((3.14,(.05,.008,.006),(0,0,0)),(2.78,(.02,.62,.30),(.5,14,6.5))): L+= [disc(-.163,0,z,.10,pm(c,e),-1),visor(-.16,0,z,.12,.13,k,-1)]
+    return join(L)
 def shelter(pm,left):
     f=pm(hx(0x6f7679),m=2); r=pm(hx(0xc9ccca)); g=pm((.6,.7,.7),m=1); li=pm((.8,.8,.8),(2.2,2.1,1.9)); ad=pm((.45,.40,.34),(.62,.50,.36)); L=[]
     for x in(-3.4,0,3.4): L.append(box(x-.05,.75,0,x+.05,.85,2.5,f))

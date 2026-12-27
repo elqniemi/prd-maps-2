@@ -7,3 +7,4 @@ $P/build.py lines; $P/build.py bridges points
 $P/hkmerge.py lines; $P/gradefix.py; $P/detail.py "$1" lines areas points; $P/hkmerge.py points; $P/windfix.py write
 python3 src/ground/gendoc.py
 # after buildings and landmark models: harbours.py; portboxes.py; ports.py write
+# last, after edge.py merge and the buildings: ponds.py write, ponds.py swap (fish farms, yards, dry docks; needs both table sets and starts from the tables without its own rows), then pond_tiles.py

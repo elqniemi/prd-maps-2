@@ -2,6 +2,8 @@
 
 This archive holds code, documents, raw and processed data, 3D models, station meshes and all finished products. You can start at any stage: the processed data are included, so drawing a map does not need section 5.
 
+**Licences: non-commercial use only.** The building data outside Hong Kong (GlobalBuildingAtlas) are under CC BY-NC 4.0, and so every product that shows them is bound to it. All sources, licences and credit lines: `SOURCES.md`.
+
 ## 1. System
 Used: Ubuntu 24.04, x86-64, 4 cores, 16 GB memory, no graphics card.
 ```
@@ -33,27 +35,32 @@ The folder path is the only setting. In the archive it stands as `/PRDROOT`.
 | `metro-map` | the schematic rail map, versions 1 and 2, on its own (`metro-map/v2/src/README.md`) |
 | `data/tmp_*`, `out/tiles` | work folders, empty at first |
 
-`SOURCES.md`: origin, date and licence of all data. GlobalBuildingAtlas is for non-commercial use only, and so is every product that shows it.
-
 ## 4. Drawing
 Times on 4 cores. Every step can be stopped and started again. `src/common/slot.sh` lets heavy steps wait for each other and for free memory (3 GB).
 
 | step | command | time | disk |
 |---|---|---|---|
-| programs | `./atlas.sh build` | 5-10 min | 1 GB |
-| freeze the inputs | `SNAP_LINK=1 ./atlas.sh inputs` (without `SNAP_LINK=1`: copies) | 2 min | 0.2 GB (copies 6 GB) |
+| programs | `./atlas.sh build` | 5-15 min | 1 GB |
+| freeze the inputs, prepare lamps, signs and pier decks | `SNAP_LINK=1 ./atlas.sh inputs` (without `SNAP_LINK=1`: copies) | 5 min | 0.5 GB (copies 6 GB) |
 | single map tile | `./atlas.sh tile hk-harbour_base 268_182` | 1 min | small |
 | tiles of a city sheet | `./atlas.sh tiles hk-harbour` | 25-75 min | 9 GB prepared inputs, 0.3-1.5 GB tiles |
 | tiles of the overview | `./atlas.sh tiles overview` | 1.5 h | 1 GB |
 | names, pictures, PDFs | `./atlas.sh sheet hk-harbour` | 1-2 h | 1-2 GB |
 | one station plate, day and night | `./atlas.sh station admiralty` | 1-3 min | small |
 | all station plates | `./atlas.sh stations` | 6-8 h | 1.5 GB |
-| one view | `./atlas.sh view hk_mongkok 1000 both` | 5-15 min; 7680 px: 1 h and more | 0.5 GB |
-| schematic map | `./atlas.sh metro` | 10-20 min | small |
+| one view | `./atlas.sh view hk_mongkok 1000 both` | 5-15 min, most of it for the scene; 7680 px: 1 h and more | 0.5 GB |
+| schematic map | `./atlas.sh metro` | 6-10 min | 0.3 GB |
 
 Sheets: `hk-harbour shenzhen guangzhou macau foshan dongguan hk-shatin hk-tuenmun overview`; the wall map is drawn in sections (docs/renderer.md, Wall in sections). Tile numbers: `src/carto/products/tiles.json`. Editions (L, R, R0, RX) are explained in `docs/carto.md`.
 
 The finished sheets were drawn over two days while the data were still being corrected, so new tiles can differ slightly from the finished pictures where a layer was changed later.
+
+Repeat `inputs` after every change of the data, before new tiles.
+
+Rail heights were corrected twice while the sheets were being drawn. `data/derived` holds the final state of 27 December 2026, 02:51 UTC.
+
+- Railways at grade outside Hong Kong follow the repaired ground, at most 2.3 m in the drawn level. The overview and all city sheets were drawn before; by calculation the difference stays under half a pixel on the overview and touches no tile of a city sheet. All points with old and new height: `data/raw/rail/reground_main_points.tsv`.
+- The order of levels at Gongyuanqian, Cultural Park, Caihong Bridge and Jiahewanggang follows the mapped platforms. The Guangzhou sheet and the wall map use the new heights. The overview was drawn before, its lines are off by about one pixel there. No other sheet shows these places. All points: `data/raw/rail/levelfix_points.tsv`.
 
 The sky colours in `src/views/skies`, the light fronts in `src/views/front_table.py` and `src/lumen/fronts.json`, the brightness curve in `src/lumen/lumen/src/post.rs` and the cameras `sz_st_regis`, `hk_braemar_hill`, `hk_braemar_hill_night` and `hk_braemar_wide` were set after the owner's own photographs; the photographs are not included.
 
@@ -65,13 +72,13 @@ Only needed after a change of the sources. Allow about one day, 16 GB memory and
 | 1 | terrain, land cover, colour | `docs/terrain.md`, section Rebuild (`src/terrain/s1_...` to `s11...`) |
 | 2 | buildings | `docs/buildings.md`: `fetch.py`, `prep.py`, `hk.py`, `join.py`, `model.py`, `build.py`; then `edge.py` |
 | 3 | rail network | `./atlas.sh data rail` |
-| 4 | roads, areas, points, ports | `./atlas.sh data ground`, then `harbours.py`, `portboxes.py`, `ports.py write` (docs/ground.md) |
+| 4 | roads, areas, points, ports | `./atlas.sh data ground`, then `harbours.py`, `portboxes.py`, `ports.py write` (docs/ground.md); `pond_tiles.py` lists the map tiles with changed ponds |
 | 5 | landmark models | `docs/landmarks_hk.md`, `docs/landmarks_gz.md`, `docs/landmarks_sz.md` |
 | 6 | station meshes | `python3 src/stations/make.py --set hk --stage map`, the same with `--set osm` and `--set rule` |
-| 7 | light | `src/lumen/night30.py`, `region30.py`, `lights.py`, `signs.py`, `sign_walls.py`, `beacon_tops.py`, `dark.py` (docs/lumen.md) |
+| 7 | light | `src/lumen/night30.py`, `region30.py`, `lights.py`, `signs.py`, `sign_walls.py`, `beacon_tops.py`, `dark.py`, `seamarks.py` (docs/lumen.md) |
 | 8 | names | `src/carto/gather.py`, `islands.py` (docs/carto.md) |
 
-Some layers were corrected step by step on 26 December 2026 (terrain repairs, building heights in Macau, rail heights after them). The documents list these steps; a new build that follows the order above contains the same rules but will not be the same byte for byte. To get exactly the published state, use the included `data/derived`.
+Some layers were corrected step by step on 26 December 2026 (terrain repairs, building heights in Macau, rail heights after them). The documents list these steps; a new build that follows the order above contains the same rules but will not be the same byte for byte. To get exactly the published state, use the included `data/derived`. After a new build of the rail network, run `src/rail/levelfix.py` once (docs/rail.md, Limits); it sets the order of levels at four interchanges and is not part of the build.
 
 ### Files not included
 | file | how to get it | needed |
@@ -84,4 +91,4 @@ Some layers were corrected step by step on 26 December 2026 (terrain repairs, bu
 | inputs of the edge strips (`bld_w`, `bld_s`, `riv`, `bridge`, `lc`) | `python3 src/terrain/edge_inputs.py WORKDIR` | only for `s11_edge.py` |
 
 ## 6. The archive
-One ZIP file in ZIP64 format (needs an unpacker of this century: `unzip` 6, 7-Zip, Windows Explorer, macOS Finder or `ditto -xk`). `MANIFEST.tsv` holds SHA-256, size and time of every file. `src/pack/pack.py` made it (`src/pack/rules.py`: what goes in and why); it needs a private settings file that is not included, so it is here for reference.
+One ZIP file in ZIP64 format (any unpacker that knows ZIP64: `unzip` 6, 7-Zip, Windows Explorer, macOS Finder or `ditto -xk`). `MANIFEST.tsv` holds SHA-256, size and time of every file. `src/pack/pack.py` made it (`src/pack/rules.py`: what goes in and why); it needs a private settings file that is not included, so it is here for reference.

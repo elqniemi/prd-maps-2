@@ -5,6 +5,7 @@
 # plain and without edge, the others as a light deck with a coloured core; WIDTH_MM = width below ground, the deck is 1.29 times as wide (overview 0.483). TILES may be "" for all.
 # PRODUCT = overview, wall ... or several city sheets a,b,c in one run (one anchors.json for all); TILES = a tiles.json with fewer tiles for a sample. Pictures are not touched; bundles and dashes scale with the width.
 # With CUT=1 the ribbons end at the openings of the stations, as in the cut scene of the product; only tiles with openings are drawn.
+# SNAP=snapP reads the frozen inputs of data/tmp_renderer/snapP instead of snap.
 # ALL=1 with CUT=1 draws every tile of the list, also those where the ribbons meet no opening (a cut picture may exist there because of a building in front of one).
 # With `dark` and EDGE_MM="0.3,0.2" the edges of metro and main line have these widths; WIDTH_MM then includes both edges (city sheets: 4.4 = 3.8 mm colour).
 A=/home/user/prd-atlas; T=$A/data/tmp_renderer; [ -n "$3" ] || { sed -n 2,10p "$0"; exit 1; }; O=$(realpath -m "$3")
@@ -17,7 +18,7 @@ s["layers"] = {k: False for k in "terrain water buildings trees areas lines deck
 if cut: s["layers"]["stations"] = True
 if os.environ.get("ALL"): s["out"]["sparse"] = False
 if edge: s["out"]["edge_mm"] = [float(q) for q in edge.split(",")]
-json.dump(s, open(b, "w"))
+q = json.dumps(s); q = q.replace("tmp_renderer/snap/", "tmp_renderer/%s/" % os.environ["SNAP"]) if os.environ.get("SNAP") else q; open(b, "w").write(q)
 P
 W="env SLOT_SHORT=1 SLOT_MEM=2000 bash $A/src/common/slot.sh"; [ -n "$IN_SLOT" ] && W=   # IN_SLOT=1: the caller holds a slot already
 $W ${BIN:-$T/atlasr_lines} render $S --threads ${THREADS:-2} --force; r=$?

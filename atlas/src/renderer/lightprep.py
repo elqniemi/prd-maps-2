@@ -66,7 +66,21 @@ def lamps():
     N = np.concatenate([L[~drop]] + add) if add else L[~drop]; ne = sum(len(a) for a in add); kx = np.floor(N["x"][-ne:] / 2000) if ne else None
     if ne: # the added ones next to their neighbours: blocks of the search stay small
         t = N[-ne:]; N = np.concatenate([N[:-ne], t[np.lexsort((np.floor(t["x"] / 2000), np.floor(t["y"] / 2000)))]])
-    save("lights_r", N); say("lamps", n, "->", len(N), "added", ne)
+    N = marks(N); save("lights_r", N); say("lamps", n, "->", len(N), "added", ne)
+
+MARK = dict(red=(1, .06, .03), green=(.05, 1, .25), yellow=(1.45, .95, .15), amber=(1.45, .80, .10), white=(1.1, 1.0, .86), blue=(.15, .4, 1.9))
+def marks(N):
+    """Sea marks: the lamps of lights.npy (kind 6, 60 cd, 3.5 m) have a colour by chance. They take the mapped one of seamarks.parquet (module lumen). A minor light without
+    a colour takes that of its body, else white; buoys, beacons and moorings without a mapped light stay dark. Place, height and strength stay."""
+    import pandas as pd
+    if not os.path.exists(D + "seamarks.parquet"): return N
+    d = pd.read_parquet(D + "seamarks.parquet"); c = [next((q for q in r.light.split(";") if q in MARK), "") or ((next((q for q in r.colour.split(";") if q in MARK), "") or "white") if r.kind.startswith("light") else "") for r in d.itertuples()]
+    rgb = np.array([MARK.get(q, (0, 0, 0)) for q in c], float); rgb /= np.maximum(rgb @ [.2126, .7152, .0722], 1e-9)[:, None]; on = np.array(c) != ""; P = np.c_[d.x, d.y]
+    k = np.flatnonzero((N["kind"] == 6) & (N["power"] == 60) & (N["z"] == 3.5)); r, i = cKDTree(P).query(np.c_[N["x"][k], N["y"][k]]); ok = r < 1.0; N = N.copy()
+    for a, b in enumerate("rgb"): N[b][k[ok]] = rgb[i[ok], a]
+    new = np.setdiff1d(np.flatnonzero(on), i[ok]); z = np.zeros(len(new), N.dtype); z["x"], z["y"], z["z"], z["power"], z["kind"], z["q"] = P[new, 0], P[new, 1], 3.5, 60, 6, 2
+    for a, b in enumerate("rgb"): z[b] = rgb[new, a]
+    gone = k[ok][~on[i[ok]]]; say("sea marks", len(d), "lit", int(on.sum()), "lamps recoloured or kept", int((ok & on[i]).sum()), "dark now", len(gone), "added", len(new), "without a mark", int((~ok).sum())); return np.concatenate([np.delete(N, gone), z])
 
 def surface(t, st=1.5):
     """points on triangles, at most about `st` apart"""
@@ -110,6 +124,8 @@ def signs():
     big = np.flatnonzero(off & (G["w"] * G["h"] > 60)); json.dump([dict(i=int(i), x=float(G["x"][i]), y=float(G["y"][i]), z=float(G["z"][i]), kind=int(G["kind"][i]), w=float(G["w"][i]), d=round(float(dist[i]), 1), slug=E[mod[i]]["slug"] if mod[i] >= 0 else None) for i in np.flatnonzero(off)], open(A + "/data/tmp_renderer/signs_off.json", "w")); say("large ones", len(big)); save("signs_r", G[~off])
 if __name__ == "__main__":
     w = sys.argv[1:] or ["lamps", "signs"]
+    if w[0] == "marks":   # marks FILE: only the sea marks of a finished lights_r.npy
+        N = marks(np.load(w[1])); np.save(w[1] + ".tmp.npy", N); os.replace(w[1] + ".tmp.npy", w[1]); sys.exit()
     if "lamps" in w: lamps()
     if "signs" in w: signs()
 import portlight; portlight.run()   # working light of container terminals: lights_r.npy, port_r.npy

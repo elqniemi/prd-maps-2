@@ -14,6 +14,7 @@ from PIL import Image
 from draw import draw, raster, c4
 from text import width, font
 from compose import sel
+import clean, lift, keys
 from tiles import Layers
 A = '/home/user/prd-atlas/'; H_ = os.path.dirname(os.path.abspath(__file__))+'/'; C = json.load(open(H_+'products/sheets.json')); T = A+'data/tmp_carto/'
 MARK = 10.; BLEED = 3.
@@ -26,6 +27,7 @@ CREDIT = ['Hong Kong map data from CSDI Portal (portal.csdi.gov.hk), © The Gove
 CREDIT_N = 'VIIRS day/night band, Earth Observation Group (CC BY 4.0)'
 class Sheet:
     def __init__(s, name):
+        lift.ON = name not in lift.NOT
         c = s.c = dict(margins=[40, 40, 40, 152], band=1.23, ribbon_mm=2.4, **({'lines': dict(ribbon_mm=3.8, station=(1.5, 1.7))} if C[name]['S'] < 15 and name != 'proof' else {})) | C[name]; s.name = name; s.S = c['S']; s.nc, s.nr = c['panels']; s.pw, s.ph = c['paper']; s.W, s.H = s.nc*s.pw, s.nr*s.ph
         l, t, r, b = c['margins']; s.w, s.h = s.W-l-r, s.H-t-b; s.ox, s.oy = l, t; g = c['mpp']; u, v = c['centre']
         s.u0 = round((u*1000-s.w*s.S/2)/g)*g; s.v0 = round((v*1000+s.h*s.S/2)/g)*g                       # top left of the picture, on whole pixels
@@ -42,6 +44,7 @@ class Sheet:
             q['layers'] = P['layers'] | ({k: v for k, v in (('net', s.layers().net), ('net_cut', s.layers().netc)) if v and os.path.exists(v+'/anchors.json')} if n == 'L' else {}); o = f'{s.lab}/{n}'; os.makedirs(o, exist_ok=True); json.dump(P | q | {'out': o}, open(o+'/product.json', 'w')); (not only or n in only) and run(o+'/product.json'); O += [json.dumps(r | {'m': r['m'] & q['modes']}, ensure_ascii=False, separators=(',', ':'))+'\n' for r in map(json.loads, open(o+'/labels.jsonl')) if r['m'] & q['modes']]
         open(s.lab+'/labels.jsonl.t', 'w').write(''.join(O)); os.replace(s.lab+'/labels.jsonl.t', s.lab+'/labels.jsonl')
     def layers(s): return Layers(s.c['layers'])
+
     def labels(s, mode, pl): return [o for o in sel([json.loads(l) for l in open(s.lab+'/labels.jsonl')], mode, pl)] if mode != 'RX' else []
     # ---- frame, in sheet mm
     def frame(s, night, mode, pl):
@@ -63,7 +66,7 @@ class Sheet:
             else: L2[-1] = t
         yc = s.H-s.c['margins'][0]*(.5 if s.S > 15 else .35)-fs*1.35*(len(L2)-1) if s.w > 600 else s.H-4-fs*1.35*(len(L2)-1)
         for i, t in enumerate(L2): O.append(['t', x0, yc+i*fs*1.35, fs, 'R', 0, t, soft, 0, None])
-        if mode != 'RX': s.legend(O, x0+wt+max(24*b, 24), x1-R_*3-U_, y0+14*b, yc-fs*1.35-5*b, b, mode, pl)
+        if mode != 'RX': s.legend(O, x0+wt+max(24*b, 24), x1-R_*3-U_, y0+14*b, yc-fs*1.35-5*b, b, mode, pl, night)
         # north arrow: direction of grid north on the page
         a = math.atan2(math.sin(math.radians(12)), math.cos(math.radians(12))*math.sin(math.radians(55))); R = 24*b; cx, cy = x1-R*.75, y0+14*b+R; rot = lambda x, y: (cx+x*math.cos(-a)-y*math.sin(-a), cy+x*math.sin(-a)+y*math.cos(-a))
         O.append(['p', ink, None, 0, [rot(0, -R*.62), rot(R*.3, R*.75), rot(0, R*.45)]]); O.append(['p', None, ink, .5*b, [rot(0, -R*.62), rot(-R*.3, R*.75), rot(0, R*.45)]])
@@ -89,16 +92,17 @@ class Sheet:
                     for p in l['stops']: u, w = c.uv(*p['xy'], p['z']); ln[l['line']] = ln.get(l['line'], 0)+(1e3 if s.u0+3*s.S < u < s.u0+(s.w-3)*s.S and s.v0-3*s.S > w > s.v0-(s.h-3)*s.S else 0)
             s.rl = [(l, min(st[l['id']], key='OUP'.index)) for l in d['lines'] if l['id'] in st and ln.get(l['id'], 0) > 60]
         return [(l, q) for l, q in s.rl if pl or q != 'P']
-    def legend(s, O, x0, x1, y0, y1, b, mode, pl):
+    def legend(s, O, x0, x1, y0, y1, b, mode, pl, night=0):
         L = s.lines_in(pl); hk = lambda l: l['system'] in ('HK', 'MO'); G = {}; hsr = [q for l, q in L if l['cls'] == 'hsr']; seen = set()
         for l, q in L:
             if l['cls'] == 'hsr': continue
+            l = dict(l, badge=l['badge'] or clean.BADGE.get(l['id'], '')); l['badge'] = '' if '|' in l['badge'] else l['badge']
             k = (l['badge'], l['zh'].split(' ')[0], l['colour'])
             if k not in seen: seen.add(k); G.setdefault(l['system'], []).append((l['badge'], l['colour'], l['zh'].split(' ')[0], l['en'], q, hk(l)))
         HD = dict(HK=('香港', 'Hong Kong'), MO=('澳門', 'Macau'), SZ=('深圳', 'Shenzhen'), GZ=('广州', 'Guangzhou'), FS=('佛山', 'Foshan'), DG=('东莞', 'Dongguan'), IC=('城际铁路', 'Intercity')); E = [e for k in ('HK', 'MO', 'SZ', 'GZ', 'FS', 'DG', 'HZ', 'ZH', 'ZS', 'QY', 'IC') for e in ([HD[k]] if len(G.get(k, [])) > 1 and len(G) > 1 and k in HD else [])+G.get(k, [])+([None] if k not in ('HZ', 'ZH', 'ZS') else [])]; E = E[:-1]+([None, ('', '#737A80' if s.name == 'overview' else '#3C4650', '高速鐵路' if s.name.startswith(('hk', 'macau', 'proof')) else '高速铁路', 'High-speed rail', 'O' if 'O' in hsr else 'U', s.name.startswith(('hk', 'macau', 'proof')))] if hsr else [])
         states = {e[4] for e in E if e and len(e) == 6}; reg = 1 if s.name.startswith(('hk', 'macau', 'proof')) else 0
         key = [('O', ('營運中', '运营'), 'Open')]*('U' in states or 'P' in states)+[('U', ('興建中', '在建'), 'Under construction')]*('U' in states)+[('P', ('規劃中', '规划'), 'Planned')]*('P' in states)
-        from text import on
+        from text import on; kd = keys.kind(s.name, mode, s.S); sg = mode[0] == 'R'; paper = PAPER[night]; KEY = '#5F7A8A'
         def lay(h, put=None):
             """columns filled from the top; returns the width used"""
             n = int((y1-y0+h*.55)/(h*1.55)); x = x0; k = 0; cw = 0
@@ -110,20 +114,20 @@ class Sheet:
                     if items[k] is None and (not col or len(col) > n-2 and n > 2): k += 1; continue
                     if items[k] and len(items[k]) == 2 and len(col) > n-3 and col or col and key and items[k] is key[0] and len(col)+len(key) > n: break                  # a heading keeps two lines below it      # no gap at the head or foot of a column
                     col.append(items[k]); k += 1
-                bw = max([h*1.35]+[width(e[0], h*.78, 0, 'B')+h*.5 for e in col if e and len(e) == 6 and e[0]]+[h*2.6 for e in col if e and len(e) == 3]); cw = 0
+                wk = h*(.21 if sg else .5); lk = keys.length(kd)*wk; bw0 = max([h*1.35]+[width(e[0], h*.78, 0, 'B')+h*.5 for e in col if e and len(e) == 6 and e[0]]); smp = lambda e: len(e) == 3 or not e[0]; cw = 0
                 for i, e in enumerate(col):
                     if not e: continue
                     if len(e) == 2:
                         r = int(e[0] in ('香港', '澳門')); wz = width(e[0], h, r, 'B'); cw = max(cw, wz+h*.4+width(e[1], h*.82, 0, 'M'))
                         if put is not None: put += [['t', x, y0+i*h*1.55+h*.87, h, 'B', r, e[0], 'ink', 0, None], ['t', x+wz+h*.4, y0+i*h*1.55+h*.87, h*.82, 'M', 0, e[1], 'ink', 0, None]]
                         continue
-                    y = y0+i*h*1.55; key_ = len(e) == 3; zh, en, r = (e[1][0 if reg else 1], e[2], reg) if key_ else (e[2], e[3], int(e[5])); wz = width(zh, h, r, 'M'); cw = max(cw, bw+h*.45+wz+h*.4+width(en, h*.82, 0, 'R'))
+                    y = y0+i*h*1.55; key_ = len(e) == 3; zh, en, r = (e[1][0 if reg else 1], e[2], reg) if key_ else (e[2], e[3], int(e[5])); wz = width(zh, h, r, 'M'); bw = lk+h*1.75*sg if smp(e) else bw0; cw = max(cw, bw+h*.45+wz+h*.4+width(en, h*.82, 0, 'R'))
                     if put is None: continue
-                    if key_:                           # sample of a ribbon
-                        c = '#5F7A8A'; q = {'O': [(0, 1)], 'U': [(0, .30), (.36, .66), (.72, 1)], 'P': [(.02, .14), (.24, .36), (.46, .58), (.68, .80), (.90, 1)]}[e[0]]; put.append(['r', x, y+h*.22, bw, h*.56, h*.28, 'white', c if e[0] == 'O' else None, h*.05, None]); put += [['r', x+a*bw, y+h*.29, (d-a)*bw, h*.42, h*.21 if e[0] == 'O' else h*.04, c, None, 0, None] for a, d in q]
-                    elif e[0]:
+                    if smp(e):                         # sample as on the map; without lines on the map also the border of a direction sign
+                        q, c = (e[0], KEY) if key_ else (e[4], e[1]); put += keys.sample(s.name, kd, q, x, y+h*.5, wk, c, night, paper, c in ('#3C4650', '#737A80'))
+                        if sg: put.append(['r', x+lk+h*.4, y+h*.07, h*1.35, h*.86, h*.16, c if q == 'O' else 'plate', None if q == 'O' else c, h*.09, [h*.22, h*.14] if q == 'P' else None])
+                    else:
                         w = width(e[0], h*.78, 0, 'B'); st = e[4]; put.append(['r', x+h*.04, y+h*.02, bw-h*.08, h*.96, h*.16, e[1] if st == 'O' else 'plate', None if st == 'O' else e[1], h*.09, [h*.22, h*.14] if st == 'P' else None]); put.append(['t', x+(bw-w)/2, y+h*.5+h*.285, h*.78, 'B', 0, e[0], on(e[1] if len(e[1]) > 4 else '#'+''.join(v*2 for v in e[1][1:])) if st == 'O' else 'ink', 0, None])
-                    else: put.append(['r', x, y+h*.28, bw, h*.44, h*.22, e[1], 'white' if e[1] in ('#3C4650', '#737A80') else None, h*.05, None])
                     put.append(['t', x+bw+h*.45, y+h*.87, h, 'M', r, zh, 'ink', 0, None]); put.append(['t', x+bw+h*.45+wz+h*.4, y+h*.87, h*.82, 'R', 0, en, 'soft', 0, None])
                 x += cw+h*1.4
             return x-h*1.4-x0
@@ -164,10 +168,11 @@ def whole(s, mode, night, pl, dpi=None):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); assert max(s.W, s.H) < 5080, 'over 5.08 m: use panels'
     kq = 1. if not dpi else min(1., dpi/25.4/s.k); f = o+fname(s, mode, night, pl)+'.pdf'; st, doc = _pdf(f+'.part', s.W, s.H, s.c['en']); cv = doc.beginPage(s.W*K, s.H*K); cv.scale(K, K); s.page(cv, (0, 0, s.W, s.H), mode, night, pl, s.labels(mode, pl), kq); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); print(f, os.path.getsize(f)//1024, 'KB')
 def jpg(s, mode, night, pl, w):
-    o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); k = w/s.W; h = round(s.H*k); im = Image.new('RGB', (w, h)); L = s.labels(mode, pl); n = 2048
+    o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); n_ = w; k = w/max(s.W, s.H); w, h = round(s.W*k), round(s.H*k);      # w: longest side
+    im = Image.new('RGB', (w, h)); L = s.labels(mode, pl); n = 2048
     for y in range(0, h, n):
         q = min(n, h-y); sf = skia.Surface(w, q); cv = sf.getCanvas(); cv.scale(k, k); cv.translate(0, -y/k); s.page(cv, (0, y/k, s.W, (y+q)/k), mode, night, pl, L, min(1., k/s.k), 95); im.paste(Image.fromarray(sf.toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]), (0, y))
-    f = o+fname(s, mode, night, pl)+f'_{w}.jpg'; im.save(f+'.part', 'JPEG', quality=93); os.replace(f+'.part', f); print(f, im.size)
+    f = o+fname(s, mode, night, pl)+f'_{n_}.jpg'; im.save(f+'.part', 'JPEG', quality=93); os.replace(f+'.part', f); print(f, im.size)
 def overlay(s, mode, night, pl):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); L = s.labels(mode, pl); f = o+'labels_'+fname(s, mode, night, pl)+'.pdf'; one = max(s.w, s.h) < 5080; dx, dy = (s.w, s.h) if one else (s.pw, s.ph)
     st, doc = _pdf(f, s.w, s.h, s.c['en'])

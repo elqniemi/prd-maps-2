@@ -7,7 +7,7 @@ python3 snapshot.py --list     prints every input file with size and time (UTC) 
 import glob, os, shutil, subprocess, sys, time
 A = "/home/user/prd-atlas"; LIST = "--list" in sys.argv; S = sys.argv[1] if len(sys.argv) > 1 and not LIST else A + "/data/tmp_renderer/snap"
 D, M, H = A + "/data/derived/", A + "/data/models/", A + "/data/stations/mesh/"
-GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "port_items.npy"], [D + "rail*"], [D + "lights*"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
+GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "port_items.npy"], [D + "rail*"], [D + "lights*", D + "seamarks.parquet"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
     [D + "landcover_10.tif", D + "land_mask_10.tif"], [D + "canopy_4.tif"], [D + "albedo_10.tif"], [D + "night_30.tif"], [M + "*"], [H + "*"]]
 def key(f): s = os.stat(f); return s.st_size, s.st_mtime_ns
 def longer(f): e = A + "/data/staging_edge/" + os.path.basename(f); return e if f.startswith(D) and os.path.exists(e) else f   # files that reach over the page corners (edge.py)

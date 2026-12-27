@@ -59,7 +59,11 @@ Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set b
 | `near_night`, `soft_night` | leaves nearer than this many metres are out of focus by so many pixels (picture 7000 px wide) |
 | `city_night` | 0-1: deeper blacks and clearer lights in the city alone, by the distance in the tiles; sky and water keep their values. The curve comes from the shares of dark and light in own evening photos |
 | `bayrange`, `wallrange` | curved walls (340 m) and flat walls (260 m) nearer than this get whole windows |
-| `photocoarse` | a photographed wall nearer than 900 m whose photo pixels would cover more than this many picture pixels (3, counted for a picture at least 7680 px wide) is drawn as a modelled wall, one colour per house taken from the photo; 0 = off. Landmark models keep their photographs |
+| `photocoarse` | a photographed wall nearer than 900 m whose photo pixels would cover more than this many picture pixels (3, counted for a picture at least 7680 px wide) is drawn as a modelled wall, one colour per house taken from the photo; 0 = off. Landmark models: photographed walls nearer than 600 m, twice the threshold, plain wall without windows. Small coarse pieces beside sharp ones (stair heads, roof boxes) become plain wall too |
+| `works` | building sites on the areas that OpenStreetMap maps as under construction, up to this distance (1000 m; 0 = off) |
+| `sun`, `sun_time`, `air_day` | sun by day (azimuth, height in degrees), the date and time it stands there, sight through the haze in metres |
+| `farboards` | boards of shops beyond this many metres keep the size of a shop sign (700) |
+| `bld_lit` | share of lit windows of single buildings {id: share} |
 | `ports`, `portrange` | 1 = containers, moored ships, cargo and small craft from `port_items.npy`; moorings of the camera file then count only if they are `moving` |
 | `figures` | radius of the detailed pedestrian figures (95 m) |
 | `atlas` | width of the lettering atlas in pixels |
@@ -90,10 +94,10 @@ railing. The large screen in `hk_causeway_bay` hangs where the official 3D model
 - Pictures over 1000 px use one slot per view for scene, day and night.
 
 ## Status
-26 December 2026, 22:15 UTC.
-- Finished and accepted: hk_braemar_wide, hk_braemar_hill (dusk and night), sz_st_regis. hk_mongkok night: accepted, with corrections to come (name plate, soft photo walls, rounded corners, wall tiles, two signs).
+27 December 2026, 02:00 UTC.
+- Finished and accepted: hk_braemar_wide, hk_braemar_hill (dusk and night), sz_st_regis, hk_mongkok (day and night).
 - Finished earlier, to be made again: hk_che_kung_viaduct, hk_tsing_ma (day).
-- Framing accepted, final to come: hk_mongkok day, hk_tst_promenade, hk_peak_front (10,000 px), hk_west_kowloon, hk_kwun_tong_b (turned right, narrower).
+- Framing accepted, final to come: hk_tst_promenade, hk_peak_front (10,000 px), hk_west_kowloon, hk_kwun_tong_b (turned right, narrower).
 - Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, hk_causeway_bay, sz_lianhuashan, sz_futian_aerial, sz_luohu, sz_north_station, gz_canton_tower, gz_haixinsha, gz_pazhou, gz_tianhe, gz_shamian, mo_peninsula, mo_cotai, fs_dongping.
 - To be decided: sz_houhai, pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
 - Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).

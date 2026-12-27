@@ -2,7 +2,9 @@
 """pack.py: one ZIP64 archive of the whole project, made as a stream and sent in equal parts, so that it never lies here as a whole.
 
 pack.py plan  [-p CLASSES] [--only GLOB ...]           table: what goes in, what stays out and why (reads no contents)
-pack.py index STATE [-p CLASSES] [--only GLOB ...]     reads every file once: size, CRC-32, SHA-256, private names; writes STATE (a JSON file). Stops if there is a finding
+pack.py index STATE [-p CLASSES] [--only GLOB ...]     reads every file once: size, CRC-32, SHA-256, private names; writes STATE (a JSON file). Stops if there is a finding,
+                                                       also for names that Windows or macOS cannot unpack
+pack.py selftest                                       tests this name check
 pack.py send STATE --to folder:DIR|http [--work DIR] [--new]    makes the archive, cuts it into parts of 64 MiB (--part) and hands each to the uploader; the part file is deleted after success.
                                                        STATE.journal holds number, SHA-256, ETag and offset of every part: started again, the run checks these parts and goes on after them. --new = forget the journal
 pack.py check STATE --to folder:DIR|http [--quick]     reads the object back: directory of the ZIP and some files by ranges, then the SHA-256 of every part and of the whole (--quick: without this last step)
@@ -11,13 +13,15 @@ CLASSES: letters of code, render, source, output; default crso.
 
 The archive is the same byte for byte as long as no file has changed: fixed order, times in UTC, no other data.
 
-Uploader http: PACK_URL (https) and PACK_SECRET come from the environment and are never written anywhere. Every request carries "Authorization: Bearer PACK_SECRET"; redirects are refused.
- POST PACK_URL/create?key=K                                      -> {"uploadId": U}
- PUT  PACK_URL/part?key=K&uploadId=U&partNumber=N                body = the part, header X-Part-SHA256 (hex)        -> {"etag": E}      the same number may come again, the last one counts
- POST PACK_URL/complete?key=K&uploadId=U                         body {"parts": [{"partNumber": N, "etag": E}]}      -> {"size": S, "etag": E}
- GET  PACK_URL/object?key=K   with header Range: bytes=a-b       -> 206 and Content-Range: bytes a-b/size
-Answers other than 2xx are repeated up to 8 times with growing pauses, except 400, 401, 403, 404, 413."""
-import argparse, hashlib, io, json, os, re, shutil, struct, sys, time, urllib.error, urllib.parse, urllib.request, zlib
+Uploader http: PACK_URL (https), PACK_SECRET (header x-key) and PACK_DL (the download password) come from the environment and are never written anywhere; error texts hold the status only.
+ POST PACK_URL/u/create?key=K&size=S&dl=D&type=application/zip   S = upper estimate, D = SHA-256 of PACK_DL     -> {"id": I}
+ PUT  PACK_URL/u/part?key=K&id=I&n=N       body = the part, from 1, at most 700 parts of 70,000,000 bytes          -> {"n": N, "etag": E}      the same number may come again
+ POST PACK_URL/u/complete?key=K&id=I       body [{"n": N, "etag": E}]                                              -> {"size": S}
+ POST PACK_URL/u/abort?key=K&id=I          pack.py abort STATE --to http: gives up an unfinished upload
+ GET  PACK_URL/d/K?t=PACK_DL               with header Range: bytes=a-b                                            -> 206 and Content-Range: bytes a-b/size
+Other answers than 2xx are repeated up to 8 times with growing pauses, except 400, 401, 403, 404, 413 and 507 (storage limit); redirects are refused.
+The service drops an unfinished upload after one day: then send --new."""
+import argparse, hashlib, io, json, os, re, shutil, struct, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request, zlib
 H = os.path.dirname(os.path.abspath(__file__)); A = os.path.dirname(os.path.dirname(H)); sys.path.insert(0, H); import clean as C, rules as R
 NAME, TOPDIR, MIN_FREE = 'prd-atlas', 'prd-atlas/', int(os.environ.get('MIN_FREE_MB', 5000))*10**6
 STORED = ('.tif', '.png', '.jpg', '.jpeg', '.webp', '.pdf', '.parquet', '.npz', '.zip', '.pbf', '.gz', '.tgz', '.hk')
@@ -64,9 +68,30 @@ def content(n, p):
 def blocks(p, n=1 << 20):
     with open(p, 'rb') as f:
         while b := f.read(n): yield b
+def names(N, most=200):
+    """findings for names in the archive: too long, refused by Windows, or the same for a system that ignores upper and lower case (files and folders)"""
+    bad = []; D = {}
+    for n in N:
+        q = n.split('/')
+        if len(n) > most: bad.append(f'{n}: path of {len(n)} characters, at most {most}')
+        if m := re.search(r'[:*?"<>|\\\x00-\x1f]', n): bad.append(f'{n}: Windows refuses the character {m[0]!r}')
+        for w in q:
+            if re.fullmatch(r'(?i)(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\..*)?', w): bad.append(f'{n}: {w} is a reserved name in Windows')
+            if w == '' or w[-1] in '. ': bad.append(f'{n}: a part of the path is empty or ends with a dot or space')
+        for i in range(1, len(q)+1): k = '/'.join(q[:i]); D.setdefault(unicodedata.normalize('NFC', unicodedata.normalize('NFC', k).casefold()), set()).add((k, i == len(q)))
+    for v in D.values():
+        if len(v) > 1: k = sorted({x for x, _ in v}); bad.append(f'{k[0]}: is a file and a folder' if len(k) == 1 else ' and '.join(k)+': differ only in upper and lower case')
+    return bad
+def selftest(a):
+    ok = ['a/b.txt', 'a/B2.txt', 'a/console.txt', 'a/aux_1.png', 'a/.hidden', 'a/T(TB)/x 1.jpg', 'a/地铁/公园前（1）.tif', 'x/'+'y'*198]
+    no = [(['x/'+'y'*199], 1), *[([f'a/b{c}c'], 1) for c in ':*?"<>|\\\n'], *[([w], 1) for w in ('a/CON', 'a/aux.txt', 'nul/b', 'a/Com1.tar.gz', 'a/b.', 'a /b', 'a//b')], (['a/B.txt', 'a/b.txt'], 1), (['a/x', 'A/y'], 1), (['a/É', 'a/e\u0301'], 1), (['a/b', 'a/b/c'], 1)]
+    f = [(ok, 0, names(ok))] if names(ok) else []; f += [(n, k, names(n)) for n, k in no if len(names(n)) != k]; print(*f, sep='\n') if f else print(f'name check: {len(ok)} good names pass, {len(no)} bad cases found'); sys.exit(bool(f))
 def index(a):
-    L, O = files(a.classes, a.only); E = []; bad = []; tok = []; t0 = time.time(); done = 0
+    L, O = files(a.classes, a.only); bad = names([TOPDIR+n for n, _, _ in L]+[TOPDIR+n for n in ('MANIFEST.tsv', 'paths.lst')])
+    if bad: print(*bad[:40], sep='\n'); sys.exit(f'{len(bad)} findings in the names, nothing read, no index written')
+    E = []; bad = []; tok = []; t0 = time.time(); done = 0
     for n, p, c in L:
+        if not os.path.exists(p): bad.append(f'{n}: gone since the list was made'); continue
         s0 = os.stat(p); b = content(n, p); h = hashlib.sha256(); crc = 0; z = 0; tail = b''; hit = []; big = n.lower().endswith(STORED)
         for q in ([b] if b is not None else blocks(p, 1 << 22)):
             h.update(q); crc = zlib.crc32(q, crc); z += len(q); w = tail+q
@@ -88,7 +113,7 @@ class Stop(Exception): pass
 class Folder:
     """uploader for tests: parts in a folder, joined at the end"""
     def __init__(s, d): s.d = d; os.makedirs(d, exist_ok=True)
-    def create(s, key): return 'local'
+    def create(s, key, size): return 'local'
     def part(s, key, u, n, path, sha): shutil.copyfile(path, f'{s.d}/{key}.{n}'); return hashlib.md5(open(path, 'rb').read()).hexdigest()
     def complete(s, key, u, parts):
         with open(f'{s.d}/{key}', 'wb') as f:
@@ -100,37 +125,42 @@ class Folder:
 class Http:
     """uploader for a receiving service, protocol above. Error texts hold the status only, never address or secret"""
     def __init__(s):
-        u, k = os.environ.get('PACK_URL', '').rstrip('/'), os.environ.get('PACK_SECRET', '')
-        if not u or not k: sys.exit('PACK_URL and PACK_SECRET must be set in the environment')
+        u, k, s.d = os.environ.get('PACK_URL', '').rstrip('/'), os.environ.get('PACK_SECRET', ''), os.environ.get('PACK_DL', '')
+        if not u or not k or not s.d: sys.exit('PACK_URL, PACK_SECRET and PACK_DL must be set in the environment')
         if not re.match(r'https://|http://(127\.0\.0\.1|localhost)[:/]', u): sys.exit('PACK_URL must begin with https://')
         class No(urllib.request.HTTPRedirectHandler):
             def redirect_request(s, *a): return None
         s.u, s.k, s.o = u, k, urllib.request.build_opener(No)
-    def call(s, m, what, q, body=None, head={}, size=None):
+    def call(s, m, what, q0, body=None, head={}, size=None):
         for t in range(8):
-            f = None; e = ''
+            q = dict(q0); f = None; e = ''
             try:
-                f = open(body, 'rb') if isinstance(body, str) else body; h = {'Authorization': 'Bearer '+s.k, 'User-Agent': 'prd-atlas-pack', **head}
+                f = open(body, 'rb') if isinstance(body, str) else body; h = {'User-Agent': 'prd-atlas-pack', **({'x-key': s.k} if what != 'd' else {}), **head}
                 if body is not None: h['Content-Length'] = str(size if size is not None else len(body))
-                with s.o.open(urllib.request.Request(f'{s.u}/{what}?{urllib.parse.urlencode(q)}', data=f, method=m, headers=h), timeout=600) as r: return r.read(), r.headers, r.status
+                with s.o.open(urllib.request.Request(f"{s.u}/{'d/'+urllib.parse.quote(q.pop('key')) if what == 'd' else 'u/'+what}?{urllib.parse.urlencode(q)}", data=f, method=m, headers=h), timeout=600) as r: return r.read(), r.headers, r.status
             except urllib.error.HTTPError as x:
                 e = f'status {x.code}'
-                if x.code in (400, 401, 403, 404, 413) or 300 <= x.code < 400: raise Stop(f'{what}: {e}') from None
+                if x.code in (400, 401, 403, 404, 413, 507) or 300 <= x.code < 400: raise Stop(f'{what}: {e}') from None
             except (OSError, urllib.error.URLError, EOFError, ValueError) as x: e = type(x).__name__
             except Exception as x: e = type(x).__name__      # http.client errors: a cut connection
             finally: isinstance(body, str) and f and f.close()
             print(f'{what}: {e}, again in {min(60, 2**t)} s', flush=True); time.sleep(min(60, 2**t)*float(os.environ.get('PACK_PAUSE', 1)))
         raise Stop(f'{what}: no success after 8 tries')
     def js(s, *a, **k): return json.loads(s.call(*a, **k)[0])
-    def create(s, key): return s.js('POST', 'create', dict(key=key), b'')['uploadId']
-    def part(s, key, u, n, path, sha): return s.js('PUT', 'part', dict(key=key, uploadId=u, partNumber=n), path, {'X-Part-SHA256': sha, 'Content-Type': 'application/octet-stream'}, os.path.getsize(path))['etag']
-    def complete(s, key, u, parts): return s.js('POST', 'complete', dict(key=key, uploadId=u), json.dumps(dict(parts=parts)).encode(), {'Content-Type': 'application/json'})
+    def create(s, key, size): return s.js('POST', 'create', dict(key=key, size=size, dl=hashlib.sha256(s.d.encode()).hexdigest(), type='application/zip'), b'')['id']
+    def part(s, key, u, n, path, sha):
+        r = s.js('PUT', 'part', dict(key=key, id=u, n=n), path, {'Content-Type': 'application/octet-stream'}, os.path.getsize(path))
+        if int(r['n']) != n: raise Stop('part: the service answered for another number')
+        return r['etag']
+    def complete(s, key, u, parts): return s.js('POST', 'complete', dict(key=key, id=u), json.dumps([dict(n=q['partNumber'], etag=q['etag']) for q in parts]).encode(), {'Content-Type': 'application/json'})
+    def abort(s, key, u): s.call('POST', 'abort', dict(key=key, id=u), b'')
     def read(s, key, a, b):
         for t in range(5):
-            d, h, c = s.call('GET', 'object', dict(key=key), head={'Range': f'bytes={a}-{b-1}'}); n = int(h.get('Content-Range', '/0').split('/')[1])
-            if c != 206: raise Stop('object: no answer in ranges')
+            d, h, c = s.call('GET', 'd', dict(key=key, t=s.d), head={'Range': f'bytes={a}-{b-1}'})
+            if c != 206: raise Stop('download: no answer in ranges')
+            n = int(h.get('Content-Range', '/0').split('/')[1])
             if len(d) == min(b, n)-a: return d, n
-        raise Stop('object: short answers')
+        raise Stop('download: short answers')
 def uploader(t): return Http() if t == 'http' else Folder(t[7:]) if t.startswith('folder:') else sys.exit('--to folder:DIR or --to http')
 class Journal:
     """one JSON object per line: first the archive, then the parts, at last the finished object"""
@@ -151,8 +181,9 @@ class Journal:
 class Out:
     """counts, hashes and cuts the stream into equal parts"""
     def __init__(s, a): s.a = a; s.up = uploader(a.to); s.j = Journal(a); s.pos = 0; s.n = 0; s.h = hashlib.sha256(); s.f = None; s.left = 0; s.path = f'{a.work}/part'; s.t0 = time.time(); s.sent = 0; os.makedirs(a.work, exist_ok=True)
-    def start(s):
-        if s.j.head is None: s.id = s.up.create(s.a.key); s.j.add(**s.j.me, uploadId=s.id)
+    def start(s, most):
+        if most > 700*s.a.part or s.a.part > 70000000: raise Stop('too large: at most 700 parts of 70,000,000 bytes')
+        if s.j.head is None: s.id = s.up.create(s.a.key, most); s.j.add(**s.j.me, uploadId=s.id)
         else: s.id = s.j.head['uploadId']; print(len(s.j.parts), 'parts are there already, they are only checked')
     def write(s, b):
         b = memoryview(b)
@@ -172,13 +203,17 @@ class Out:
         s.f.close(); s.f = None; e = s.up.part(s.a.key, s.id, s.n, s.path, d); os.remove(s.path); s.j.parts[s.n] = q = dict(n=s.n, sha=d, etag=e, off=s.at, size=s.pos-s.at); s.j.add(**q); s.sent += q['size']
         if s.n % 10 == 0 or s.n < 4: print(f'part {s.n}, {s.pos/1e9:.2f} GB, {s.sent/1e6/(time.time()-s.t0):.1f} MB/s', flush=True)
     def close(s):
-        s.end(); P = [dict(partNumber=i, etag=s.j.parts[i]['etag']) for i in range(1, s.n+1)]; r = s.up.complete(s.a.key, s.id, P)
+        s.end(); P = [dict(partNumber=i, etag=s.j.parts[i]['etag']) for i in range(1, s.n+1)]; 
+        try: r = s.up.complete(s.a.key, s.id, P)
+        except Stop:                                                  # finished, but the answer was lost: the object is there
+            if s.up.read(s.a.key, 0, 1)[1] != s.pos: raise
+            r = {}
         if r.get('size') not in (None, s.pos): raise Stop(f"the object has {r['size']} bytes, expected {s.pos}")
         s.j.add(done=True, size=s.pos, sha=s.h.hexdigest(), parts=s.n); print(f'{s.a.key}: {s.pos/1e9:.3f} GB, {s.n} parts, SHA-256 {s.h.hexdigest()}')
 def send(a):
     S = json.load(open(a.state)); o = Out(a); D = []
     if o.j.done: print('finished before:', o.j.done['size'], 'bytes, SHA-256', o.j.done['sha']); return
-    o.start()
+    o.start(sum(e['size']+2*len((TOPDIR+e['n']).encode())+200 for e in S['files'])+sum(len(b) for _, b in S['own'])*2+10000)      # upper estimate: nothing compressed
     for e in [dict(n=n, b=b.encode(), mt=S['made']*10**9, x=0o644) for n, b in S['own']]+S['files']:
         n = e['n']; b = e.get('b')
         if b is None:
@@ -209,6 +244,10 @@ class Ranges(io.RawIOBase):
         a, d = s.c
         if not a <= s.p < a+len(d): a = s.p; d = s.up.read(s.key, a, min(s.size, a+max(len(b), 1 << 18)))[0]; s.c = (a, d); s.n += 1
         q = d[s.p-a:s.p-a+len(b)]; b[:len(q)] = q; s.p += len(q); return len(q)
+def abort(a):
+    j = Journal(a)
+    if not j.head or j.done: sys.exit('no unfinished upload in the journal')
+    uploader(a.to).abort(a.key, j.head['uploadId']); os.replace(j.p, j.p+'.old'); print('given up')
 def check(a):
     import zipfile
     S = json.load(open(a.state)); j = Journal(a); up = uploader(a.to)
@@ -242,8 +281,8 @@ def plan(a):
     for (c, t), q in sorted(T.items()): print(f'{c:7} {t:32} {q[0]:6d} files {q[1]/1e6:9.1f} MB')
     print(f'total {len(L)} files, {sum(q[1] for q in T.values())/1e9:.2f} GB\nleft out:'); [print(f'  {g:40} {n:6d} files {s/1e6:9.1f} MB  {w}') for g, (n, s, w) in sorted(O.items())]
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('cmd', choices='plan index send check verify'.split()); p.add_argument('state', nargs='?')
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('cmd', choices='plan index send check abort verify selftest'.split()); p.add_argument('state', nargs='?')
     p.add_argument('-p', dest='classes', default='crso'); p.add_argument('--only', nargs='*', default=[]); p.add_argument('--to', default=''); p.add_argument('--key', default=NAME+'.zip'); p.add_argument('--work', default=A+'/data/tmp_pack')
     p.add_argument('--part', type=int, default=64 << 20); p.add_argument('--new', action='store_true'); p.add_argument('--quick', action='store_true'); a = p.parse_args()
-    try: dict(plan=plan, index=index, send=send, check=check, verify=verify)[a.cmd](a)
+    try: dict(plan=plan, index=index, send=send, check=check, abort=abort, verify=verify, selftest=selftest)[a.cmd](a)
     except Stop as e: sys.exit(str(e))

@@ -8,7 +8,8 @@ AR={ # id:(name,rgb,pr)
 33:('greenhouse horticulture',(218,226,222),16),34:('residential land',(222,214,204),10),35:('industrial land',(210,204,208),10),36:('commercial land',(224,206,204),11),37:('school / campus',(226,216,190),43),38:('hospital grounds',(228,204,200),43),
 39:('construction / brownfield',(206,188,162),23),40:('military land',(196,196,176),12),41:('railway land',(188,184,180),25),42:('dam',(170,166,158),74),43:('breakwater / groyne',(160,154,146),75),44:('bridge deck area',(190,188,186),82),45:('substation / utility',(190,188,196),46),
 46:('water treatment basin',(120,150,150),67),47:('storage tank',(228,228,226),84),48:('playground',(222,176,130),61),49:('stadium / sports centre grounds',(196,206,176),44),50:('aerodrome grounds',(190,204,160),18),51:('railway platform',(206,202,196),81),
-52:('theme park',(214,204,160),39),53:('religious grounds',(214,196,170),45),54:('village land',(214,204,188),11),55:('road area',(168,168,170),56),56:('fountain',(130,196,216),73),57:('flowerbed / garden',(150,190,120),59),58:('traffic island',(170,186,150),57),59:('caravan / market ground',(214,196,184),47)}
+52:('theme park',(214,204,160),39),53:('religious grounds',(214,196,170),45),54:('village land',(214,204,188),11),55:('road area',(168,168,170),56),56:('fountain',(130,196,216),73),57:('flowerbed / garden',(150,190,120),59),58:('traffic island',(170,186,150),57),59:('caravan / market ground',(214,196,184),47),
+60:('dike ground of a fish farm',(183,179,138),33),61:('yard among water',(203,197,186),38),62:('verge of a road between ponds',(183,179,138),37)}   # dry: the renderer puts them above the 10 m water raster (ponds.py)
 LN={ # id:(name,rgb,default width oneway, two-way)
 1:('motorway',(232,150,86),15,24),2:('trunk',(240,176,104),12.5,20),3:('primary',(246,206,130),11.5,16),4:('secondary',(250,226,160),9,12),5:('tertiary',(250,244,214),7.5,9.5),6:('residential / unclassified',(246,246,244),6,7),7:('service road',(236,236,234),4.5,5),
 8:('pedestrian / living street',(226,218,208),6,6),9:('track',(196,176,140),3,3),10:('footway',(214,200,180),2,2),11:('path / hiking trail',(176,148,108),1.4,1.4),12:('steps',(198,170,150),2.2,2.2),13:('cycleway',(170,190,206),2.6,2.6),
@@ -37,6 +38,7 @@ def area_class(k,t):
         if c: return c
     if am in('parking',): return 9
     if am in('fountain',): return 56
+    if g('waterway')=='boatyard' or (mm=='pumping_station' and n!='water' and g('water')): return 61
     if n=='water' or g('water') or g('waterway') in('riverbank','dock','boatyard','dam') or l in('reservoir','basin'):
         w=g('water',''); 
         if g('waterway')=='dam': return 42

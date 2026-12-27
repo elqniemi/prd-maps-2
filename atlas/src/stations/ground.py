@@ -40,7 +40,7 @@ def site(S, C2s):
     The 5 m terrain model contains decks and podiums, so it is not used under open stations. S['grade'] = [(polygon, ground z, feather m)]"""
     S['grade'] = []
     if S.get('op') != 'mtr': return
-    try: v = np.load(A+'derived/rail_phys.npy', mmap_mode='r'); at = np.load(A+'derived/rail_phys_attr.npy', mmap_mode='r'); o = np.array([S['ox'], S['oy']]); k = np.flatnonzero(np.abs(v[:, :2]-o).max(1) < 500); p, z, st = v[k, :2]-o, v[k, 2], at[k, 0]
+    try: v = np.load(os.environ.get('STN_RAIL', A+'derived/')+'rail_phys.npy', mmap_mode='r'); at = np.load(os.environ.get('STN_RAIL', A+'derived/')+'rail_phys_attr.npy', mmap_mode='r'); o = np.array([S['ox'], S['oy']]); k = np.flatnonzero(np.abs(v[:, :2]-o).max(1) < 500); p, z, st = v[k, :2]-o, v[k, 2], at[k, 0]
     except Exception as e: print('  no rail structure data', e); p, z, st = np.zeros((0, 2)), np.zeros(0), np.zeros(0)
     for l in S['levels']:
         l['open'] = False

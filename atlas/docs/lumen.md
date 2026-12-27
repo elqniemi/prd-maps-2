@@ -81,9 +81,36 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 ### Flags of signs, light on water
 - Flags: 1 two-sided, 2 upright lettering, 8 free letters, 16 own light front, 32 advertising panel, 64 wall pattern whose cells are drawn only where a building stands within 45 m behind, 128 pure light pattern (invisible by day).
 - `fronts_rule.json`: light walls that really exist but whose picture is by rule. So far the media wall of M+: place and size from the model, slow blue and pink colour field invented.
+- Neon boards: tubes on a dark, evenly weak ground; compact boards set an English name of two words in two lines. Official panel models that carry no text are toned and dimmed, so that no white sheets appear.
+- Street name plates that the rule for their place put inside a railing or post are moved by the shortest step that frees them.
 - Light fronts of `fronts.json` stand in front of the walls. On stepped towers they follow one flat plane.
 - Shadow rays from water end at a random point up to 14 m beside the lamp and ignore everything within the last 6 m. A real lamp group is wider than the point that stands for it; without this rule one mast draws a hard dark wedge over the glitter. Buildings, piers and ships still shade.
 - Wall region 3 is the Hong Kong home with drawn air conditioners and their shadow, region 4 the first storeys above shops (offices, clinics, schools; which rooms are lit is by rule).
+
+### Building sites, small glass faces (`works.py`, `slivers.py`)
+- `works.py`: outline of the site from OpenStreetMap (landuse construction or brownfield, q 1). Hoarding, trenches, pipes, diggers, heaps, site offices, lighting mast and lamps inside are set by rule (q 3), without names. Road markings, crossings and paint inside the outline are dropped, because the maps still show the state before the works.
+- `slivers.py`: glass faces of the official meshes within 600 m that are narrower than 1.7 m, or lower than 3.4 m, shorter than 8 m and more than 6 m above the ground, get a plain dark panel instead of lit rooms. Shape unchanged, surface by rule (q 3).
+- Air conditioners drawn on the wall have a wire grille with the fan 7 cm behind it; from further away the grille fades to its mean tone.
+- Paint of the road ends at the kerb of the surveyed pavement within 260 m; tactile paving there is drawn with its domes (shape of the area from the survey, domes by rule). Traffic lights have round lenses with hoods; which lens is lit is by rule.
+- Shop windows: figures of customers and dummies are solid bodies; goods, figures and their colours are by rule.
+
+### Buoys and harbour lights (`seamarks.py`)
+`data/derived/seamarks.parquet`: 2723 marks from the seamark tags of OpenStreetMap with place, kind, body and top mark, colours and light colour (`python3 src/lumen/seamarks.py` writes it again). Place, shape and colour are q 1; the sizes of the bodies are by rule (q 3), and marks without a light in the map stay dark. All lights stand still at their full level, because a picture cannot blink.
+
+### Convention and Exhibition Centre
+The glass front of the official model has no light of its own. Rooms behind it are drawn by rule: storeys of 9 m, columns, rows of lamps, upright fins every 1.5 m, crossbars every 2.25 m, warmer below. The shells have only a weak light along their rim. Outline and shape are the official model; light level q 3.
+
+### Glass, sea walls and light by day
+- Curtain walls on the official photographs (faces that `curtain.py` marks as glass, landmarks and tiles) mirror the scene by day: Fresnel reflection of sky, clouds and neighbours over the darkened photograph; panes of 1.5 x 4 m stand up to 0.3 degrees out of plane (rule). Which walls are glass is a test on the photograph, not a survey.
+- Quay walls: outline from the shoreline polygons, top from the terrain. Blocks of 1.5 x 0.6 m, coping, stains and a dark foot up to about 1.25 m above the water are by rule (q 3). Green or wooded shores get a plain rock tone. Railings stand only where the survey has them (class 128, Kowloon side of the harbour).
+- `air_day` (m): sight through the haze, apart from `vis_day`, which sets the colour of the sky. Clouds by day have a shaded underside.
+- Footpaths on bridges in woods (Lugard Road) are at most 3.4 m wide, because the table gives every pedestrian way 6 m.
+
+### Ground classes
+Areas are painted by their priority `pr`; rows added later stand at the end of the table. Classes 60 and 62 (dike ground, verges between ponds) are grass with bare soil, 61 (yards) worn concrete slabs. Classes 13, 27, 34-38, 40, 42, 43, 45, 47, 49, 50, 52 and 54 keep the colour of the land-cover map. Any other class without a material is named in the log ("GROUND CLASSES WITHOUT A MATERIAL").
+
+### Far boards
+Key `farboards` (m): beyond this distance names of shops and offices are at most 2.6 m high (free letters 1.8 m, upright boards 7 m), and boards whose text is unknown are left out. Signs on roofs and towers from own observation or from the harbour list keep their size.
 
 ### Bridges at night (`bridge_light.py`)
 

@@ -8,7 +8,7 @@ EXTRA = [('metro-map/data/ras.npz', 'data/work/metro/ras.npz'), ('metro-map/data
 TOP = 'src/pack/files/'          # files of this folder stand at the top of the archive
 RULES = [
  # never
- ('**/__pycache__/**', None, 'cache'), ('**/*.pyc', None, 'cache'), ('**/*.log', None, 'log'), ('**/.git/**', None, 'version control'), ('**/*.bak*', None, 'backup'), ('**/*.tmp*', None, 'unfinished file'), ('**/*.new', None, 'unfinished file'), ('**/*.new.*', None, 'unfinished file'), ('**/*.part', None, 'unfinished file'), ('**/*.lock.*', None, 'lock'),
+ ('**/__pycache__/**', None, 'cache'), ('**/*.pyc', None, 'cache'), ('**/*.log', None, 'log'), ('out/stations/*.[0-9]*.pdf', None, 'unfinished file'), ('**/.git/**', None, 'version control'), ('**/*.bak*', None, 'backup'), ('**/*.tmp*', None, 'unfinished file'), ('**/*.new', None, 'unfinished file'), ('**/*.new.*', None, 'unfinished file'), ('**/*.part', None, 'unfinished file'), ('**/*.lock.*', None, 'lock'),
  ('data/ref_photos/**', None, 'reference photographs'), ('**/compare_*', None, 'comparison with reference photographs'), ('pack_private.json', None, 'private names'),
  ('src/**/target/**', None, 'build output'), ('*.whl', None, 'public packages, see requirements.txt'), ('*.png', None, 'test picture'), ('*.sh', None, 'tools of this folder'), ('docs/SPEC_v1.md', None, 'old specification'), ('docs/preview_model.md', None, 'working note'), ('docs/removed_intermediates.md', None, 'now in RECONSTRUCT.md'),
  ('data/work/metro/**', None, 'packed as part of metro-map'), ('data/work/**', 'source', 'work inputs that no script can remake'),

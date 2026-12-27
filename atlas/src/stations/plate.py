@@ -162,7 +162,7 @@ def storeys(S, zref):
     sc = S.get('op') != 'mtr' and S.get('reg') != 'HK'; out, gr, L = [], [], sorted(S['levels'], key=lambda l: -l['z']); cl = lambda t: re.sub(r'\s+', ' ', t or '').strip()
     if sc: L = [q for l in L for q in apart(S, l)]
     for l in L:
-        if l.get('step'): continue                                     # part of a storey at another height, no name of its own
+        if l.get('step') or (l['edges'] and all(e.get('shut') for e in l['edges'])): continue                                     # part of a storey at another height, no name of its own
         zh, en = zhn(cl(l['zh'])), cl(l['en'])
         if l['poly'].area < 100 and not l['edges'] and not l['exits']:
             if re.match(r'^Exit.*Ground Level$', en) and gr and gr[-1][-1]['z']-l['z'] < 1.2 and gr[-1][0]['z']-l['z'] < 2.6: gr[-1].append(l)

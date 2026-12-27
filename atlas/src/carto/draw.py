@@ -1,8 +1,8 @@
 """Draws a display list (see docs/carto.md) with skia: transparent PNG tiles or vector PDF."""
-import skia, math
+import skia, math, lift
 from text import font, col
 def c4(c, night):
-    h = col(c, night).lstrip('#'); h = h if len(h) >= 6 else ''.join(x*2 for x in h); v = [int(h[i:i+2], 16) for i in range(0, len(h), 2)]; return skia.Color(*v[:3], v[3] if len(v) > 3 else 255)
+    h = (lift.hexa(col(c, night)) if night else col(c, night)).lstrip('#'); h = h if len(h) >= 6 else ''.join(x*2 for x in h); v = [int(h[i:i+2], 16) for i in range(0, len(h), 2)]; return skia.Color(*v[:3], v[3] if len(v) > 3 else 255)
 def draw(cv, items, night=0):
     """items: iterable of primitive lists, already filtered; canvas unit = mm, y down. All halos first, so that no halo covers another text."""
     P = lambda c, w=0, dash=None: skia.Paint(AntiAlias=True, Color=c4(c, night), **(dict(Style=skia.Paint.kStroke_Style, StrokeWidth=w, StrokeJoin=skia.Paint.kRound_Join, StrokeCap=skia.Paint.kButt_Cap if dash else skia.Paint.kRound_Cap) if w else {}), **(dict(PathEffect=skia.DashPathEffect.Make(dash, 0)) if dash else {}))

@@ -207,8 +207,11 @@ def names(S):
         for e in l['edges']: e['line'] = next(iter(k)) if e['line'] is None and len(k) == 1 else e['line']
         if not l['zh'] and l['edges']: l['zh'], l['en'] = '站台', 'Platforms'
         elif not l['zh'] and l['z'] > S['ground_z']-2.2: l['zh'], l['en'] = '地面', 'Street level'
-    has = {e['line'] for l in S['levels'] for e in l['edges']}; S['lines'] = [l for l in S['lines'] if l in has or not op or l in op]+[l for l in op if l not in S['lines']]
     LC = {l['id']: l.get('colour') for l in R.rail()[0]['lines']}
+    for l in S['levels']:                                                # platforms that are built while the line runs through: no train, nobody on them, not in the title
+        for e in l['edges']:
+            if op and e['line'] in LC and e['line'] not in op: e['shut'] = True; S['colors'].setdefault(e['line'], LC[e['line']])
+    has = {e['line'] for l in S['levels'] for e in l['edges'] if not e.get('shut')}; S['lines'] = [l for l in S['lines'] if l in has or not op or l in op]+[l for l in op if l not in S['lines']]
     for l in S['lines']: S['colors'].setdefault(l, LC[l]) if LC.get(l) else None
 def caps(S, far=9.):
     """ends of passages below ground at which nothing leads on: [(storey, middle of the end, direction outwards, width, distance back to the last stair, lift, bend or hall)]"""

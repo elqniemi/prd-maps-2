@@ -282,9 +282,9 @@ class Placer:
         """line badge at x,y (left, top), height h; returns primitives, width"""
         t = l['badge']; c = full(l['colour'])
         if not t: return [], 0
-        fs = h*.76; w = max(width(t, fs, reg, 'B')+h*.5, h*1.12); st = {'O': 0, 'U': 1, 'P': 2}[st]; sw = h*.1
+        t, _, t2 = t.partition('|'); fs = h*.76; w1 = width(t, fs, reg, 'B'); w = max(w1+(fs*.3+width(t2, fs*.76, 0, 'M') if t2 else 0)+h*.5, h*1.12); st = {'O': 0, 'U': 1, 'P': 2}[st]; sw = h*.1
         r = ['r', x+(sw/2 if st else 0), y+(sw/2 if st else 0), w-(sw if st else 0), h-(sw if st else 0), h*.16, 'plate' if st else c, c if st else None, sw if st else 0, [h*.22, h*.14] if st == 2 else None]
-        return [r, ['t', x+(w-width(t, fs, reg, 'B'))/2, y+h*.5+fs*.365, fs, 'B', reg, t, 'ink' if st else on(c), 0, None]], w
+        x1 = x+h*.25 if t2 else x+(w-w1)/2; k = 'ink' if st else on(c); return [r, ['t', x1, y+h*.5+fs*.365, fs, 'B', reg, t, k, 0, None]]+([['t', x1+w1+fs*.3, y+h*.5+fs*.365, fs*.76, 'M', 0, t2, k, 0, None]] if t2 else []), w
     def exits(s):
         import pyarrow.parquet as pq
         E = pq.read_table(D+'entrances.parquet').to_pylist(); sur = [e for e in E if e.get('ref') and e.get('z') is not None]; tree = {}
@@ -403,7 +403,7 @@ class Placer:
             x = s.st.get(a['station']); reg = 1 if x and s.reg(x) else 0
             for z_ in (1., .8):                        # without room: a smaller plate, farther away
                 h1 = 2.5*s.tx*z_; h2 = 1.85*s.tx*z_; pad = .6*s.tx*z_
-                w = max(width(zh, h1, reg, 'B'), width(en, h2, reg, 'M')); H = pad*1.3+h1+h2*1.12; bh = h1*1.2; bt = l['badge']; fs = bh*.76; bw = max(width(bt, fs, reg, 'B')+bh*.5, bh*1.12) if bt else 0; aw = h1*1.05; W = w+2*pad+(bw+pad if bt else 0)+aw+pad; p = np.array(a['p']); d = np.array(a['to'], float); d /= np.hypot(*d)+1e-9; nrm = np.array([-d[1], d[0]]); best = None
+                w = max(width(zh, h1, reg, 'B'), width(en, h2, reg, 'M')); H = pad*1.3+h1+h2*1.12; bh = h1*1.2; bt, _, b2 = l['badge'].partition('|'); fs = bh*.76; bw = max(width(bt, fs, reg, 'B')+bh*.5, bh*1.12) if bt else 0; f2 = h2*.86; bw = max(bw, width(b2, f2, 0, 'M')+bh*.5) if b2 else bw; aw = h1*1.05; W = w+2*pad+(bw+pad if bt else 0)+aw+pad; p = np.array(a['p']); d = np.array(a['to'], float); d /= np.hypot(*d)+1e-9; nrm = np.array([-d[1], d[0]]); best = None
                 oth = np.array([q['p'] for q in s.arrows if q is not a]) if len(s.arrows) > 1 else np.zeros((0, 2))
                 for pd, offs, top in ((.3, OFF, 19), (0., OFF, 19), (.15, (18., 22., 26., 31., 37.) if z_ == 1 else (3., 8., 14., 20., 26., 33., 41., 50., 60.), 50 if z_ == 1 else 75)):      # last try: farther away on a leader
                     for an in range(24):
@@ -422,7 +422,8 @@ class Placer:
                 if best: break
             if not best: s.lost['tag'] += 1; s.losttag = getattr(s, 'losttag', [])+[(a['line'], x and x['zh'], tm[0][0])]; continue
             b = tuple(float(v) for v in best[1]); x0 = b[0]+pad; pr = [['r', b[0], b[1], W, H, .5*s.tx, c, 'white', .18, None]]
-            if bt: pr += [['r', x0, b[1]+(H-bh)/2, bw, bh, bh*.16, 'white', None, 0, None], ['t', x0+(bw-width(bt, fs, reg, 'B'))/2, b[1]+H/2+fs*.365, fs, 'B', reg, bt, 'black', 0, None]]; x0 += bw+pad
+            if b2: bh = H-pad*1.2; pr += [['r', x0, b[1]+pad*.6, bw, bh, h1*.19, 'white', None, 0, None], ['t', x0+(bw-width(bt, fs, reg, 'B'))/2, b[1]+pad*.65+h1*.9, fs, 'B', reg, bt, 'black', 0, None], ['t', x0+(bw-width(b2, f2, 0, 'M'))/2, b[1]+pad*.65+h1+h2*.86, f2, 'M', 0, b2, 'black', 0, None]]; x0 += bw+pad
+            elif bt: pr += [['r', x0, b[1]+(H-bh)/2, bw, bh, bh*.16, 'white', None, 0, None], ['t', x0+(bw-width(bt, fs, reg, 'B'))/2, b[1]+H/2+fs*.365, fs, 'B', reg, bt, 'black', 0, None]]; x0 += bw+pad
             pr += [['t', x0, b[1]+pad*.55+h1*.88, h1, 'B', reg, zh, fg, 0, None], ['t', x0, b[1]+pad*.55+h1+h2*.93, h2, 'M', reg, en, fg, 0, None]]
             ac = np.array([b[2]-pad-aw/2, (b[1]+b[3])/2]); nd = np.array([-d[1], d[0]]); pr.append(['p', fg, None, 0, [(ac+d*u*aw*.5+nd*v*aw*.5).tolist() for u, v in ((1, 0), (-.8, .75), (-.35, 0), (-.8, -.75))]])
             q = [min(max(a['p'][0], b[0]), b[2]), min(max(a['p'][1], b[1]), b[3])]; dl = math.hypot(q[0]-a['p'][0], q[1]-a['p'][1])

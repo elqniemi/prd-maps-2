@@ -10,7 +10,7 @@ from proj import ll2xy,EXTENT,A; import mapbox_earcut as earcut; import meshes; 
 D=A+'/data/derived/'; X0,Y0,X1,Y1=EXTENT; t0=time.time()
 def stamp():
     import hashlib,glob; h=hashlib.sha1(json.dumps([dict(json.load(open(sys.argv[1])).get('default',{}),**json.load(open(sys.argv[1]))[sys.argv[2]]),sys.argv[sys.argv.index('--w')+1] if '--w' in sys.argv else 0],sort_keys=True).encode())
-    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/bridge_light.py',A+'/src/lumen/model_light.py',A+'/src/lumen/walldir.py',A+'/src/lumen/boats.py',A+'/src/lumen/portitems.py',A+'/src/lumen/fronts.py',A+'/src/lumen/fronts.json',A+'/src/lumen/fronts_rule.json',A+'/src/lumen/works.py',A+'/src/lumen/slivers.py',A+'/src/lumen/deckfit.py',*sorted(glob.glob(D+'views_models/*.npz')),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','rail_phys.npy')]]:
+    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/bridge_light.py',A+'/src/lumen/model_light.py',A+'/src/lumen/walldir.py',A+'/src/lumen/boats.py',A+'/src/lumen/portitems.py',A+'/src/lumen/fronts.py',A+'/src/lumen/fronts.json',A+'/src/lumen/fronts_rule.json',A+'/src/lumen/works.py',A+'/src/lumen/slivers.py',A+'/src/lumen/seamarks.py',A+'/src/lumen/deckfit.py',*sorted(glob.glob(D+'views_models/*.npz')),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','rail_phys.npy')]]:
         if os.path.exists(f): q=os.stat(f); h.update(f'{f}{int(q.st_mtime)}{q.st_size}'.encode())
     v_=json.load(open(sys.argv[1])); v_=dict(v_.get('default',{}),**v_[sys.argv[2]]); x_,y_=map(float,ll2xy(v_['lon'],v_['lat'])); R_=float(v_.get('range',12000))+500   # the large tables count only with their rows inside the range of the view
     for n,a,b in(('bld_items.npy','x0','y0'),('signs.npy','x','y'),('lights.npy','x','y')):
@@ -84,10 +84,11 @@ def add(t,kind,ids):
 region=int(grid('region_30.tif',cx-15,cy+15,30,1,1,rs=Resampling.nearest)[0,0]) or int(grid('region_30.tif',lx-15,ly+15,30,1,1,rs=Resampling.nearest)[0,0]); left=region in(1,2)
 # ---------------------------------------------------------------- ground paint
 LCOL={0:0x9fb0a0,1:0x5f8f9a,2:0x3f5a34,3:0x93a86c,4:0xb3b97e,5:0x86aaa6,6:0xb4aea6,7:0xc9b596,8:0x7f9c70,9:0xb8a98c}; LK={1:1,2:6,3:3,4:3,5:1,6:9,8:3}
-AC={1:(0x86a266,3),2:(0x7ea860,3),3:(0x7cae58,3),4:(0xe0d2a8,0),5:(0x6a9a55,3),6:(0x4f7f86,0),7:(0xa8503e,0),8:(0x5cb4d0,1),9:(0x8b8b8c,2),10:(0xb9aea2,5),11:(0xa9a298,5),12:(0xdccda2,0),13:(0xa89c8c,0),14:(0x56585c,2),15:(0x6c6e72,2),16:(0x9a9b9c,2),17:(0x8a8c8e,5),18:(0xb39a78,0),19:(0x9aa582,3),20:(0x8f8a86,2),21:(0x2e3c5c,0),22:(0x7f9f9c,1),23:(0x5f8f9a,1),24:(0x5f8f9a,1),25:(0x5f8f9a,1),26:(0x7d9668,3),28:(0x43603a,6),29:(0x829a62,3),30:(0x8fae66,3),31:(0xadb374,3),32:(0x86a060,3),33:(0xc9d0cc,0),39:(0x9b958a,0),41:(0x8f8a86,0),44:(0x8b8b8c,2),46:(0x6f8f90,1),48:(0xb98a64,5),51:(0xb0a9a2,5),55:(0x6f6f72,2),56:(0x6fb4cc,1),57:(0x7fa05c,3),58:(0x8aa066,3),53:(0xb8a690,5),59:(0xb0a294,5)}
+AC={1:(0x86a266,3),2:(0x7ea860,3),3:(0x7cae58,3),4:(0xe0d2a8,0),5:(0x6a9a55,3),6:(0x4f7f86,0),7:(0xa8503e,0),8:(0x5cb4d0,1),9:(0x8b8b8c,2),10:(0xb9aea2,5),11:(0xa9a298,5),12:(0xdccda2,0),13:(0xa89c8c,0),14:(0x56585c,2),15:(0x6c6e72,2),16:(0x9a9b9c,2),17:(0x8a8c8e,5),18:(0xb39a78,0),19:(0x9aa582,3),20:(0x8f8a86,2),21:(0x2e3c5c,0),22:(0x7f9f9c,1),23:(0x5f8f9a,1),24:(0x5f8f9a,1),25:(0x5f8f9a,1),26:(0x7d9668,3),28:(0x43603a,6),29:(0x829a62,3),30:(0x8fae66,3),31:(0xadb374,3),32:(0x86a060,3),33:(0xc9d0cc,0),39:(0x9b958a,0),41:(0x8f8a86,0),44:(0x8b8b8c,2),46:(0x6f8f90,1),48:(0xb98a64,5),51:(0xb0a9a2,5),55:(0x6f6f72,2),56:(0x6fb4cc,1),57:(0x7fa05c,3),58:(0x8aa066,3),53:(0xb8a690,5),59:(0xb0a294,5),60:(0x8f9460,0),61:(0xaaa59b,9),62:(0x8b915c,0)}
+BASE={13,27,34,35,36,37,38,40,42,43,45,47,49,50,52,54}     # classes that keep the colour of the land-cover map (or have a body of their own)
 LSTY={1:(0x626367,2,9),2:(0x646569,2,8),3:(0x67686b,2,7),4:(0x6b6c6e,2,6),5:(0x707072,2,5),6:(0x767676,2,4),7:(0x828180,2,3),8:(0xb1a698,5,3),9:(0xa08e6c,0,1),10:(0xaaa297,5,2),11:(0x9c8560,0,1),12:(0xa8a097,5,2),13:(0x7f6a62,2,2),14:(0x626367,2,8),15:(0x646569,2,7),16:(0x68696b,2,6),17:(0x6e5850,2,5),18:(0xa89a86,0,3),20:(0x6c6e72,2,5),21:(0x56585c,2,6),22:(0x8a8178,0,4),23:(0x8a8178,0,3),24:(0x9a948c,0,4),25:(0x9a948c,0,4),30:(0x5f8f9a,1,0),31:(0x5f8f9a,1,0),32:(0x6f979c,1,0),33:(0x6f979c,1,0)}
 AI=np.load(D+'ar_items.npy',mmap_mode='r');AR=np.load(D+'ar_rings.npy',mmap_mode='r');AV=np.load(D+'ar_verts.npy',mmap_mode='r');LI=np.load(D+'ln_items.npy',mmap_mode='r');LV=np.load(D+'ln_verts.npy',mmap_mode='r')
-aib=[np.asarray(AI[k]) for k in('x0','y0','x1','y1')]; lib=[np.asarray(LI[k]) for k in('x0','y0','x1','y1')]; aic=np.asarray(AI['cls']); lic=np.asarray(LI['cls']); lif=np.array(LI['flags']); lif[lif&128>0]&=254; liw=np.asarray(LI['width'])
+aib=[np.asarray(AI[k]) for k in('x0','y0','x1','y1')]; lib=[np.asarray(LI[k]) for k in('x0','y0','x1','y1')]; aic=np.asarray(AI['cls']); aip=np.asarray(AI['pr']); lic=np.asarray(LI['cls']); lif=np.array(LI['flags']); lif[lif&128>0]&=254; liw=np.asarray(LI['width'])
 def qbox(b,x0,y0,x1,y1): return np.nonzero((b[0]<x1)&(b[2]>x0)&(b[1]<y1)&(b[3]>y0))[0]
 import courts; AT_=np.load(D+'ar_attr.npy',mmap_mode='r')
 def courtlist(x0,y0,x1,y1): return [(aring(i),int(aic[i]),int(AT_['sport'][i]),int(AI['seed'][i])) for i in qbox(aib,x0,y0,x1,y1) if aic[i] in(5,6) and AI['layer'][i]>=0 and 60<AI['area'][i]<12000]
@@ -142,7 +143,9 @@ def paint(res,n,ox,oy,detail):
     else: out[:]=base
     if res>8: return dict(x0=x0-O[0],y1=y1-O[1],res=res,w=n,h=n,c=4),out
     sh=[]
-    for i in qbox(aib,x0,y1-n*res,x0+n*res,y1):
+    ids=qbox(aib,x0,y1-n*res,x0+n*res,y1); ids=ids[np.argsort(aip[ids],kind='stable')]; un_=set(aic[ids].tolist())-set(AC)-BASE     # new rows stand at the end of the table: painted by their priority
+    if un_: log('GROUND CLASSES WITHOUT A MATERIAL',sorted(un_))
+    for i in ids:
         c=int(aic[i])
         if c in AC and AI['area'][i]>res*res*6 and (AI['layer'][i]>=0) and c!=11: sh.append((aring(i),c))
     idx=np.zeros((n,n),'u1')
@@ -156,7 +159,7 @@ def paint(res,n,ox,oy,detail):
         ca_,cl_=courts.paint(courtlist(x0,y1-n*res,x0+n*res,y1),res,.05 if VEC else None); cv=cl_ if VEC else []
         for q in((ca_,) if VEC else (ca_,cl_)):
             if q: rasterize(q,out=idx,transform=tr)
-    wv&=~np.isin(idx,(10,11,17,42,43,44,48,51)); idx[wv]=164; del wv   # port, park and building land in OSM often reaches into the water; only decks, piers and dams stand in it
+    wv&=~np.isin(idx,(10,11,17,42,43,44,48,51,60,61,62)); idx[wv]=164; del wv   # port, park and building land in OSM often reaches into the water; only decks, piers and dams stand in it
     ids=qbox(lib,x0,y1-n*res,x0+n*res,y1); L=[]
     for i in ids:
         c=int(lic[i])
@@ -196,8 +199,14 @@ def paint(res,n,ox,oy,detail):
     if ha and detail: mk+=HKS.paint(x0,y1-n*res,x0+n*res,y1,0. if VEC else res,O+C,(520. if res<.3 else 1100.) if VEC else 420. if res<.3 else 0.)
     if VEC and detail:
         if ha and res<.3: mk+=HKS.symbol_polys(O+C,HPI,HPA)
-        MKV.append((shapely.box(x0,y1-n*res,x0+n*res,y1),[(g_,201) for g_,_ in cv]+[(g_,160) for g_,k_ in ha or () if k_==160]+mk)); mk=[]
-    for q in (kerb,s2,[(g_,k_) for g_,k_ in ha if k_!=160] if ha and VEC and detail else ha,mk):
+        pv_=[g_ for g_,k_ in ha or () if 152<=k_<=157 or k_==161]   # pavements and islands: road paint ends at the kerb
+        if pv_ and mk:
+            pv_=np.array(pv_,object); tv_=shapely.STRtree(pv_); gm_=np.array([g_ for g_,_ in mk],object); c_=shapely.centroid(gm_); near_=np.hypot(shapely.get_x(c_)-(O+C)[0],shapely.get_y(c_)-(O+C)[1])<260; hit_={}
+            for a_,b_ in tv_.query(gm_[near_],predicate='intersects').T: hit_.setdefault(np.nonzero(near_)[0][a_],[]).append(b_)
+            for a_,b_ in hit_.items(): gm_[a_]=shapely.difference(gm_[a_],shapely.union_all(pv_[b_]).buffer(.02))
+            mk=[(g_,k_) for g_,(_,k_) in zip(gm_,mk) if not g_.is_empty]
+        MKV.append((shapely.box(x0,y1-n*res,x0+n*res,y1),[(g_,201) for g_,_ in cv]+[(g_,160) for g_,k_ in ha or () if k_==160]+[(g_,161) for g_,k_ in ha or () if k_==161]+mk)); mk=[]
+    for q in (kerb,s2,[(g_,152 if k_==161 else k_) for g_,k_ in ha if k_!=160] if ha and VEC and detail else ha,mk):
         if q: rasterize(q,out=idx,transform=tr)
     if ha and res<.3 and not VEC: log('road symbols',HKS.symbols(idx,x0,y1,res,O+C,HPI,HPA))
     lut=np.zeros((256,4),'u1')
@@ -258,7 +267,7 @@ def marks():
                 if p.geom_type!='Polygon' or p.area<1e-4: continue
                 R=[np.array(p.exterior.coords)[:-1]]+[np.array(h.coords)[:-1] for h in p.interiors]; v=np.concatenate(R)-O; i=ec.triangulate_float64(v,np.cumsum([len(h) for h in R]).astype('u4')); T.append(v[i].reshape(-1,6).astype('f4')); K.append(np.full(len(i)//3,b_))
     if not T: return 0
-    T=np.concatenate(T); K=np.concatenate(K); col={160:(216,176,74,4),201:(226,226,222,4),202:(222,190,80,4),163:(74,74,72,2)}; q=np.zeros(len(T),dtype=[('t','f4',6),('c','u1',4)]); q['t']=T; lt=np.zeros((256,4),'u1')
+    T=np.concatenate(T); K=np.concatenate(K); col={160:(216,176,74,4),161:(0xc3,0xa0,0x52,10),201:(226,226,222,4),202:(222,190,80,4),163:(74,74,72,2)}; q=np.zeros(len(T),dtype=[('t','f4',6),('c','u1',4)]); q['t']=T; lt=np.zeros((256,4),'u1')
     for a,b in col.items(): lt[a]=b
     q['c']=lt[K]; q[q['c'][:,3]>0].tofile(OUT+'/marks.bin'); return len(q)
 log('road paint, triangles',marks()); del MKV
@@ -389,17 +398,21 @@ for ip in sorted(glob.glob(MD+'index*.json')):
         if cell>.12 and len(f_)>5000 and 'tile' in e['slug']: # corners closer than half a pixel become one, faces without area go; landmarks and everything that emits light stay as they are
             g_=np.round(v/cell).astype(np.int64); g_-=g_.min(0); s_=g_.max(0)+1; key=(g_[:,0]*s_[1]+g_[:,1])*s_[2]+g_[:,2]; _,fi_,iv_=np.unique(key,return_index=True,return_inverse=True); f2_=iv_.ravel()[f_]; kp=(f2_[:,0]!=f2_[:,1])&(f2_[:,1]!=f2_[:,2])&(f2_[:,0]!=f2_[:,2]); srt=np.sort(f2_,1); _,un=np.unique((srt[:,0].astype(np.int64)*len(fi_)+srt[:,1])*len(fi_)+srt[:,2],return_index=True); u_=np.zeros(len(f_),bool); u_[un]=True; kp&=u_; li_=(z['e'].max(1)>0) if 'e' in z.files and len(z['e'])==len(f_) else np.zeros(len(f_),bool); li_|=m==3; kp|=li_; nsav+=int((~kp).sum()); f2_=np.where(li_[:,None],f_+len(fi_),f2_); v=np.concatenate([v[fi_],v]); f_=f2_[kp]; c=c[kp]; m=m[kp]
         else: kp=None
-        ro=np.radians(e.get('rot',0) or 0); X=v[:,0]*np.cos(ro)-v[:,1]*np.sin(ro)+x; Y=v[:,0]*np.sin(ro)+v[:,1]*np.cos(ro)+y; zb=0. if str(e.get('zref','')).startswith(('abs','msl')) else e.get('z0'); zb=float(max(zat(x,y)[0],0)) if zb is None else zb
+        hall_=None; ro=np.radians(e.get('rot',0) or 0); X=v[:,0]*np.cos(ro)-v[:,1]*np.sin(ro)+x; Y=v[:,0]*np.sin(ro)+v[:,1]*np.cos(ro)+y; zb=0. if str(e.get('zref','')).startswith(('abs','msl')) else e.get('z0'); zb=float(max(zat(x,y)[0],0)) if zb is None else zb
         P=np.stack([X,Y,v[:,2]+zb],1); t=P[f_]
         if 'lamps' in z.files and len(z['lamps']): q_=z['lamps'].astype(float); MPOST.append(np.c_[q_[:,0]*np.cos(ro)-q_[:,1]*np.sin(ro)+x,q_[:,0]*np.sin(ro)+q_[:,1]*np.cos(ro)+y,q_[:,2]+zb,q_[:,3]*np.cos(ro)-q_[:,4]*np.sin(ro),q_[:,3]*np.sin(ro)+q_[:,4]*np.cos(ro)])
         cl=(c/255.); cl=np.where(cl<=.04045,cl/12.92,((cl+.055)/1.055)**2.4); E_=(z['e'] if kp is None or len(z['e'])!=len(kp) else z['e'][kp]) if 'e' in z.files else np.zeros((0,3)); em=E_.astype('f4') if len(E_)==len(f_) else np.zeros((len(f_),3),'f4'); em[(m==3)&(em.sum(1)==0)]=np.array([.6,.5,.36]); sd=int(e.get('id',0) or 0)*7919%100000+1; tile='tile' in e['slug'] or e.get('kind')=='tile'
         if e['slug']=='hk_hkcec' and em.any(): # light the whole glass front, not single triangles of it, and the shell roof softly (levels by rule)
             nq=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); aq=np.linalg.norm(nq,axis=1); nq/=np.maximum(aq,1e-9)[:,None]; ce_=t.mean(1); le=em.max(1)>0; ve=np.abs(nq[:,2])<.35
             from scipy.spatial import cKDTree
-            pt_=t[le].reshape(-1,3); fe_=np.repeat(np.nonzero(le)[0],3); dq,jq=cKDTree(pt_).query(t.reshape(-1,3),distance_upper_bound=.6); dq=dq.reshape(-1,3); jq=jq.reshape(-1,3); hit=np.isfinite(dq); near2=hit.sum(1)>=2; ref=fe_[np.where(hit.any(1),jq[np.arange(len(t)),np.where(hit,dq,9e9).argmin(1)],0)]; fill=~le&ve&near2&((nq*nq[ref]).sum(1)>.90); em[fill]=em[ref[fill]]; roof_=~le&(nq[:,2]>.2)&(ce_[:,2]>22)&(aq>0); em[roof_]=np.array([.030,.026,.021])
+            pt_=t[le].reshape(-1,3); fe_=np.repeat(np.nonzero(le)[0],3); dq,jq=cKDTree(pt_).query(t.reshape(-1,3),distance_upper_bound=.6); dq=dq.reshape(-1,3); jq=jq.reshape(-1,3); hit=np.isfinite(dq); near2=hit.sum(1)>=2; ref=fe_[np.where(hit.any(1),jq[np.arange(len(t)),np.where(hit,dq,9e9).argmin(1)],0)]; fill=~le&ve&near2&((nq*nq[ref]).sum(1)>.90); em[fill]=em[ref[fill]]; roof_=~le&(nq[:,2]>.2)&(ce_[:,2]>22)&(aq>0); em[roof_]=np.array([.030,.026,.021]); hall_=(le|fill)&ve
+            for _ in range(3): # long panes that touch the lit front with one corner only
+                ih_=np.nonzero(hall_)[0]; dh_,jh_=cKDTree(t[ih_].reshape(-1,3)).query(t.reshape(-1,3),distance_upper_bound=.6); dh_=dh_.reshape(-1,3); jh_=jh_.reshape(-1,3); bh_=np.where(np.isfinite(dh_),dh_,9e9).argmin(1); an_=np.isfinite(dh_).any(1); rh_=ih_[np.minimum(jh_[np.arange(len(t)),bh_],3*len(ih_)-1)//3]; mo_=~hall_&ve&an_&(aq>40)&((nq*nq[rh_]).sum(1)>.90); hall_|=mo_
+                if not mo_.any(): break
             rs_=np.nonzero(roof_&(nq[:,2]>.35))[0]; _,iv_=np.unique(np.round(t[rs_].reshape(-1,3),1),axis=0,return_inverse=True); iv_=iv_.ravel().reshape(-1,3); ed_=np.sort(np.r_[iv_[:,:2],iv_[:,1:],iv_[:,[2,0]]],1); pe_=np.r_[t[rs_][:,:2],t[rs_][:,1:],t[rs_][:,[2,0]]]; _,fi_,cn_=np.unique(ed_,axis=0,return_index=True,return_counts=True); pe_=pe_[fi_[cn_==1]]; pe_=pe_[np.linalg.norm(pe_[:,1]-pe_[:,0],axis=1)>1.5]; up_=np.array([0,0,.55])   # light line along the open edge of the shell roof
             if len(pe_) and V.get('modelgain',{}).get('hk_hkcec',1)>.5: add(np.r_[np.stack([pe_[:,0],pe_[:,1],pe_[:,1]+up_],1),np.stack([pe_[:,0],pe_[:,1]+up_,pe_[:,0]+up_],1)],0,pm((.8,.8,.78),(2.6,2.2,1.6))); log('HKCEC roof edge lights',len(pe_),'edges')
-            log('HKCEC filled',int(fill.sum()),'roof',int(roof_.sum()))
+            if len(pe_): dr_=cKDTree(np.concatenate([pe_[:,0]*(1-u__)+pe_[:,1]*u__ for u__ in(0,.25,.5,.75,1)])).query(ce_[roof_])[0]; em[roof_]=np.array([.085,.070,.050])*(np.exp(-dr_/5.)+.05)[:,None]      # shells: a graze of light along the rim only
+            em[hall_]=np.array([1.,.70,.40])*.62; log('HKCEC filled',int(fill.sum()),'roof',int(roof_.sum()),'hall glass',int(hall_.sum()),int((le|fill).sum()))
         if e.get('kind')=='bridge': q_=np.hypot(*(t.mean(1)[:,:2]-C).T)<2600; DKT.append(t[q_]) if q_.any() else None
         if e.get('kind')=='bridge': m=np.where((m==6)|(m==7),0,m); sd=0; hv_=v[:,2]>max(v[:,2].max()*.6,55.); TWR.append(np.c_[P[hv_][:,:2]] if hv_.any() else np.zeros((0,2)))   # structures have no rooms
         if e['slug']=='sz_pingan': # ribs as matt light stone instead of bare metal that mirrors the sky; pale tip; glass a little deeper, so that the ribs read
@@ -407,6 +420,7 @@ for ip in sorted(glob.glob(MD+'index*.json')):
         if e['slug'].startswith('sz_') and len(em)==len(f_): em,q_=model_light.relight(e['slug'],P,f_,np.asarray(c),np.asarray(m),em.astype(float)); BRL.append(q_); em=em.astype('f4')
         if e['slug'] in bridge_light.BR: em,q_=bridge_light.relight(e['slug'],P,f_,np.asarray(m),z['ti'] if 'ti' in z.files and len(z['ti'])==len(f_) else np.full(len(f_),-1),em.astype(float),zat); BRL.append(q_); em=em.astype('f4'); m=np.where(m==2,0,m)   # cables are painted, not bare metal
         mg_=V.get('modelgain',{}); em=em*mg_.get(e['slug'],mg_.get('*',1.)) if e['slug'].startswith(('hk_','sz_')) and not tile else em   # drawn light of the landmark models, by view
+        if e['slug']=='hk_standard_chartered': em=np.asarray(em).astype('f4').copy(); em[t[...,2].min(1)>177.]=np.array([.25,.23,.21])*.12     # roof box: one even, dim light over the whole panel
         if tile and (m==7).any(): # dark walls of the official meshes are glass only where no homes stand: in homes the wall gets windows of flats and the paint of its building
             q_=np.nonzero(m==7)[0]; h_o=homes_at(t[q_]); k_=h_o>=0; m=np.asarray(m).copy(); m[q_[k_]]=6; cl=cl.copy(); cl[q_[k_]]=HWC[h_o[k_]%len(HWC)]*np.where((h_o[k_]*7919%97)/97.<.50,.70+.30*((h_o[k_]*104729%89)/89.),.20+.25*((h_o[k_]*104729%89)/89.))[:,None]; NHOME[0]+=int(k_.sum())
         for a_ in V.get('dark_at',()): # buildings seen without light: plain dark walls
@@ -458,6 +472,7 @@ for ip in sorted(glob.glob(MD+'index*.json')):
         if tile: # painted walls of the official meshes: weathered, so never fully saturated
             v_=cl.max(1); sa=np.where(v_>0,(v_-cl.min(1))/np.maximum(v_,1e-6),0); f__=np.where((kind==6)&(sa>.42),.42/np.maximum(sa,1e-6),1.); cl=v_[:,None]-(v_[:,None]-cl)*f__[:,None]
         if d<700+120: nx_=np.hypot(*(t.mean(1)[:,:2]-C).T)<330; XA.append(t[nx_]) if nx_.any() else None   # walls near the camera, for signs that would cut them
+        if hall_ is not None: kind[hall_]=0; mm[hall_]=10; conv_=conv_|hall_
         ma_=np.zeros(len(t),bool)
         if tile and len(t): # slender masts on official roofs: matt grey steel, not a white photo texture. A mast is a closed prism, a narrow strip of wall is open
             lo_,hi_=t.min(1),t.max(1); q_=np.nonzero((np.hypot(*(hi_-lo_)[:,:2].T)<.6)&(hi_[:,2]-lo_[:,2]>4.))[0]
@@ -488,6 +503,7 @@ for ip in sorted(glob.glob(MD+'index*.json')):
                 nw_=k2_+1; lo_,hi2_,dn_,ofm_,cn2_=np.full(nw_,9e9),np.full(nw_,-9e9),np.full(nw_,9e9),np.zeros(nw_),np.bincount(l2_,minlength=nw_); np.minimum.at(lo_,l2_,a0_); np.maximum.at(hi2_,l2_,a1_); np.minimum.at(dn_,l2_,dq_[j_]); np.add.at(ofm_,l2_,of_); ofm_/=cn2_; nn_=np.zeros((nw_,2)); nn_[l2_]=nx_; wl_=hi2_-lo_
                 dn_=np.where((wl_>1.5)&(wl_<200),dn_,9e8); rk_=np.empty(nw_,int); so_=np.argsort(dn_); rk_[so_]=np.arange(nw_); nu_=min(int((dn_<9e8).sum()),3690-len(BAYS)); ok_=rk_[l2_]<nu_; jj_=j_[ok_]; mm[jj_]=(mm[jj_]&0xfffff)|((400+len(BAYS)+rk_[l2_[ok_]])<<20)
                 mi_=(lo_+hi2_)/2; pp_=nn_*ofm_[:,None]+np.c_[-nn_[:,1],nn_[:,0]]*mi_[:,None]; BAYS+=[[float(a) for a in q_] for q_ in np.c_[pp_,nn_,-wl_,np.zeros((nw_,3))][so_[:nu_]]]; log('flat walls with whole windows',nu_,'of',nw_)
+        if hall_ is not None: mm[hall_]=10
         if conv_.any(): q_=conv_&(m==6)&(pla_|(not tile)); mm[q_]=(mm[q_]&0xfffff)|(400<<20)     # landmark: cladding without windows of its own
         ids=pm.many(cl,em,mm,sd); TI_=(z['ti'] if kp is None or len(z['ti'])!=len(kp) else z['ti'][kp]) if 'ti' in z.files else np.zeros(0); has=len(TI_)==len(f_) and len(f_)>0
         if has:
@@ -675,7 +691,7 @@ AD=V.get('ac',420.); gz_=(cc==5)&(H>14)&(np.array([rn2(q,5) for q in bl['seed'].
 if len(m):
     ob=np.zeros((900000,9),'f8'); gf_=np.where(wl['f'][m]&1,4.4,np.where(H[w[m]]>24,4.0,0.)); n=window_kit(len(m),wa[m][:,0],wa[m][:,1],zb[w[m]],wl['d'][m][:,0].astype('f8'),wl['d'][m][:,1].astype('f8'),el_[m],(H-rh)[w[m]],bl['seed'][w[m]].astype(np.uint64),gf_,np.isin(reg[w[m]],(1,2)),np.where((cc[w[m]]==5)&bool(V.get('ac_all')),1,cc[w[m]]),ob,np.array([pm(hx(0xc9c9c4),seed=2),pm(hx(0xb0aea4),seed=2),pm(hx(0xdcdcd8),seed=2)]),np.array([pm(hx(0x9a9fa2)),pm(hx(0xe6e4de)),pm(hx(0x5f7fa0)),pm(hx(0xa84a44)),pm(hx(0x4a5058)),pm(hx(0xc8b06a))])); q=ob[:n]; obox(q[:,:3],q[:,3:6],q[:,6],q[:,7],q[:,8].astype(int)); del ob; log('window units and racks',n)
 # ---------------------------------------------------------------- bridges and flyovers
-ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]; cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); deck=[];side=[];slope=[];line=[]
+ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]; cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); sidew=[]; deck=[];side=[];slope=[];line=[]
 for i in ids:
     c=int(lic[i]); 
     if not lif[i]&1 or c not in LSTY or c in(24,25,30,31,32,33): continue
@@ -691,7 +707,7 @@ for i in ids:
     if fill: p[:,2]=np.maximum(p[:,2],zat(p[:,0],p[:,1])+.08)
     d=np.diff(p[:,:2],axis=0); l=np.hypot(*d.T); k=l>.05; p=np.r_[p[:1],p[1:][k]]; KD=KD[k] if KD is not None else None
     if len(p)<2: continue
-    d=np.diff(p[:,:2],axis=0); l=np.hypot(*d.T); t=d/l[:,None]; tv=np.r_[t[:1],(t[:-1]+t[1:])/2,t[-1:]]; tv/=np.maximum(np.hypot(*tv.T),.3)[:,None]; nn=np.stack([-tv[:,1],tv[:,0]],1); hw=max(float(liw[i]),2.)/2+(.6 if c<=6 or c>=14 else .15); a_,b_=p[:,:2]+nn*hw,p[:,:2]-nn*hw; z=p[:,2]; th=1.5 if hw>3 else .8; pr=.95; Q=lambda xy,dz: np.c_[xy,z+dz]
+    d=np.diff(p[:,:2],axis=0); l=np.hypot(*d.T); t=d/l[:,None]; tv=np.r_[t[:1],(t[:-1]+t[1:])/2,t[-1:]]; tv/=np.maximum(np.hypot(*tv.T),.3)[:,None]; nn=np.stack([-tv[:,1],tv[:,0]],1); wood_=c in(8,9,10,11,12) and (np.isin(gcls(p[:,0],p[:,1]),(3,6)).mean()>.5 or np.isin(gcls(p[:,0]+12,p[:,1]+12),(3,6)).mean()>.6); hw=max(min(float(liw[i]),3.4) if wood_ and c==8 else float(liw[i]),2.)/2+(.6 if c<=6 or c>=14 else .15); a_,b_=p[:,:2]+nn*hw,p[:,:2]-nn*hw; z=p[:,2]; th=1.5 if hw>3 else .8; pr=.95; Q=lambda xy,dz: np.c_[xy,z+dz]
     def strip(A_,B_,out): k_=KD if KD is not None else slice(None); out.append(np.stack([A_[:-1],B_[:-1],B_[1:]],1)[k_]); out.append(np.stack([A_[:-1],B_[1:],A_[1:]],1)[k_])
     if c in(1,2,3,4,5,6,14,15,16) and np.hypot(p[:,0]-C[0],p[:,1]-C[1]).min()<V.get('decklines',2500.): # lane lines
         s_=np.r_[0,np.cumsum(l)]; W2=max(float(liw[i]),2.)/2; nl_=max(1,int(round(W2*2/3.4))); us_=[(W2-.3,0),(-(W2-.3),0)]+[((k_-nl_/2)*W2*2/nl_,1) for k_ in range(1,nl_)]
@@ -711,12 +727,13 @@ for i in ids:
             for _ in range(4): f_=e_+nn*(sg_*1.6*dz_)[:,None]; dz_=.5*dz_+.5*np.clip(z-zat(f_[:,0],f_[:,1])+.3,0,14)
             f_=np.c_[e_+nn*(sg_*1.6*dz_)[:,None],z-dz_-.3]; strip(*((f_,Q(e_,0)) if sg_>0 else (Q(e_,0),f_)),slope)
         continue
-    strip(Q(a_,0),Q(b_,0),deck); strip(Q(a_,pr),Q(a_,-th),side); strip(Q(b_,-th),Q(b_,pr),side); strip(Q(a_-nn*.25,pr),Q(a_,pr),side); strip(Q(b_,pr),Q(b_+nn*.25,pr),side); strip(Q(a_-nn*.25,0),Q(a_-nn*.25,pr),side); strip(Q(b_+nn*.25,pr),Q(b_+nn*.25,0),side); strip(Q(b_,-th),Q(a_,-th),side); nd+=1
+    side_=sidew if wood_ else side     # paths on wooded slopes: single lane, old grey concrete
+    strip(Q(a_,0),Q(b_,0),deck); strip(Q(a_,pr),Q(a_,-th),side_); strip(Q(b_,-th),Q(b_,pr),side_); strip(Q(a_-nn*.25,pr),Q(a_,pr),side_); strip(Q(b_,pr),Q(b_+nn*.25,pr),side_); strip(Q(a_-nn*.25,0),Q(a_-nn*.25,pr),side_); strip(Q(b_+nn*.25,pr),Q(b_+nn*.25,0),side_); strip(Q(b_,-th),Q(a_,-th),side_); nd+=1
     s=np.r_[0,np.cumsum(l)]; 
     if s[-1]>25 and hw>2:
         g=np.arange(14,s[-1]-6,32); x=np.interp(g,s,p[:,0]);y=np.interp(g,s,p[:,1]);zz=np.interp(g,s,z)-th; zg=zat(x,y); hh=(zz-zg+2)/2; m=(hh>2)&~bridge_spans.inspan(x+O[0],y+O[1],zz); j=np.clip(np.searchsorted(s,g)-1,0,len(t)-1); 
         if m.any(): obox(np.c_[x,y,zg-2+hh][m],np.c_[np.full(m.sum(),.8),np.full(m.sum(),min(hw*.45,1.6)),hh[m]],t[j][m][:,0],t[j][m][:,1],cn)
-if deck: add(np.concatenate(deck),8,asp_); add(np.concatenate(side),0,sd); log('decks',nd)
+if deck: add(np.concatenate(deck),8,asp_); add(np.concatenate(side),0,sd) if side else None; add(np.concatenate(sidew),0,pm(hx(0x6f6d63))) if sidew else None; log('decks',nd)
 if slope: add(np.concatenate(slope),0,pm(hx(0x66764a),seed=8)); log('embankment slopes',sum(map(len,slope)))
 if line: add(np.concatenate(line),0,pm(hx(0xd8d8d2))); log('lane lines on decks',sum(map(len,line)))
 # ---------------------------------------------------------------- lamps
@@ -726,6 +743,7 @@ for ty in range(120):
         s,c=LT[ty,tx]
         if c and infr(np.float64(X0+tx*2000+1000-O[0]),np.float64(Y0+ty*2000+1000-O[1]),100.,1500.,mx=LR): S.append(np.asarray(LA[s:s+c]))
 OWN=None; L=np.concatenate(S) if S else np.zeros(0,LA.dtype)
+L=L[~((L['kind']==6)&(L['power']==60)&(L['z']==3.5))]     # harbour marks come from seamarks.py with their mapped colours
 for k_,f_ in zip('rgb',V.get('lampcol',(1,1,1))): L[k_]=L[k_]*f_
 CGL=None
 if 'lamptone' in V and len(L): # newer lamps than the mapped sodium light: neutral white in the streets, sodium stays under the closed trees of parks, where only some of the path lamps burn
@@ -791,6 +809,8 @@ hb_={t:txt['en'][t] for t in range(len(txt['en'])) if txt['src'][t]=='harbour'};
 for j in np.nonzero(np.isin(SG['tid'],list(hb_)))[0]:
     n_=hb_[int(SG['tid'][j])]
     if n_ in('CITIC','ICBC','Standard Chartered','YF LIFE'): SG['flags'][j]|=128     # by day the letters of the photograph, at night these in light
+    SG['lf'][j]=min(float(SG['lf'][j]),13.)     # letters keep their colour and do not drown in their own glare
+    if n_=='HSBC': SG['x'][j]+=SG['nx'][j]*3.+SG['ny'][j]*1.4; SG['y'][j]+=SG['ny'][j]*3.-SG['nx'][j]*1.4     # in front of the hangers of the facade, or they cut the last letter
     if n_ in HP_:
         o_,up_,w_,h_s,zh_,e_n,bg_,fg_,lb_,lf_=HP_[n_]; SG['x'][j]+=-SG['ny'][j]*o_; SG['y'][j]+=SG['nx'][j]*o_; SG['z'][j]+=up_; SG['w'][j]=w_; SG['h'][j]=h_s; SG['bg'][j]=bg_; SG['lb'][j]=lb_; SG['flags'][j]&=247; txt['zh'][int(SG['tid'][j])]=zh_; txt['en'][int(SG['tid'][j])]=e_n
         if fg_: SG['fg'][j]=fg_; SG['lf'][j]=lf_
@@ -855,6 +875,9 @@ if len(rl_):
             p_=np.array([SG['x'][j]-O[0],SG['y'][j]-O[1],SG['z'][j]]); w_=p_-a_; c_=np.nonzero(np.abs((w_*nn_).sum(1))<1.2)[0]; w1,w2=(w_[c_]*e1[c_]).sum(1),(w_[c_]*e2[c_]).sum(1); u_=(d22[c_]*w1-d12[c_]*w2)/dt[c_]; v_=(d11[c_]*w2-d12[c_]*w1)/dt[c_]
             if ((u_>-.02)&(v_>-.02)&(u_+v_<1.02)).any(): off.append(j)
     log('rule boards: made smaller',len(big),'taken off photographed walls',len(off)); SG=np.delete(SG,off) if off else SG
+if V.get('farboards'): # far waterfronts: names of single shops and offices keep the size of a shop sign, panels without a known text stay away
+    d_=np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1]); k_=(d_>=V['farboards'])&(SG['flags']&8==0)&~np.isin(SG['tid'],list(hb_)); f_=np.minimum(1.,np.where(np.isin(SG['kind'],(0,2)),1.8,2.6)/np.maximum(SG['h'],1e-3))
+    f_=np.where(SG['h']>SG['w'],np.minimum(1.,7./np.maximum(SG['h'],1e-3)),f_); c_=k_&(f_<1)&(SG['kind']!=4)&(SG['tid']>=0); SG['w'][c_]*=f_[c_]; SG['h'][c_]*=f_[c_]; o_=k_&(SG['kind']==3)&(SG['tid']<0)&(SG['w']*SG['h']>12); SG=SG[~o_]; log('far boards made smaller',int(c_.sum()),'without text left out',int(o_.sum()))
 # projecting signs that reach into a building move out along their own plane until they stand free; what then still cuts a wall goes
 xa=np.concatenate(XA) if XA else np.zeros((0,3,3)); lo_,hi_=xa.min(1),xa.max(1); nmv=nct=0; gone=[]
 for j in np.nonzero((SG['flags']&1>0)&(SG['w']>.8)&(np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<300))[0] if len(xa) else ():
@@ -1097,6 +1120,7 @@ if V.get('moorings'):
         b=q[q[:,6]>0]; rn_=np.random.default_rng(9); l=np.zeros(3*len(b),LG[0].dtype); l['p']=np.repeat(b[:,:3],3,0)+np.c_[rn_.normal(0,5,3*len(b)),rn_.normal(0,2,3*len(b)),rn_.uniform(3,11,3*len(b))]; l['e']=np.array([[1.,.93,.75],[1.,.8,.5],[1.,.98,.95],[1.,.9,.6],[1.,.12,.06],[.1,1.,.35]])[rn_.integers(0,6,3*len(b)) if 'boatfill' not in V else np.array([2,0,2,5,4,3])[rn_.integers(0,6,3*len(b))]]*(rn_.uniform(4,26,3*len(b)) if 'boatfill' not in V else rn_.lognormal(1.9,.9,3*len(b)).clip(1,40)*np.repeat(rn_.lognormal(0,.7,len(b)),3))[:,None]; l['k']=0; l['r']=.15; l['n'][:,2]=-1; LG.append(l)
 if V.get('ports',1):
     import portitems; log('ports',portitems.draw(dict(O=O,C=C,infr=infr,zat=zat,pm=pm,obox=obox,add=add,sea=SEA,LG=LG,ldtype=LG[0].dtype,pix=pix),min(R,float(V.get('portrange',9000)))))
+import seamarks; log('buoys and harbour lights',seamarks.draw(dict(O=O,C=C,zat=zat,pm=pm,add=add,LG=LG,ldtype=LG[0].dtype),min(R,2500.)))
 if float(V.get('works',1000)):
     import works; log('building sites',works.draw(dict(O=O,C=C,zat=zat,pm=pm,obox=obox,add=add,LG=LG,ldtype=LG[0].dtype,bldmask=bldmask),min(R,float(V.get('works',1000)))))
 if V.get('shore',1):
@@ -1112,7 +1136,9 @@ if V.get('shore',1):
         for sd_ in(-1.2,1.2): p_=shapely.points(mid_[:,0]-t_[:,1]*sd_+O[0],mid_[:,1]+t_[:,0]*sd_+O[1]); w_=np.zeros(len(q),bool); w_[tw_.query(p_,predicate='within')[0]]=True; in_.append(w_)
         w_=in_[0]&in_[1]; log('water seams without a wall',int(w_.sum())); qs=[q[~w_]] if (~w_).any() else []
     if qs:
-        q=np.concatenate(qs); mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tp=np.max([zat(mid_[:,0]-t_[:,1]*o_,mid_[:,1]+t_[:,0]*o_) for o_ in(-6,0,6)],0); k=tp<6; q,tp=q[k],tp[k]; lo_=np.full(len(q),-1.5); P=lambda xy,z_: np.c_[xy,z_]; A0,B0,B1_,A1_=P(q[:,:2],lo_),P(q[:,2:],lo_),P(q[:,2:],tp),P(q[:,:2],tp); sm_=pm(hx(0x9b968c)); add(np.stack([A0,B0,B1_],1),0,sm_); add(np.stack([A0,B1_,A1_],1),0,sm_); log('quay walls',len(q))
+        q=np.concatenate(qs); mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tp=np.max([zat(mid_[:,0]-t_[:,1]*o_,mid_[:,1]+t_[:,0]*o_) for o_ in(-6,0,6)],0); k=tp<6; q,tp=q[k],tp[k]; lo_=np.full(len(q),-1.5); P=lambda xy,z_: np.c_[xy,z_]; A0,B0,B1_,A1_=P(q[:,:2],lo_),P(q[:,2:],lo_),P(q[:,2:],tp),P(q[:,:2],tp); nat_=np.min([np.isin(gcls(mid_[k][:,0]-t_[k][:,1]*o_,mid_[k][:,1]+t_[k][:,0]*o_),(1,3,6)).astype(int) for o_ in(-7,7)],0)>0; T_=np.stack([np.stack([A0,B0,B1_],1),np.stack([A0,B1_,A1_],1)],1)
+        for w_,mt_ in((~nat_,pm(hx(0xa39d90),m=11)),(nat_,pm(hx(0x857d6e)))): add(T_[w_].reshape(-1,3,3),0,mt_) if w_.any() else None     # built shore: block wall with a wet foot (surface by rule); wooded or green shore: plain rock tone
+        log('quay walls',len(q),'of green shore',int(nat_.sum()))
         if region==0 and len(q): # lit promenade of the mainland river fronts (rule): posts behind the quay, 24 m apart with some play, only where the district is bright and the ground is paved
             rq_=np.random.default_rng(8); l_=np.hypot(*(q[:,2:]-q[:,:2]).T); cu=np.cumsum(l_); at_=np.arange(0,cu[-1],24.); at_=at_+rq_.uniform(-6,6,len(at_)); j_=np.searchsorted(cu,at_).clip(0,len(q)-1); fr_=((at_-(cu[j_]-l_[j_]))/l_[j_]).clip(0,1)[:,None]; pa=q[j_,:2]*(1-fr_)+q[j_,2:]*fr_; td=(q[j_,2:]-q[j_,:2])/l_[j_][:,None]; nn__=np.c_[-td[:,1],td[:,0]]; s_=np.where(np.isin(gcls(*(pa+nn__*5).T),(1,)),-1.,1.); pb_=pa+nn__*s_[:,None]*4.; k=(vat(pb_[:,0],pb_[:,1])>35)&~np.isin(gcls(pb_[:,0],pb_[:,1]),(1,2,7)); pb_=pb_[k]; zg__=zat(pb_[:,0],pb_[:,1]); n_=len(pb_)
             if n_: lq=np.zeros(n_,LG[0].dtype); lq['p']=np.c_[pb_,zg__+4.3]; lq['e']=np.array([1.25,.95,.62])*rq_.uniform(16,34,n_)[:,None]; lq['n'][:,2]=-1; lq['r']=.2; LG.append(lq); obox(np.c_[pb_,zg__+2.1],np.c_[np.full(n_,.06),np.full(n_,.06),np.full(n_,2.1)],1.,0.,pm(hx(0x5c6266))); log('promenade lamps',n_)

@@ -1,5 +1,5 @@
 """Reads the renderer's page grids and stacks picture and network layers for one edition (docs/renderer.md, Compositing)."""
-import json, os, math, glob, functools, numpy as np, grade
+import json, os, math, glob, functools, numpy as np, grade, lift
 from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 A = '/home/user/prd-atlas/'; SRC = json.load(open(os.environ.get('CARTO_LAYERS') or os.path.dirname(os.path.abspath(__file__))+'/products/layers.json'))
@@ -18,6 +18,10 @@ def plain(g, b):
 def over(im, a):
     q = np.asarray(a); al = q[..., 3:].astype('u2'); m = al[..., 0] > 0
     if m.any(): im[m] = ((q[..., :3][m]*al[m]+im[m]*(255-al[m])+127)//255).astype('u1')
+def steel(a, m):
+    """by day the grey of high-speed lines not yet open disappears on the grey city: tubes in the dark colour of the line, highlight kept"""
+    p = a[m][:, :3].astype('f4'); g = p.max(1)-p.min(1) < 12
+    if g.any(): q = p[g]; w = np.clip((q.mean(1)-132)/90, 0, 1)[:, None]; p[g] = np.array([60, 70, 80.])*(1-w)+q*w; b = a[m]; b[:, :3] = p; a[m] = b
 def trace(rgb, night):
     """opacity of an underground line: .5 for colours that stand out from the city, up to .76 for those close to its grey; grey railways stay weak"""
     def lab(v): v = v/255.; v = np.where(v > .04045, ((v+.055)/1.055)**2.4, v/12.92)@np.array([[.4124, .2126, .0193], [.3576, .7152, .1192], [.1805, .0722, .9505]])/[.9505, 1., 1.089]; v = np.cbrt(np.maximum(v, 1e-6)); return np.stack([1.16*v[:, 1]-.16, 5*(v[:, 0]-v[:, 1]), 2*(v[:, 1]-v[:, 2])], 1)*100
@@ -25,6 +29,8 @@ def trace(rgb, night):
     return o[i.ravel()].astype('f4')
 @functools.lru_cache(10)
 def _png(f): return np.asarray(Image.open(f).convert('RGBA'))
+@functools.lru_cache(8)
+def _rib(f): return lift.ribbon(_png(f))      # night: dark line colours lighter
 @functools.lru_cache(4000)
 def _rims(d, layers, c, r, pl, e):
     """outer e px of the ribbons' opacity: top, bottom, left, right"""
@@ -55,8 +61,8 @@ class Layers:
                     g = f'{e}/{y}_{c}_{r}.png'; q = f'{s.bare[p]}/{y}_{c}_{r}.png' if s.bare.get(p) and mode in ('R0', 'RX') else None      # q: without direction arrows; a missing file is an empty layer
                     if e == s.netc and not os.path.exists(g) and os.path.exists(f'{s.net}/{y}_{c}_{r}.png'): g = f'{s.net}/{y}_{c}_{r}.png'; print('WARNING no ribbon in net_cut, taken from net:', y, c, r, flush=True)
                     if not os.path.exists(q or g): continue
-                    a = _png(g) if not q else _png(q) if s.ready(c, r) else plain(g, q)
-                    if y[:5] == 'ghost': a = a.copy(); m = a[..., 3] > 0; a[m, 3] = np.minimum(a[m, 3]*(trace(a[m, :3], night)*2), 255)      # tubes close to the grey of the city a little denser
+                    a = _rib(g) if night and mode[0] == 'L' and lift.ON else _png(g) if not q else _png(q) if s.ready(c, r) else plain(g, q)
+                    if y[:5] == 'ghost': a = a.copy(); m = a[..., 3] > 0; (y != 'ghost' and not night and steel(a, m)); a[m, 3] = np.minimum(a[m, 3]*(trace(a[m, :3], night)*2), 255)      # tubes close to the grey of the city a little denser
                     over(im, a)
                 return im
     @functools.lru_cache(None)
@@ -79,9 +85,9 @@ class Layers:
                 X, Y = i*256+e, j*256+e; x0, y0, x1, y1 = max(X, 0), max(Y, 0), min(X+256, 256+2*e), min(Y+256, 256+2*e); M[y0:y1, x0:x1] = s._low(c+i, r+j, mode, pl, night)[y0-Y:y1-Y, x0-X:x1-X]
         return grade.up(np.dstack([nd.gaussian_filter(M[..., k], v, truncate=3) for k in range(3)]), e, e, 256, n//2) if M.any() else None
     def graded(s, G, d, p, f, c, r, night):
-        """graded picture; those of the overview are kept in data/tmp_carto/graded, because every edition needs them"""
-        k = f"{A}data/tmp_carto/graded/{s.name}/{os.path.basename(f)}" if s.name == 'overview' and s.strength is None else None; e = f"{d}/{p}_{c}_{r}.jpg"
-        if k and os.path.exists(k) and os.path.getmtime(k) > max(os.path.getmtime(q) for q in (f, grade.OUT+'overview/meta.json', grade.H+'products/grade.json')): return np.array(Image.open(k))
+        """graded picture; those of the overview and of the city sheets at night are kept in data/tmp_carto/graded, because every edition needs them (delete the folder when a sheet is finished)"""
+        k = f"{A}data/tmp_carto/graded/{s.name}/{os.path.basename(f)}" if s.strength is None and (s.name == 'overview' or s.name == 'city' and night) else None; e = f"{d}/{p}_{c}_{r}.jpg"
+        if k and os.path.exists(k) and os.path.getmtime(k) > max(os.path.getmtime(q) for q in ((f, grade.OUT+'overview/meta.json', grade.H+'products/grade.json') if s.name == 'overview' else (f, grade.H+'products/grade_city.json'))): return np.array(Image.open(k))
         im = np.array(G(np.asarray(Image.open(f).convert('RGB')), c, r, night, np.asarray(Image.open(e).convert('RGB')) if night and os.path.exists(e) else None, s.strength))
         if k: os.makedirs(os.path.dirname(k), exist_ok=True); Image.fromarray(im).save(k+'.part', 'JPEG', quality=96, subsampling=0); os.replace(k+'.part', k)
         return im

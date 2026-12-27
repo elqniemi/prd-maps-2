@@ -515,7 +515,15 @@ def models(M, S, I, lm, H, G, block, own, mine, drawn, vf, phi):
             x0_, x1_ = np.full((n_, 2), 1e9), np.full((n_, 2), -1e9); np.minimum.at(x0_, pc, t[z][:, :, :2].min(1)); np.maximum.at(x1_, pc, t[z][:, :, :2].max(1)); wd_ = np.linalg.norm(x1_-x0_, axis=1)[pc]; lw = cz[:, 2] < lo_glaze(Q, own2[z], dk_, zb)+20; mat[z[dark_ | (wd_ < 2.2) & lw]] = GLAZE+1
             for j, w_ in wing.items(): k_ = z[(own2[z] == j) & (cz[:, 2] < lo_glaze(Q, own2[z], dk_, zb)+24) & shapely.contains_xy(w_.buffer(3.), cz[:, 0], cz[:, 1])]; mat[k_] = GLAZE      # the same rooms as the closed wing behind these faces
         nt = np.minimum(d['e'][src][od].astype(float)*1.2, 4.) if 'e' in d.files else None; M.part = 13; M.add(np.c_[t.reshape(-1, 3)[:, :2], np.full(3*n, zb), t.reshape(-1, 3)[:, 2]], np.arange(3*n).reshape(-1, 3), col, mat=mat, nt=nt); cutfaces(M, rim, area, zb)
-        import walldir; wc_ = walldir.code(p, d['v'], d['f'].astype(int))[src[od]].astype(int); M.wd = getattr(M, 'wd', []); k_ = np.flatnonzero((wc_ > 0) & np.isin(mat, (FACADE, PHOTO, GLAZE, GLAZE+1))); M.wd.append((f0+k_, np.radians((wc_[k_]-1)/8)-r))      # window grids follow the common direction of a flat wall, not every single triangle
+        rm_ = (mm[od] == 1) & (mat == GLASS) & up2 & (np.ptp(t[:, :, 2], axis=1) > .8) & ((nt.max(1) < .02) if nt is not None else True) & (m['slug'] != 'gz_canton_tower')      # glass of modelled towers: rooms behind it at night, none behind parapets
+        if rm_.any():
+            Pg, tg_ = roof_height(t, unary_union([q[7] for q in Q]).buffer(1.)); z = np.flatnonzero(rm_); un = nr_[z, :2]/np.maximum(np.linalg.norm(nr_[z, :2], axis=1), 1e-6)[:, None]; cz = t[z].mean(1)
+            if not len(Pg): Pg, tg_ = np.array([[q[7].centroid.x, q[7].centroid.y] for q in Q]), np.array([q[3]+q[5]-zb for q in Q])
+            for q in Q:
+                if q[5] < float(q[2]['h'])-.5: k_ = shapely.contains_xy(q[7].buffer(1.), Pg[:, 0], Pg[:, 1]); tg_[k_] = np.maximum(tg_[k_], q[3]+q[5]-zb)
+            if len(Pg): tr2 = cKDTree(Pg); rm_[z] = np.min([tg_[tr2.query(cz[:, :2]-un*b_)[1]] for b_ in (1.6, 2.8)], 0) >= cz[:, 2]-.8
+        M.rooms = getattr(M, 'rooms', []); M.rooms.append(f0+np.flatnonzero(rm_))
+        import walldir; wc_ = walldir.code(p, d['v'], d['f'].astype(int))[src[od]].astype(int); M.wd = getattr(M, 'wd', []); k_ = np.flatnonzero((wc_ > 0) & (np.isin(mat, (FACADE, PHOTO, GLAZE, GLAZE+1)) | rm_)); M.wd.append((f0+k_, np.radians((wc_[k_]-1)/8)-r))      # window grids follow the common direction of a flat wall, not every single triangle
         for j in np.unique(ti[ph]): z = np.flatnonzero(ti == j); M.tex.append((f0+int(z[0]), A+f"models/{m['slug']}_t{j}.jpg", uv[z[0]:z[-1]+1]))
         for j, q in enumerate(Q):                                      # closed base up to the podium deck, of which only the part below the tower is drawn
             if dk_[j] > 0:

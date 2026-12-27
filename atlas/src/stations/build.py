@@ -276,7 +276,7 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
                     p = np.array(q.interpolate(x).coords[0][:2])
                     if shapely.contains_xy(fp, *p): D.obox(M, p, ax, 4.2, .16, zb, 2.92, 2.99, hx('#FBFAF5'), nt=D.NT_CEIL, part=6, fl=NOCAM|NOLINE)
         if not fw.is_empty and fw.area > 60: D.columns(M, fw.buffer(-2.3), ax, zb, oo, 9., 8.); D.fixtures(M, fw.buffer(-1.3), ax, zb, oo+np.array([-ax[1], ax[0]])*4+ax*4.5, 6., 4.) if und else None
-        D.gates(M, l, zb, keep); D.machines(M, l, zb, keep); [D.queue(M, e, zb, keep, rng) for e in l['edges']]; D.people(M, fp.buffer(-2.) if l['edges'] else fp, 15., zb, rng); D.people(M, fw, 34., zb, rng)
+        D.gates(M, l, zb, keep); D.machines(M, l, zb, keep); [D.queue(M, e, zb, keep, rng) for e in l['edges'] if not e.get('shut')]; empty_ = bool(l['edges']) and all(e.get('shut') for e in l['edges']); empty_ or D.people(M, fp.buffer(-2.) if l['edges'] else fp, 15., zb, rng); D.people(M, fw, 34., zb, rng)
         # tracks
         done = []
         for p in polys(T):
@@ -339,7 +339,7 @@ def build_mesh(S, vf, E=1., phi=55., trains=True, seed=7, text=True):
             for f_ in (.2, .5, .8):                                    # platform signs across the platform edge, line colour
                 q = np.array(g.interpolate(f_, normalized=True).coords[0][:2]); q2 = np.array(g.interpolate(min(f_+.01, 1), normalized=True).coords[0][:2]); t = (q2-q)/np.linalg.norm(q2-q); n = np.array([-t[1], t[0]])
                 if keep(q): D.obox(M, q-n*2.6, n, 2.6, .14, zb, 2.45, 2.95, hx('#F4F4F1'), nt=D.NT_SIGN); sign_face(M, S, e, q-n*2.6, t, n, vf, zb, col, reg, text)
-            if trains and (i in put.values() or e.get('trn')):
+            if trains and not e.get('shut') and (i in put.values() or e.get('trn')):
                 nc, lc_, w_, dpc, liv = stock(e['line'], S); L = nc*lc_; mids = [s0+(a+b)/2 for a, b in dr]
                 mid = (mids[0]+mids[-1])/2 if len(dr) >= nc*dpc*.6 and len(mids) > 4 else (s0+s1)/2
                 if len(mids) == nc*dpc: mid = (mids[0]+mids[-1])/2; lc_ = (mids[-1]-mids[0])/(nc-1/dpc) if nc*dpc > 6 else lc_; L = nc*lc_
@@ -391,7 +391,7 @@ def portals(l, S, T0): return [LineString(sub(e['track'], a, b, 5.)) for e in l[
 def rail_phys():
     """physical tracks of the rail module (loaded fresh each run: elevations may still change, only x, y are used)"""
     if not hasattr(rail_phys, 'd'):
-        p = '/home/user/prd-atlas/data/derived/'
+        import os; p = os.environ.get('STN_RAIL', '/home/user/prd-atlas/data/derived/')
         try: v = np.load(p+'rail_phys.npy', mmap_mode='r'); r = json.load(open(p+'rail.json')); rail_phys.d = (np.array(v[:, :2], float), r['phys'], {s['slug']: s for s in r['stations'] if s.get('slug')}, r)
         except Exception as e: print('  no rail data', e); rail_phys.d = None
     return rail_phys.d

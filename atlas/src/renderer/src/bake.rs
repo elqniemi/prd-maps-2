@@ -2,7 +2,7 @@
 //! Nothing is decoded or converted per process, and all threads and processes share the pages.
 use crate::{io::*, util::*, world::*}; use memmap2::Mmap; use std::{fs::File, io::{BufWriter, Seek, SeekFrom, Write}, ops::{Deref, DerefMut}, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 /// plain array, owned or a part of a mapped file
-pub struct Buf<T: 'static> { p: *const T, n: usize, v: Vec<T>, _m: Option<Arc<Mmap>> }
+pub struct Buf<T: 'static> { p: *const T, n: usize, v: Vec<T>, pub _m: Option<Arc<Mmap>> }
 unsafe impl<T: Send> Send for Buf<T> {} unsafe impl<T: Sync> Sync for Buf<T> {}
 impl<T> Deref for Buf<T> { type Target = [T]; #[inline(always)] fn deref(&self) -> &[T] { unsafe { std::slice::from_raw_parts(self.p, self.n) } } }
 impl<T> DerefMut for Buf<T> { fn deref_mut(&mut self) -> &mut [T] { assert!(self._m.is_none(), "mapped arrays are read only"); &mut self.v } }

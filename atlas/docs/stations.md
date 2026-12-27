@@ -9,7 +9,7 @@ python3 src/stations/make.py --set hk  --stage json,plate --width 6000        # 
 python3 src/stations/make.py --only admiralty --stage layout                  # typography only, from the stored render
 python3 src/stations/make.py --set osm --only gongyuanqian --stage map,json,plate
 bash src/stations/stnrt/build.sh <target dir> [training scene.scn]             # path tracer, profile guided when a scene is given; its path goes into STNRT, scratch folder into STN_TMP
-python3 src/stations/batch.py [--set hk|cn] [--n N] [--list]   # unattended, resumable series, day and night plate from one scene build; hk = 99, cn = the 68 mainland stations of class q 1. data/stations/plates_last: slugs to draw last
+python3 src/stations/batch.py [--set hk|cn] [--n N] [--list]   # unattended, resumable series, day and night plate from one scene build; hk = 99, cn = the 66 mainland plates. data/stations/plates_last: slugs to draw last
 python3 src/stations/make.py --set rule --stage map                            # mainland stations built from the rail model
 python3 src/stations/contact.py out.jpg slug,slug <columns> <cell width>       # contact sheet of finished plates
 python3 src/stations/sheet.py out.jpg <columns> <tile width> hk|osm|slug,slug  # contact sheet of map meshes from the map camera
@@ -69,12 +69,13 @@ Platform floors whose height in the indoor map contradicts the official city mod
 | q 2 | mainland interchanges without mapped platforms | outline and tracks mapped, platforms by rule | from docs/rail.md, by rule | map only: outline, tracks, platforms, trains; no halls, rooms, passages or figures |
 
 - A hall is drawn only where the outline is mapped as underground. Mapped platforms up to 1.9 m short of the train are widened to it.
+- Earth walls in the map meshes: a wall ends where the view ray to the lowest storey behind it passes, so that none stands in front of the station. One function for both modules: `trim()` in `src/renderer/openwalls.py`, called by `write_map` in `scene.py`.
 - Platform floors taken from the official 3D structure model instead of the indoor map (`level_fix.json`; trackbed measured, rail = trackbed + 0.22 m and floor = rail + 1.10 m assumed), m above mean sea level: Kwun Tong 18.49, Ngau Tau Kok 13.91, Kowloon Bay 14.26, Shek Mun 14.14, Ma On Shan 23.71, Wu Kai Sha 23.94, Kowloon Tong East Rail 18.44, Airport upper level 16.87.
 - Airport: the survey's two level names carry the platform numbers the wrong way round compared with its own platform edges; the plate follows the edges.
 - Foshan West: platforms of the main-line station that cross the metro track are left out.
 - Mainland stations with fitted interiors: 68 (Guangzhou 57, Foshan 8, Shenzhen 2: Futian Checkpoint and Nanyou, Dongguan 1). 66 of them have plates; Foshan West and Shunde College are on the map only. The 14 Shenzhen interchanges without mapped platforms are on the map only.
 - See "Mainland stations by rule" for the other underground stations on the mainland (map only).
-- The lists of the mainland stations with plates are `SZ`, `FS`, `DG` in `src/stations/rule_station.py` and the set in `osm_station.py`. Macau has none: the Taipa line is elevated.
+- The lists of the mainland stations with plates are `SZ`, `FS`, `DG` in `src/stations/rule_station.py` and the set in `osm_station.py`.
 - In Hong Kong only exits of the survey are shown.
 - Storeys with more than one floor height (`steps.py`): at 26 stations the indoor map gives one height for a storey whose parts lie at different heights in the official walking network. Those storeys are split at the network heights; floors agree with the network to 0.07 m (Shek Kip Mei 0.27 m). Passages that rise evenly are sloped as in the network (Tai Koo 9 %, Shau Kei Wan 13 and 23 %). Level labels give the height of the storey proper.
 - Moving walkways that would be steeper than 22 % (Hong Kong 29 %, Admiralty 46 %) are drawn as escalators, a reading of the heights, not a surveyed type.
@@ -88,22 +89,41 @@ OpenStreetMap has platforms, tracks, halls, passages and exits there, but hardly
 
 | made by rule | number |
 |---|---|
-| flights of escalators and stairs between platform and hall, 2 to 4 per platform | 520 |
-| lifts, one per platform | 136 |
-| exit stairs with canopy at mapped exits | 300 |
-| short passages from a hall to a mapped exit | 109 |
-| halls over platforms that have none mapped | 83 |
+| flights of escalators and stairs between platform and hall, 2 to 4 per platform | 501 |
+| lifts, one per platform | 127 |
+| exit stairs with canopy at mapped exits | 301 |
+| short passages from a hall to a mapped exit | 104 |
+| halls over platforms that have none mapped | 86 |
 | joints between mapped pieces of one hall, up to 32 m apart | 17 |
-| gate lines / groups of ticket machines / service counters | 344 / 194 / 173 |
-| station rooms | 926 |
+| gate lines / groups of ticket machines / service counters | 354 / 211 / 182 |
+| station rooms | 922 |
 
 - Platform screen doors have full height everywhere below ground.
 - Platforms without a stair because no hall lies over them or they are too narrow: Guangzhou East (Line 11 transfer hall), Higher Education Mega Center South, Tanwei, Wanshengwei, Kuiqi Road (side platforms of one level each).
 - Guangzhou South: waiting hall 9.6 m above the rail deck by rule (floor, stairs, seats). The plate shows the far part of the roof and takes away the near half of the rail deck, so that the metro below can be seen. On the map the roof is the landmark model of the renderer.
 - Tracks are drawn on the storey of the platform they run beside; lines that only cross are left to their own storey.
 - Names of eight railway stations carry 站 as in the table `FULL` in `equip.py`, used for titles, building labels and direction signs, and the same on the maps: 广州南站 Guangzhou South Railway Station, 广州东站 Guangzhou East Railway Station, 广州北站 Guangzhou North Railway Station, 广州白云站 Guangzhou Baiyun Railway Station, 佛山西站 Foshan West Railway Station, 佛山火车站 Foshan Railway Station, 东莞西站 Dongguan West Railway Station, 深圳北站 Shenzhen North Station. The Foshan forms are from the station list of Foshan Metro Line 3 on Wikipedia; the others are usual forms, not checked against a page of the operator. All other names follow rail.json. Lines are listed when in service, also where their platforms are not mapped.
-- Direction signs name two termini where a line branches.
+- Direction signs name two termini where a line branches. Ring lines have none: their signs name the next station.
+- Exit letters come from the station data and, where a drawn stair reaches the street at an exit missing there, from `data/derived/entrances.parquet` (OpenStreetMap). Exits mapped without a letter, and exits below a roof or deck, carry no sign.
+- Platforms at one height but more than 150 m apart get a label each.
+- A platform without a mapped storey takes the layer of the track beside it (`own_storeys` in `osm_station.py`). Mapped storeys stay, their order against the tracks is kept, and both platforms of a line lie on one storey.
+- Against the mapping: Huangsha (Line 6 two storeys below Line 1) and Jiahewanggang (Line 14 one storey below Lines 2 and 3), after track layer and the station pages on Wikipedia. Caihong Bridge keeps Line 11 above Line 8, after the platform tags and Wikipedia, against the layer of the Line 11 track.
+- Lines named in the title of a plate without platforms in the drawing, because OpenStreetMap has none there: Guangzhou Railway Station (Guangzhou-Shenzhen Railway, its platforms carry no line), Canton Tower (tram THZ1), Guangzhou South (six railways, platforms without a line), Futian Checkpoint (Line 10), Hanxi Changlong (GHZ), Caihong Bridge (Line 13), Martyrs' Park (Line 12).
+- Guangzhou Railway Station: Line 11 runs through without stopping. Its platforms are built and drawn, but without train, passengers, label or line badge. No other station outside Hong Kong has such a line (713 checked against rail.json).
 - The view is taken from the side where the buildings along the street stand behind the opening. Where that view would lie against the light, the plate sun comes from azimuth 108 instead of 232 degrees.
+
+### Depth order not settled
+The sources disagree and none decides; the meshes are left as they are.
+
+| station | open question |
+|---|---|
+| Shenjing | track of Line 7 one layer below the intercity, 1.5 m in rail.json; both platforms mapped on one storey, drawn on one |
+| Xinshixu | Line 12 below Line 14 by layer and rail.json; one copy of the Wikipedia page puts Line 14 on the lowest storey |
+| Shenzhen North | Lines 4 and 6 on one height in rail.json and in the mesh, track layers 4 and -2 |
+| Linhe West, Shahe, Xiancun | track layers differ by one, rail.json has both lines within 1.6 m; drawn on one storey |
+| Shayuan | Line 8 below the Guangfo line by layer, 6.8 m above it in rail.json; the mesh follows rail.json |
+| Hubei | Line 5 two layers below Line 2, only 0.8 m in rail.json |
+
 - Canton Tower stands at full height on an upright page.
 
 ### Surroundings of the mainland plates
@@ -123,6 +143,13 @@ OpenStreetMap has platforms, tracks, halls, passages and exits there, but hardly
 - Trains: car type and length per line. Tracks run 14 m past the platform.
 - Mapped exits (`railway=subway_entrance`) stand at the surface; nothing joins them to the station.
 - Not counted here: stations of the intercity railways and airport expresses, and stations with an above-ground line.
+
+### Macao and the Zhuhai airport intercity
+Six openings by the same rule (`make.py --set extra --stage map`, list `XTRA` in `rule_station.py`), map only, q 2, `"by_rule": true`: barra, hengqin (intercity), hengqin-lrt, wanzai-north, shizimen, zhuhai-chimelong.
+- Mapped: two tracks in tunnel at each, street exits at Barra (A, B, C; D1 and D2 are mapped below ground and not drawn), Hengqin (1, 5 to 9, 11), Wanzai North (4), Shizimen (1, 2). Hengqin also has the outline of the intercity station and of the platform storey of the light rail. No platform is mapped at any of them, so there is no plate.
+- By rule: platform between the tracks, 46 m on the light rail (four cars of 11 m), 202 m on the intercity; trains of two and of eight cars; heights from docs/rail.md.
+- Hengqin light rail: the rail module has one track that ends at the stop. The opening uses both tracks mapped in OpenStreetMap (the second is mapped as a siding), level at the height of the stop.
+- Lotus and Union Hospital are above ground (tracks mapped as bridge).
 
 Left out because the mapping does not fit together: feixiang-park, tianhe-south (no platform fits the tracks), baiyun-culture-square, donghu (a line without a platform), pazhou (tracks do not fit), zhenlong, nanzhuang (two levels too close), meitang (one track only), zhenmei, sun-yat-sen-university-sz2 (tracks not mapped).
 Left out for the picture (45):
@@ -183,6 +210,7 @@ Same geometry and view as the day plate, one scene build for both. Light sources
 - shopfronts and signs of the generated houses; in front of modelled and photographed houses only light, no signs
 - windows lit by rule (`stnrt/src/room.rs`): panes of clean glass by floor, by zone of 24 m or by room of 6 m; behind them ceiling lamps, desks, back walls, people and blinds. Punched windows: a share of up to 42 %, with curtains or a plain room. The rooms are drawn as if seen from slightly below, because the true 35 degree view down would show floor only. The lowest floors mirror the street faintly
 - the `e` value of the landmark models, multiplied with the photograph where the wall carries one
+- glass of modelled towers without facade photographs: the same offices by rule as behind other curtain walls (`M.rooms` in `city.py`); parapets, plant floors and Canton Tower stay without
 - Hung Hom: a few lamp posts on the open yards, where the survey has none (dressing)
 
 Every lamp that adds visibly to a surface gets its own shadow ray, the strongest first until less than 3 % of the light is left; one ray stands for the rest. Small bright faces (vehicle lights, lamp heads) are left out of the indirect light, since the lamps already carry it. Detached low houses get no shops.

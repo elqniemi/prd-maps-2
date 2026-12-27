@@ -121,16 +121,16 @@ def banks(X):
     D='/home/user/prd-atlas/data/derived/'; O,C,R,infr,zat,pm,add=X['O'],X['C'],min(X['R'],7000),X['infr'],lambda x,y: np.maximum(X['zat'](x,y),1.3),X['pm'],X['add']; ld=lambda n: np.load(D+n+'.npy',mmap_mode='r'); AI,AR,AV=ld('ar_items'),ld('ar_rings'),ld('ar_verts')
     c0=np.nonzero(np.asarray(AI['cls'])==22)[0]; mx,my=(AI['x0'][c0]+AI['x1'][c0])/2-O[0],(AI['y0'][c0]+AI['y1'][c0])/2-O[1]; ids=c0[infr(mx,my,60.,200.)&(np.hypot(mx-C[0],my-C[1])<R)]
     if not len(ids): return 0
-    A_=[];B_=[];N_=[];S_=[]
+    A_=[];B_=[];N_=[];S_=[];D_=[]; q=np.nonzero(np.asarray(AI['cls'])==60)[0]; dk=[np.asarray(AI[k][q]) for k in('x0','y0','x1','y1')]     # where the dike ground itself is mapped (class 60) only a narrow edge is added
     for i in ids:
-        s,c=(int(q) for q in AR[int(AI['ring0'][i])]); r=np.asarray(AV[s:s+c]).astype('f8')-O; e=np.roll(r,-1,0); a2=float((r[:,0]*e[:,1]-e[:,0]*r[:,1]).sum()); d=e-r; l=np.hypot(*d.T); k=l>.5; d=d[k]/l[k][:,None]; n=np.stack([-d[:,1],d[:,0]],1)*(1 if a2>0 else -1); A_.append(r[k]-d*.6*0); B_.append(e[k]); N_.append(n); S_.append(np.full(k.sum(),h1(int(i))%3))
+        s,c=(int(q) for q in AR[int(AI['ring0'][i])]); r=np.asarray(AV[s:s+c]).astype('f8')-O; e=np.roll(r,-1,0); a2=float((r[:,0]*e[:,1]-e[:,0]*r[:,1]).sum()); d=e-r; l=np.hypot(*d.T); k=l>.5; d=d[k]/l[k][:,None]; n=np.stack([-d[:,1],d[:,0]],1)*(1 if a2>0 else -1); A_.append(r[k]-d*.6*0); B_.append(e[k]); N_.append(n); S_.append(np.full(k.sum(),h1(int(i))%3)); D_.append(np.full(k.sum(),.7 if ((dk[0]<AI['x1'][i])&(dk[2]>AI['x0'][i])&(dk[1]<AI['y1'][i])&(dk[3]>AI['y0'][i])).any() else 2.4))
     a,b,n,s=np.concatenate(A_),np.concatenate(B_),np.concatenate(N_),np.concatenate(S_); za,zb=np.asarray(zat(*a.T)),np.asarray(zat(*b.T)); Q=lambda p,z,dz: np.c_[p,z+dz]
-    w=2.4; m=np.array([pm(lin(h)) for h in(0x6d7a42,0x7f8450,0x93866a)])[s]
+    w=np.concatenate(D_)[:,None]; wi={int(i):float(q[0]) for i,q in zip(ids,D_) if len(q)}; m=np.array([pm(lin(h)) for h in(0x6d7a42,0x7f8450,0x93866a)])[s]
     for t,k in((quads(Q(a-n*.1,za,.6),Q(b-n*.1,zb,.6),Q(b+n*w,zb,.6),Q(a+n*w,za,.6)),m),(quads(Q(a+n*w,za,.6),Q(b+n*w,zb,.6),Q(b+n*(w+1.3),zb,-.1),Q(a+n*(w+1.3),za,-.1)),np.full(len(a),pm(lin(0x8d7f66))))): add(t,0,np.tile(k,2))
     # water surface of its own (calm pond, reflecting), trees and banana plants on the banks, a paddle-wheel aerator in larger ponds
     import shapely; rn=np.random.default_rng(3); W=[];PL=[];wet=pm(lin(0x4c5a48),m=4); AE=[]   # PL: ground under the banks, 3 cm below the lowest land, where the 10 m water mask joins neighbouring ponds
     for i in ids:
-        s_,c=(int(q) for q in AR[int(AI['ring0'][i])]); g0=shapely.Polygon(np.asarray(AV[s_:s_+c]).astype('f8')-O); g=g0.buffer(-2.9); q=g0.buffer(6).simplify(1.); q=shapely.Polygon(q.exterior) if q.geom_type=='Polygon' else q.convex_hull; gb=q.buffer(.05); PL+=[np.c_[np.asarray(t.exterior.coords)[2::-1] if not shapely.LinearRing(t.exterior.coords).is_ccw else np.asarray(t.exterior.coords)[:3],np.full(3,1.27)] for t in shapely.delaunay_triangles(q).geoms if gb.contains(t.centroid)]
+        s_,c=(int(q) for q in AR[int(AI['ring0'][i])]); g0=shapely.Polygon(np.asarray(AV[s_:s_+c]).astype('f8')-O); g=g0.buffer(-.5-wi.get(int(i),2.4)); q=g0.buffer(6).simplify(1.); q=shapely.Polygon(q.exterior) if q.geom_type=='Polygon' else q.convex_hull; gb=q.buffer(.05); PL+=[np.c_[np.asarray(t.exterior.coords)[2::-1] if not shapely.LinearRing(t.exterior.coords).is_ccw else np.asarray(t.exterior.coords)[:3],np.full(3,1.27)] for t in shapely.delaunay_triangles(q).geoms if gb.contains(t.centroid)]
         for g in getattr(g,'geoms',[g]):
             if g.is_empty: continue
             g=shapely.Polygon(g.exterior).simplify(.3); cx=g.representative_point(); z=float(np.median(zat(*np.asarray(g.exterior.coords).T[:2])))+.14; gb=g.buffer(.05); W+= [np.c_[np.asarray(t.exterior.coords)[2::-1] if not shapely.LinearRing(t.exterior.coords).is_ccw else np.asarray(t.exterior.coords)[:3],np.full(3,z)] for t in shapely.delaunay_triangles(g).geoms if gb.contains(t.centroid)]
@@ -151,7 +151,7 @@ def _near(X,cx,cy,r):
     for i in hit(I): s,c=(int(q) for q in Rg[int(I['ring0'][i])]); G.append(shapely.Polygon(np.asarray(Vt[s:s+c],'f8')-O).buffer(4))
     I,Rg,Vt=ld('ar_items'),ld('ar_rings'),ld('ar_verts')
     for i in hit(I):
-        if int(I['cls'][i]) in(2,9,10,11,22,23,24,25,26,45,46,57,58): s,c=(int(q) for q in Rg[int(I['ring0'][i])]); G.append(shapely.Polygon(np.asarray(Vt[s:s+c],'f8')-O).buffer(1.5))
+        if int(I['cls'][i]) in(2,9,10,11,22,23,24,25,26,45,46,57,58,60,61,62): s,c=(int(q) for q in Rg[int(I['ring0'][i])]); G.append(shapely.Polygon(np.asarray(Vt[s:s+c],'f8')-O).buffer(1.5))
     I,Vt=ld('ln_items'),ld('ln_verts')
     for i in hit(I):
         c=int(I['cls'][i])

@@ -27,7 +27,8 @@ SPELL = dict(p.split('=') for p in '''Tortise=Tortoise Reservior=Reservoir Gover
  Chueng=Cheung Shueng=Sheung HongKong=Hong_Kong KaiFong=Kaifong PetrolChina=PetroChina WareHouse=Warehouse MountainBike=Mountain_Bike MuiWo=Mui_Wo ChiSeng=Chi_Seng TongTak=Tong_Tak Shaukeiwan=Shau_Kei_Wan Shaukiwan=Shau_Kei_Wan Csw=Cheung_Sha_Wan'''.split())
 _W = re.compile(r'\b('+'|'.join(SPELL)+r')\b')
 WHOLE = {'Tung chun Court': 'Tung Chun Court', "Raphael's Catholic Cemetery (Cheung Sha Wan)": "St. Raphael's Catholic Cemetery", 'NWFB and Citybus Wong Chuk Hang Depot': 'Citybus Wong Chuk Hang Depot', 'Citybus/NWFB Wong Chuk Hang Depot': 'Citybus Wong Chuk Hang Depot',
-         'Union Square towers': 'Union Square', 'Shun Hing Square (Diwang)': 'Shun Hing Square', 'OCT Tower (KPF)': 'OCT Tower', 'Ping An Bank Building (former SDB)': 'Ping An Bank Building'}
+         'Union Square towers': 'Union Square', 'Shun Hing Square (Diwang)': 'Shun Hing Square', 'OCT Tower (KPF)': 'OCT Tower', 'Ping An Bank Building (former SDB)': 'Ping An Bank Building',
+         'Wanzi Port': 'Wanzai Port', 'Wanzi South Road': 'Wanzai South Road', 'Wānzǐ South Road': 'Wanzai South Road', 'Wanzi Seafood Street': 'Wanzai Seafood Street'}      # 湾仔, Zhuhai: the pinyin is Wanzai, as the station Wanzai North
 WHOLEZ = {'城巴新巴黃竹坑車廠': '城巴黃竹坑車廠', '黄大仙信俗文化馆': '黃大仙信俗文化館', '佳宝集團中心': '佳寶集團中心', '逸豪洒店': '逸豪酒店', '港莲二村': '港蓮二村', '青州湾码头': '青洲灣碼頭', '中英街警世钟': '中英街警世鐘', '中国石化': '中國石化', '十三皇宫': '十三皇宮'}
 def english(t):
     if not t: return t
@@ -71,10 +72,12 @@ def lines(T):
         if r['tun'] or r['typ'] == 'river' and _NOL.search((r['zh'] or '')+(r['en'] or '' if not r['zh'] else '')): continue      # under ground; numbered or sided branches of hiking catalogues
         z, e = chinese(chars(r['zh'], r['reg']), r['reg']), english(chars(r['en'], r['reg'])); z = re.sub('支叉$', '', z) if z else z
         if r['typ'] == 'river' and e and re.search(r'\b(Gap|Pass|Scheme)$', e): e = None      # name of the pass beside it
+        if z and z.startswith('南湾南路') and e == 'Wanzai South Road': e = None      # the source gives it the English name of 湾仔南路
         if z or e: out.append(dict(r, zh=z, en=e))
     return out
 FULL = {'广州南': ('广州南站', 'Guangzhou South Railway Station'), '广州东': ('广州东站', 'Guangzhou East Railway Station'), '广州北': ('广州北站', 'Guangzhou North Railway Station'), '广州白云': ('广州白云站', 'Guangzhou Baiyun Railway Station'), '佛山西': ('佛山西站', 'Foshan West Railway Station'),
     '佛山': ('佛山火车站', 'Foshan Railway Station'), '东莞西': ('东莞西站', 'Dongguan West Railway Station'), '深圳北': ('深圳北站', 'Shenzhen North Station')}      # written in full, as on the station plates (src/stations/equip.py)
+BADGE = dict(MOT='氹仔線|Taipa Line', MOH='橫琴線|Hengqin Line', MOSP='石排灣線|Seac Pai Van Line', MOE='東線|East Line', MOS='南線|South Line', MOW='西線|West Line', GZ24='24', GZ8E='8', FS13='F13', FS3E='F3')      # lines without a code in rail.json; in Macau the lines are known by name, second language after |
 def stations(T):
     for x in T['stations']: x['zh'], x['en'] = chars(x['zh'], 0) or x['zh'], re.sub(r' \((Metro|Railway)\)$', '', chars(x['en'], 0) or '') or None
     for x in T['stations']:
@@ -82,6 +85,7 @@ def stations(T):
         for l in x['lines']:
             for v in l.get('leaving') or []:
                 for k in ('term', 'next'): v[k+'_zh'], v[k+'_en'] = FULL.get(v.get(k+'_zh'), (v.get(k+'_zh'), v.get(k+'_en')))
+    for l in T['lines']: l['badge'] = l['badge'] or BADGE.get(l['id'], '')
     for l in T['lines']: l['zh'], l['en'] = chars(l['zh'], 0) or l['zh'], chars(l['en'], 0)
     return T
 def key(n):

@@ -61,6 +61,8 @@ def main():
         import hk_official as hk; items = [(hk.slug(f['properties']['venue_name_en']), (lambda v=v: hk.build(v))) for v, f in hk.venues().items()]; ctx = A+'/data/raw/stations/ctx_hk.pkl'
     elif a.set == 'more':                                              # map cut-aways by rule, no plates
         import rule_station as rs; items = [(k, f) for k, f, _ in rs.more()[0]]; ctx = None; a.stage = 'map'
+    elif a.set == 'extra':                                             # Macao light rail and Zhuhai airport intercity, map only
+        import rule_station as rs; items = rs.extra()[0]; ctx = None; a.stage = 'map'
     elif a.set == 'rule':
         import rule_station as rs; items = list(rs.items()); ctx = A+'/data/raw/stations/ctx_osm.pkl'
     else:

@@ -223,7 +223,7 @@ The last row is mostly one area beyond the land boundary (about 172,000 cells), 
 Kept in `data/raw/terrain/hkfix`: `change_5m.tif` (new minus old height), `cause.tif` (1 stream, 2 pond, 3 sliver, 4 official model used, 5 cliff cell, 6 boundary strip), `places.json` (all places before and after: cells, steps, differences, PRDTM), `tiles.json` (changed map tiles).
 
 ## Shores, ponds and jetties outside Hong Kong (repaired 2026-12-26)
-The same step test for the rest of the region found 217,239 cells of `dem_10` with steps over 12 m that the surface model does not support, nearly all beside water. Main cause: under water the ground was carried on from the hillsides, and at the shore it overshot, up to 116 m above the surface model. `src/terrain/s8c_mainfix.py` repairs it. There is no second ground model here; the 30 m surface model is the referee, because ground cannot stand above it.
+Outside Hong Kong `dem_10` had steps that the 30 m surface model does not show, nearly all beside water. Main cause: under water the ground was carried on from the hillsides, and at the shore it overshot, up to 116 m above the surface model. `src/terrain/s8c_mainfix.py` repairs it. There is no second ground model here; the 30 m surface model is the referee, because ground cannot stand above it.
 
 | what | rule | cells (10 m) |
 |---|---|---|
@@ -232,6 +232,14 @@ The same step test for the rest of the region found 217,239 cells of `dem_10` wi
 | ponds and lakes (525 polygons) | new level where the shore and the surface model both contradict the old one; ponds drawn inside other water take its level | 14,453 |
 | streams | lowered to the banks where both sources agree; never raised | 5,046 |
 | breakwaters and jetties | crest 3.8 m or the surface model instead of the height of the hill behind them | 207 |
+
+Step test, cells of `dem_10` outside Hong Kong whose largest step to a neighbouring cell exceeds the height range of the surface model over 70 m:
+
+| by more than | before | after |
+|---|---|---|
+| 5 m | 224,933 | 34,823 |
+| 12 m | 53,933 | 6,783 |
+| 20 m | 16,480 | 3,233 |
 
 203 km² changed, 163 km² of it by more than 3 m. The same values are in `data/staging_edge`; its strips outside the main grid are not repaired. `dem_hk5` changed in 11,938 cells of southern Shenzhen; nothing inside Hong Kong or within 150 m of it.
 **Summits:** of 5,468 checks against OSM points with a height, one lost more than 5 m: the reef 火烧排 at 80027, −40185 (OSM 10.4 m, before 67.6 m, now 6.5 m).
@@ -259,7 +267,7 @@ In `data/raw/terrain/hkfix`: `change_main_10m.tif` and `change_main_5m.tif` (new
 `s1_fetch_base.py`, `s2_water.py`, `s2_water.py patch`, `s4_buildings.py`, `s5_canopy.py`, `s6_aux30.py`, `s6b_vol30.py`, `s7_hk5.py`, `s7b_osm_depth.py`, then `s8_dem.py` (steps decks30 base ground hkclean fields fields2 grids hk5; name single steps to run only those), `s10_landcover.py`, `s9_albedo.py balance`, `s9_albedo.py render`. Quick-looks: `preview.py`, `quick.py`.
 After a change of buildings or bridges: `s6b_vol30.py`, then `s8_dem.py decks30 base ground fields fields2 grids hk5` (about 1 h).
 After every `s8_dem.py … hk5` the Hong Kong repair has to run again: `s8b_hkfix.py prep`, `decks`, `base`, `hk5`, then `d10 data/derived` and `d10 data/staging_edge` while the unrepaired `dem_hk5.tif` is still in place (or linked as `WORK/old_hk5.tif`). It writes new files beside the old ones; swap them by rename. `HKFIX` sets the work folder WORK; delete `WORK/ground.tif` after a change of the rules. About 30 min, 2.8 GB of memory.
-Then the rest of the region: `s8c_mainfix.py levels`, `calc data/derived/dem_10.tif 10`, `calc data/derived/dem_hk5.tif 5`, `apply IN OUT NAME` for the two files and for `data/staging_edge/dem_10.tif`, `d30 DIR` for both folders; swap by rename. Delete `WORK/main_10` and `WORK/main_5` before a new calculation. About 30 min, 2 GB of memory.
+Then the rest of the region: `s8c_mainfix.py levels`, `calc data/derived/dem_10.tif 10`, `calc data/derived/dem_hk5.tif 5`, `apply IN OUT NAME` for the two files and for `data/staging_edge/dem_10.tif`, `d30 DIR` for both folders; swap by rename. No copies of the versions before a repair are kept: `s8_dem.py` makes the unrepaired grids again, the two repair scripts the rest, and new minus old height is in the `change_*.tif` files. Those three files are also read by the lamp scripts (`src/lumen/ground_shift*.py`) and must stay. Delete `WORK/main_10` and `WORK/main_5` before a new calculation. About 30 min, 2 GB of memory.
 `s7c_hkground.py` is an unused alternative for Hong Kong (official DTM corrected with building base levels).
 
 `s9_albedo.py fix` runs once after `render` (not twice on the same file): removes two brightness seams inside the source mosaics (north of Boluo and of Zhaoqing, steps of 0.004–0.006 reflectance in blue), damps the blue cast of shaded forest and gives small waters the colour of the nearest water with an estimate. `s10b_breakwaters.py in.tif out.tif` runs after `s10_landcover.py` (2,887 cells, water to bare).

@@ -11,7 +11,7 @@ src/carto/run.sh sheet.py info                       # sheets, windows, sizes
 src/carto/run.sh sheet.py tiles                      # tile lists for the renderer → src/carto/products/tiles.json
 src/carto/run.sh sheet.py place NAME [L|R|Q]          # labels of a sheet, all runs or only those named, → data/tmp_carto/sheets/NAME/labels.jsonl
 src/carto/run.sh sheet.py panel NAME MODE NIGHT PLANNED B3|all    # parts instead of panel: the sheet cut into 2 × 2 at full resolution
-src/carto/run.sh sheet.py whole|overlay|png NAME MODE NIGHT PLANNED ;  sheet.py jpg NAME MODE NIGHT PLANNED WIDTH
+src/carto/run.sh sheet.py whole|overlay|png NAME MODE NIGHT PLANNED ;  sheet.py jpg NAME MODE NIGHT PLANNED PX      # PX = longest side
 src/carto/run.sh missing.py NAME ;  overlaps.py NAME…   # stations without a name; names that cover each other
 src/carto/run.sh flat.py PRODUCT.json K MODE NIGHT PLANNED out.png [X Y W H]    # draft on plain ground before the picture exists; where.py gives the window of a station
 src/carto/run.sh frames.py out.jpg NAME MODE NIGHT PLANNED WIDTH                # frame, legend and credits alone
@@ -41,6 +41,10 @@ NIGHT and PLANNED are 0 or 1.
 | `place.py` | placement; writes the display list |
 | `clean.py` | corrects and sifts the mapped names before every placement (sheets, wall, overview, viewer) |
 | `check.py NAME…` | test of finished lists: a name for every station in every edition, characters missing in the font, names twice within 650 m |
+| `lift.py` | dark line colours at night: below a contrast of 3 : 1 to the night ground the colour gets lighter, hue kept; ribbons, badges, tags, legend; every sheet but the overview (white edge) |
+| `tiles.py`: `steel()` | editions without lines, by day: the grey tubes of high-speed lines not yet open take the dark colour of the line, otherwise they vanish on the grey city |
+| `keys.py` | legend samples of open, under construction and planned lines, drawn like the network layers of the same edition; ratios (pieces, gaps, edges, white fields, tubes) taken from `src/renderer/src/symb.rs`, to be changed together with it. Editions without lines: track and border of a direction sign |
+| `merge.py` | joins single panels into one PDF per edition |
 | `quiet.py` | the few names of R0 on city sheets and the wall |
 | `draw.py`, `text.py` | draws the display list with skia; fonts, colours for day and night |
 | `tiles.py` | reads the page grid, stacks network layers, fades the 1.6 m/px grid into the 3.2 m/px grid over 160 px |
@@ -81,7 +85,8 @@ Primitives: `t` text, `g` text along a line, `r` rectangle, `c` circle, `l` line
 
 ## Names
 `clean.py`: straight apostrophes in Latin names, middle dots, control characters; characters missing in the font are taken apart or the name is dropped; known misspellings and outdated names (`SPELL`, `WHOLE`, `WHOLEZ`), one spelling for 啟德, 歌連臣角, Shau Kei Wan; house numbers written twice. Left out: tunnels and underground water, streams with numbers or 左源, 右源, 支, site and sales offices, barbecue sites, portals, toilets, projects under planning, lower-case descriptions, climbing rocks and pillbox codes. A building whose English words all belong to a known name within 20 mm is a second entry of the same thing and is dropped.
-Traditional characters in Hong Kong and Macau, simplified on the mainland, as mapped. English only where a source has it; nothing is translated or transcribed here, so many mainland streets and buildings carry Chinese only. Numbered parts of a complex (`pair()` in gather.py): numbered in both languages = official name kept (太古廣場六座 Six Pacific Place); number in one language only, or one of many towers of an estate = name of the whole in both. Generic parts (二期, 南塔, 教学楼 …, `_PART`) and names already written for a station are left out. Eight railway stations are written in full as on the station plates (`FULL`: 广州南站 Guangzhou South Railway Station …). Bare block numbers and descriptions of towers whose name is unknown are left out.
+Traditional characters in Hong Kong and Macau, simplified on the mainland, as mapped. English only where a source has it; nothing is translated or transcribed here, so many mainland streets and buildings carry Chinese only. Numbered parts of a complex (`pair()` in gather.py): numbered in both languages = official name kept (太古廣場六座 Six Pacific Place); number in one language only, or one of many towers of an estate = name of the whole in both. Generic parts (二期, 南塔, 教学楼 …, `_PART`) and names already written for a station are left out. Eight railway stations are written in full as on the station plates (`FULL`: 广州南站 Guangzhou South Railway Station …). Lines without a code in rail.json get one in `BADGE`; the lines of Macau show their name, second language in small type. Bare block numbers and descriptions of towers whose name is unknown are left out.
+Spellings of the sources are corrected in `clean.py` (`SPELL` words, `WHOLE` full names). 湾仔 in Zhuhai is Wanzai in every name (Wanzai Port, Wanzai South Road, Wanzai Seafood Street; one source writes Wanzi); 南湾南路 has no English name, because the source gives it that of 湾仔南路.
 
 ## Sheets
 Band under the picture (152 mm on city sheets, 150 mm overview, 330 mm wall): title (city sheets the city or district, 珠江三角洲 Pearl River Delta in a small line below it), lines with a stop or at least 60 mm of track inside the sheet (badge, names; grouped by city; samples of open, under construction, planned), scale, north arrow, attributions (Hong Kong sources only on sheets that show Hong Kong).

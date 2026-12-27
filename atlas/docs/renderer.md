@@ -83,6 +83,8 @@ python3 src/renderer/newsheet.py macau        # scenes for all tiles, day and ni
 src/renderer/newsheet.sh macau                # draws base, then cut (STAGES=b only base, BIN=program); stops below 6.5 GB free disk
 python3 src/renderer/swap.py macau --go
 ```
+`python3 src/renderer/cutborder.py SHEET` lists tiles that lack a cut picture although an opening reaches their border, and compares jumps along the borders between tiles with the same count inside the tiles. Run it before a sheet is reported complete.
+
 `python3 src/renderer/swap.py SHEET` checks a sheet drawn into `out/tiles/city_new`; with `--go` it takes the place of the old tiles in `out/tiles/city`, including `cut`, `bare` and `bare_cut`.
 
 `part.py` keeps all sheets of the folder in the tile table, so `anchors.json` and `manifest.json` stay complete. Run without `--force` on a finished tile it writes only these two files.
@@ -93,6 +95,10 @@ python3 src/renderer/swap.py macau --go
 `python3 src/renderer/decks.py` makes `dk_items`, `dk_rings` and `dk_verts` in the same place: decks of piers and crowns of breakwaters that the area table does not hold. It prints how many lie on each city sheet and writes the tiles to `data/tmp_renderer/deck_tiles.json`. Run it again after a change of `ar_*`, `ln_*`, `hks_ln_*` or the land masks.
 
 `python3 src/renderer/portlight.py` (called at the end of `lightprep.py`) adds the working light of container terminals: `lights_r.npy` gets lamps of kind 10 (`power` as usual, `dirx` = height that sets the width of the pool in m, `diry` = strength of the visible lamp) in place of the old yard lamps, and `port_r.npy` is `port_items.npy` with the masts of these lamps. The renderer reads `port_r.npy` if it is there.
+
+Sea marks: buoys, beacons and small harbour lights keep place, height (3.5 m) and strength (60 cd) of `lights.npy`, which are rules, and take the colour mapped in OpenStreetMap from `seamarks.parquet` (module lumen). A minor light without a colour takes that of its body, else white; other marks without a mapped light stay dark. `lightprep.py marks FILE` applies this to a finished `lights_r.npy`. By day no body is drawn. At 6.4 m per pixel these lamps do not show.
+
+`nightswap.py base|cut FOLDER [--go]` puts only the night pictures of redrawn tiles in place, for a change of lamps alone.
 
 ### Files of rules
 - `night.json`: own light of single models. `edge` colour of lit roof edges, `slot` of dark openings in a roof photo, `wash` even light on the roof, `face` even light on the walls, `low` height above the base in m where these start (14), `zone` outline in model metres to which they are limited, `gain` more light from the windows (split evenly into more lit rooms and brighter rooms).
@@ -106,7 +112,7 @@ The pattern of lit windows on a landmark and the tint of its glass start from th
 Terrain, canopy and colour rasters are unpacked once into `snap/cache/bake/*.ras`. `grid.sh` does this at the start (`atlasr bake SCENE --rasters`) and removes the unpacked files of older versions. Without them a tile reads the packed files, which halves the speed.
 
 ### Memory
-`grid.sh` runs one scene and resumes after a stop. `THREADS=auto` takes 4 threads while no view final is being rendered and 2 otherwise. It passes the memory declared for the slot minus 700 MB as `ATLASR_MAXMB`. Above it only one thread starts new pieces; the log ends with the time this cost. The three `MALLOC_*` settings in `grid.sh` give freed memory back at once and belong to every long run, otherwise the limit is reached early. `cache_limit.py [MB]` keeps the prepared models below a size (`CACHE_MB`, default 1,000); they are made again on demand.
+`grid.sh` runs one scene and resumes after a stop. `THREADS=auto` takes 4 threads and holds them on two cores while a view final is being rendered, without a restart. It passes the memory declared for the slot minus 700 MB as `ATLASR_MAXMB`. Above it only one thread starts new pieces; the log ends with the time this cost. The three `MALLOC_*` settings in `grid.sh` give freed memory back at once and belong to every long run, otherwise the limit is reached early. `cache_limit.py [MB]` keeps the prepared models below a size (`CACHE_MB`, default 1,000); they are made again on demand. During a run the program closes prepared models that no tile uses any more, longest unused first, once the open files pass `ATLASR_MAPMB` (default 1,500 MB); a file that is still open keeps its disk space even after `cache_limit.py` has removed it. Below 3 GB of free disk a long run should be stopped and continued later.
 
 ### Earth walls of openings
 `openwalls.py test [SLUG...]` measures which share of a station the earth walls of its own opening hide in the view of the map (`MESH=folder` for other meshes). `openwalls.py trim FOLDER [SLUG...]` lowers walls that stand between the camera and a storey behind them: such a wall ends at the sight line to the lowest storey behind it. Of 740 stations 83 lost more than 2 % before, 4 after it (at most 2.7 %). `src/stations/ground.py` builds new meshes with the same rule; older ones need `trim`. The earth walls the renderer itself adds have the same light at night as those of the models.
@@ -185,11 +191,16 @@ JSON; every field is optional, unknown fields are an error.
 | overview base (6.4 m/px), first 254 tiles | 254 | 3,660 s | 14.4 s | 890 MB with all 280 | 3.1 GB |
 | Hong Kong harbour base (0.4 m/px) | 352 | 2,629 s | 7.5 s | 905 MB | 2.2 GB |
 | Hong Kong harbour cut | 92 | 750 s | 8.2 s | 321 MB | 2.4 GB |
+| Hong Kong harbour base, final program with all lamps | 339 | 3,356 s | 9.9 s | - | 2.3 GB |
+| Hong Kong harbour cut, final program and trimmed walls | 70 | 1,094 s | 15.6 s | - | 2.4 GB |
 | Guangzhou base | 330 | 1,919 s | 5.8 s | 1,117 MB | 2.2 GB |
 | Guangzhou cut | 95 | 503 s | 5.3 s | 354 MB | 2.2 GB |
 | Shenzhen base | 465 | 3,860 s | 8.3 s | 1,229 MB | 2.1 GB |
 | Shenzhen cut | 35 | 306 s | 8.7 s | 140 MB | 2.0 GB |
 | Macau base (no opened stations) | 165 | 1,250 s | 7.6 s | 371 MB | 1.8 GB |
+| Guangzhou, tiles with new trees | 28 | 323 s | 11.5 s | - | - |
+| Macau, tiles with new trees and turbines | 33 | 334 s | 10.1 s | - | - |
+| overview tiles with little city | 18 | 131 s | 7.3 s | - | 2.7 GB |
 | Foshan base | 165 | 1,168 s | 7.1 s | 558 MB with cut | 2.0 GB |
 | Foshan cut | 14 | 147 s | 10.5 s | - | 2.0 GB |
 | preparing all inputs | - | 143 s | - | 8.9 GB | - |
@@ -214,6 +225,8 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 |---|---|
 | windows, balconies, air conditioners, façade rhythm, shop fronts | from building class, material tag, height and seed |
 | window grid on measured Hong Kong models | runs along the common direction of each flat wall (2.5 degrees), not along single triangles. `ATLASR_OLD_WALLS=1` draws the former grids, for a comparison with older tiles |
+| ground around fish ponds (classes 60 dike, 62 verges) | outlines from the pond and road data of module ground. Grass and bare soil on it are drawn in patches, not surveyed. This ground, and paved yards (class 61), cover water: `"dry"` in `style.json`. Real ponds (class 22) are `"wet"` and stay open water |
+| sunken floors of dry docks | `docks.json` of module ground: axis and width are mapped, the depth is a rule by width (6, 10 or 12.5 m below the rim; q 2), not a measured level |
 | planted roofs (roof material 12) | that a roof is planted comes from the building table; lawn, paths, beds and shrubs on it are drawn in, not surveyed. Hong Kong harbour and Guangzhou were drawn before this surface existed |
 | rooftop plant, water tanks, stair heads | from class and roof size; helipads only where mapped |
 | building sites | shell up to min(35 % of the final height, 42 m), hoarding and crane; only for buildings tagged as under construction |
@@ -225,6 +238,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | light of container terminals | masts of 32 m in the lanes, about 85 m apart and 4 m clear of buildings; lamps under boom, girder and portal of the quay cranes; lamps every 34 m along both sides of ships of 90 m and more. All by rule |
 | light on moored boats | one in ten small boats has a weak cabin light, about 45 % of the larger ones; a third of the windows of a ship's house are lit; anchor lights where the port table has one |
 | small wind turbines (class 42) | vertical axis, on the roof or on the ground, height and rotor from the table |
+| large wind turbines (class 9) | mapped place; height and rotor from the table where they are given, else 80 m and a blade of 37 m. Tower and blade width and the position of the three blades, which face the camera, are a rule |
 | light of well-known models | the mean wall light of every model was measured against ordinary buildings of the same sheet (`nstat`, see below). Models clearly darker than their neighbours have a `gain` in `night.json`: 29 in Hong Kong up to 2.6, 545 in Shenzhen up to 2.4, 130 in Guangzhou, Foshan and Dongguan up to 2.2, none in Macau. Rim and roof light of Hong Kong Stadium, the Coliseum, the cruise terminal and the Kai Tak venues is an assumption |
 | casino hotels of Macau | own light 1.4 to 1.9 times that of the models, faint warm light on their roofs, and warm lamps along the foot of each house (`houselight.py`: 7 m in front of the wall, about 15 m apart). Strength, number and place of these lamps are assumptions, also the orange pattern on the dome of the Grand Lisboa. Lisboeta, Broadway, Andaz and Raffles have no own model and get only the forecourt lamps |
 | tone beside photographic models (`look.tone`) | generic walls 10 to 34 % and roofs 12 to 38 % darker up to 50 m from a model with photographs, fading to nothing at 150 m, so that both kinds stand side by side quietly. On for all city sheets from 26 December 2026, off on overview and wall |
@@ -250,7 +264,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | light from signs and shop fronts | from the position, size and mean colour of each sign on the pavement, for signs above 1.5 m2 also on the wall around it and, on the city sheets, on the opposite side of the street. The light starts from up to 14 points along the sign. The sum of all signs stays at the level of a street lamp (26 lux on the ground, 20 on walls) and its saturation is limited |
 | unlit bright ground at night | bare light soil is darkened by up to 40 % so that it stays behind lit streets |
 | lit roofs at night | pools of light around one to three points on part of the roofs above 15 m, by seed and brightness of the district |
-| own lighting of landmarks | colour and level from the models (`e`); floor joints, fins, a gradient from the foot and the texture of the photo give them structure. Guia, Kun Iam and Penha in Macau (and models with `"storeys": false` in the index) have no floors and get an even light instead. `src/renderer/night.json` adds edge lines, lit openings and a weak wash for models without light of their own (Convention Centre, West Kowloon station); colours and levels there are estimates |
+| own lighting of landmarks | colour and level from the models (`e`); floor joints, fins, a gradient from the foot and the texture of the photo give them structure. Untextured parts, such as the crowns of CTF Finance Centre in Guangzhou and Ping An in Shenzhen, get only the joints, so their tops and set-backs stay visible as lit lines. Guia, Kun Iam and Penha in Macau (and models with `"storeys": false` in the index) have no floors and get an even light instead. `src/renderer/night.json` adds edge lines, lit openings and a weak wash for models without light of their own (Convention Centre, West Kowloon station); colours and levels there are estimates |
 | water at night | no bed and no depth lines. Lights mirror at the water level along the line of sight and are drawn out over about 10, 32 and 88 m by waves, stronger than in nature at this angle. Seen from the south, water north of a shore shows no reflection of that shore. Mirrored are lights up to 195 m high (fading from 95 m). Every pond mirrors at its own level, in steps of 2 m, and only things above that level |
 | lettering of signs | names from `signs.parquet` in plain Noto Sans CJK (`python3 src/renderer/signtext.py`, again after every run of signs.py); from 3 px of letter height on (they can be read from about 6 px), smaller signs and names over 14 characters are plain boards. LED screens show abstract colour |
 | tunnel mouths | headwall, opening and wing walls where a mapped road or track changes from open to tunnel. Tracks use the level in the data. A road uses the level of the way outside if it has one; otherwise in a hillside (ground rises 5 m or more within 60 m) the lowest ground of the last 50 m, and in flat ground a ramp of 8 % down to 6 m. No mouth where less than 55 m of ramp lies before the first junction, where the tunnel is tagged at street level (`layer` 0 or more) or inside a building |
@@ -263,6 +277,8 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | Hong Kong street layer (`hks_*`) | kerbs, pavements, lane marks, crossings, piers, railings and footbridges from the official sheets replace the generic roads below 2 m/px; elsewhere roads have the width of their class |
 | colour of roads | asphalt grey below 0.7 m/px, changing to the class colour of the wall map above 2.4 m/px |
 | buildings in front of an opened station | drawn as glass (outline, faint façade and roof) and cast no shadow; those under about 15 m are left out. The ground below them is plain paving. Large low buildings (footprint over 2,500 m2, lower than 25 m, or a hall lower than a fifth of its shorter side) stay as they are and only the opening is cut out of them |
+
+Lines under construction and planned have their thin dashed trace (`ghost_uc`, `ghost_planned`) above ground too, at the height of the track; whatever lies lower does not hide it. It is left out where the line runs within 4 m and 3 m of height of an open track that is drawn in the picture. Open lines above ground have no trace: their real track is in the picture.
 
 Ribbons in `lines`, `uc` and `planned` follow the mean of both tracks. Only where several lines share a corridor narrower than their ribbons are they set side by side, so there they are off the true track by up to some ribbon widths. `ghost` tubes always lie on the true track at true depth.
 

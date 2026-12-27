@@ -1,6 +1,6 @@
 """Stations with a mapped outline and mapped tracks but no mapped platforms (q 2): outline box, tracks in their mapped order at the heights of the rail module, platforms by rule, mapped exits as street entrances.
 Nothing else is drawn: no halls, passages, shops or rooms, and no depth figures. Input: data/derived/rail.json, rail_verts.npy."""
-import json, re, sys, functools, numpy as np, shapely
+import json, os, re, sys, functools, numpy as np, shapely
 A = "/home/user/prd-atlas"; sys.path[:0] = [A+'/src/common', __file__.rsplit('/', 1)[0]]
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point
 from shapely.ops import unary_union, linemerge
@@ -9,8 +9,9 @@ from hk_official import edges, slug
 from mesh import polys, lns
 import osm_station as O, equip
 FLOOR = 1.1                                                              # platform floor above top of rail
+RAIL = os.environ.get('STN_RAIL', A+'/data/derived/')                       # another folder: a staged version of the rail module
 @functools.lru_cache(None)
-def rail(): R = json.load(open(A+'/data/derived/rail.json')); return R, np.load(A+'/data/derived/rail_verts.npy', mmap_mode='r')
+def rail(): R = json.load(open(RAIL+'rail.json')); return R, np.load(RAIL+'rail_verts.npy', mmap_mode='r')
 def running(x, y, r=420.):
     """running tracks of the lines in service around a point: line, direction, centre line and height"""
     R, V = rail(); o = []
@@ -40,8 +41,8 @@ def align(S):
     for l in S['levels']: l['z'] = round(f(l['z']), 2)
     for c in S['con']: c['p'] = np.array([[*p[:2], f(p[2])] for p in np.asarray(c['p'], float)])
     S['z_from'] = 'rail module'; return S
-def build(st, far=70.):
-    R, _ = rail(); LN, _ = O.network(); halves = False; x, y = [round(v, 1) for v in st['xy']]; mv = lambda g: shapely.affinity.translate(g, -x, -y); T = running(x, y); use = [l for l in st['lines'] if l.get('status', 'O') == 'O' and l.get('stops') and l['line'] in LN and LN[l['line']]['class'] in ('metro', 'apm')]
+def build(st, far=70., cls=('metro', 'apm')):
+    R, _ = rail(); LN, _ = O.network(); halves = False; x, y = [round(v, 1) for v in st['xy']]; mv = lambda g: shapely.affinity.translate(g, -x, -y); T = [t for t in running(x, y) if t['line'] not in {q['line'] for q in st.get('tracks', [])}]+[dict(t, g=mv(t['g']), v=t['v']-(x, y, 0)) for t in st.get('tracks', [])]; use = [l for l in st['lines'] if l.get('status', 'O') == 'O' and l.get('stops') and l['line'] in LN and LN[l['line']]['class'] in cls]
     lon, lat = xy2ll(x, y); gz = float(st['ground']); S = dict(slug=slug(st['en']) or st['zh'], zh=st['zh'], en=st['en'], ox=x, oy=y, lon=float(lon), lat=float(lat), q=2, zq=2, cls='outline and tracks mapped, platforms by rule', source='OpenStreetMap contributors (ODbL): outline, tracks, exits; platforms and depths by rule', z_from='rail module', lines=[l['line'] for l in use], colors={}, stock={}, ground_z=round(gz, 2), con=[], psd=True, reg='SC')
     box = unary_union([mv(Polygon(l['box']['poly']).buffer(0)) for l in use if l.get('box')]+[Polygon()]); lv = []
     for l in use:                                                        # one storey per rail height
@@ -105,8 +106,9 @@ def build(st, far=70.):
     if not Ls: return None
     if not halves and all(any(p.get('q') == 1 for p in l.get('platforms', [])) for l in use): S.update(q=1, cls='outline, tracks and platforms mapped, heights by rule', source='OpenStreetMap contributors (ODbL); heights by rule')
     P = unary_union([l['poly'] for l in Ls]); g0 = dict(ord=0, z=round(gz, 2), zh='', en='', short='G', zh_short='G', poly=MultiPolygon(), units=[], doors=[], platforms=[], exits=[], gates=[], shops=[], edges=[], amen=[])
-    for e in st.get('entrances', []):
+    for e in st.get('entrances') or []:
         p = np.array(e['xy'])-(x, y)
+        if 'lrt' in cls and str(e.get('level') or '0').startswith('-'): continue      # an entrance below ground has no canopy in the street
         if Point(p).distance(unary_union([P, box.intersection(P.buffer(60))])) < 70: g0['exits'].append(dict(no=(e['ref'] or '').upper(), xy=p))
     S['levels'] = [g0]+Ls; S['box2'] = box
     for l in Ls:
@@ -134,7 +136,7 @@ def extent(st, use, pad=14.):
     return unary_union(o)
 def doubt(st, use):
     """why the tracks of a station are not good enough for an opening, or None"""
-    R, V = rail(); A_ = np.load(A+'/data/derived/rail_vattr.npy', mmap_mode='r'); x, y = st['xy']
+    R, V = rail(); A_ = np.load(RAIL+'rail_vattr.npy', mmap_mode='r'); x, y = st['xy']
     for l in use:
         p = np.array([s['xy'] for s in l['stops']]); s_ = {q['struct'] for q in l['stops']}
         if s_ != {'tunnel'}: return 'not underground'
@@ -199,6 +201,43 @@ def more():
             except IndexError: r = 'tracks do not fit the platforms'
         rep[k] = (c, s['zh'], r, n)
         if r is None: o.append((k, (lambda s=s, k=k: mk(s, k)), c))
+    return o, rep
+XTRA = {'barra': ('媽閣', ('MOT',)), 'hengqin': ('橫琴', ('ZJ',)), 'hengqin-lrt': ('橫琴', ('MOH',)), 'wanzai-north': ('湾仔北', ('ZJ',)), 'shizimen': ('十字门', ('ZJ',)), 'zhuhai-chimelong': ('珠海长隆', ('ZJ',))}
+def ways(st, l, pat, r=170.):
+    """tracks of a line as mapped, where the rail module ends at the stop: level at the height of the stop"""
+    from shapely.ops import linemerge
+    G, T, tree = O.data(); p = Point(l['stops'][0]['xy']); w = [G[i] for i in tree.query(p.buffer(r)) if pat in T[i][0].get('name', '') and T[i][0].get('railway') and T[i][0].get('service') != 'crossover' and G[i].geom_type == 'LineString']; m = linemerge(w); o = []
+    for g in (getattr(m, 'geoms', [m])):
+        g = g.intersection(p.buffer(r))
+        for h in getattr(g, 'geoms', [g]):
+            c = np.array(h.coords)[:, :2]
+            if h.length > 60: o.append(dict(line=l['line'], dir=2, g=LineString(c), v=np.c_[c, np.full(len(c), l['stops'][0]['z'])]))
+    return o
+def twin(st, l, reach=14.):
+    """second track of a line with one mapped stop: the point beside the stop on the other mapped track"""
+    a = l['stops'][0]; p = Point(a['xy']); t = np.radians(a['brg']); d = np.array([np.sin(t), np.cos(t)]); o = []
+    for q in st['tracks']:
+        g = q['g']; r = g.project(p); c = np.array(g.interpolate(r).coords[0][:2])
+        if 4. < g.distance(p) < reach and g.length > 60 and 25 < r < g.length-25 and abs((c-a['xy'])@d) < 1.5: o.append((g.distance(p), c, a['z']))
+    if o: m = min(o, key=lambda q: q[0]); return [a, dict(a, xy=[float(m[1][0]), float(m[1][1])], z=m[2], brg=(a['brg']+180) % 360, q=2)]
+    return l['stops']
+def extra():
+    """underground stations of the Macao light rail and of the Zhuhai airport intercity beside it: same rule as more(), map only"""
+    o = []; rep = {}
+    for k, (zh, ids) in XTRA.items():
+        s = next(s for s in rail()[0]['stations'] if s['zh'] == zh and {l['line'] for l in s['lines']} & set(ids)); L = [dict(l) for l in s['lines'] if l['line'] in ids]; c = np.mean([q['xy'] for l in L for q in l['stops']], axis=0); st = dict(s, xy=[round(float(v), 1) for v in c], lines=L)
+        for l in L:
+            if len(l['stops']) == 1: st['tracks'] = ways(st, l, '橫琴線'); l['stops'] = twin(st, l)
+        r = doubt(st, [l for l in L if 'tracks' not in st]) if all(len(l['stops']) > 1 for l in L) else 'one track only'
+        def mk(st=st, k=k):
+            S = named(build(st, 14., ('metro', 'apm', 'lrt', 'ic')), k)
+            if S:
+                S['by_rule'] = True
+                for i in S['stock']: S['stock'][i] = ({'ZJ': 8}.get(i, 2), *S['stock'][i][1:])      # trains of two cars on the light rail, eight on the intercity
+            return S
+        if r is None: r = unsound(st, mk())
+        rep[k] = r
+        if r is None: o.append((k, mk))
     return o, rep
 if __name__ == '__main__':
     for s in rail()[0]['stations']:
