@@ -597,7 +597,7 @@ class Placer:
             if r['zh']: r['zh'] = re.sub(r'（[^）]*）$', '', r['zh']) or r['zh']
             r['g'] = float(g); r['z'] = r['g']+(r['dz'] if r['dz'] == r['dz'] else 0); r['p'] = tuple(float(v) for v in s.pg(r['x'], r['y'], r['z']))
             if s.inside(*r['p']): T2.append(r)
-        return T2
+        import home; s.home = home.Home(s, T2); return T2
     def sdup(s, zh, en, x, y):
         d = 150 if s.S < 12 else 60 if s.S < 50 else 12
         return any(abs(q[0]-x) < d and abs(q[1]-y) < d for n in (zh, en) if n for q in s.stn.get(n, ()))
@@ -704,12 +704,12 @@ class Placer:
             x0, y0, x1, y1 = (int(min(max(v/g_, 0), n_[1-i % 2])) for i, v in enumerate(b)); return float(I_[y1, x1]-I_[y0, x1]-I_[y1, x0]+I_[y0, x0])*g_*g_/500
         for t, zh, en, wet, r, x, y in sorted(J, key=lambda q: (q[0], q[1] in AREA_DOWN)):
             if any(zh == q[0] and (math.hypot(q[1]-x, q[2]-y) < 500 or zh in hand) for q in done if r): used.append(id(r)); continue
-            reg = 1 if (r['reg'] if r else s.c['areas'][:2] in ('hk', 'ma')) else 0; best = None; c1 = 'areaw' if wet else 'area'; ch = wet and t == 3 and not r; rr = 100 if ch else 520 if wet else (330, 260, 90, 80, 75)[t]; own = [q for n in (zh, en) for q in s.stn.get(n, ())]
-            for f in (.72,) if zh == '澳門半島' else (1, .82, .68, .56) if t > 1 else (1, .82, .68):      # the whole old town lies under this name
+            reg = 1 if (r['reg'] if r else s.c['areas'][:2] in ('hk', 'ma')) else 0; best = None; c1 = 'areaw' if wet else 'area'; ch = wet and t == 3 and not r; rr = 100 if ch else 520 if wet else (330, 260, 90, 80, 75)[t]; rg = min(rr, s.home.reach(r)) if r else rr; own = [q for n in (zh, en) for q in s.stn.get(n, ())]
+            for f in (.72,) if zh == '澳門半島' else (1, .82, .68, .56, .44, .34)[:6 if wet else 4] if t > 1 or wet else (1, .82, .68):      # the whole old town lies under this name
                 h = (62, 46 if wet else 40, 25, 19, 12.5)[t]*f; h2 = h*.54; sz, se = h*.42, h2*.1; wz = sum(adv(zh, reg, 'B'))*h+sz*(len(zh)-1); we = sum(adv(en, reg, 'B'))*h2+se*(len(en)-1); w = max(wz, we); H = h*1.0+h2*1.25
                 for i in range(-14, 15):
                     for j in range(-14, 15):
-                        dx, dy = rr*i/14, rr*j/14*.8; c = math.hypot(dx, dy)/rr*1.5
+                        dx, dy = rg*i/14, rg*j/14*.8; c = math.hypot(dx, dy)/rr*1.5
                         if c > 1.5: continue
                         c += (1-f)*1.6
                         if best and c > best[0]: continue
@@ -723,11 +723,11 @@ class Placer:
                             z = s.zb.look(*(v.ravel() for v in np.meshgrid(np.linspace(b[0]-8, b[2]+8, 12), np.linspace(b[1]-8, b[3]+8, 5))))
                             if not (z < 2.5).all(): continue
                         c += 5*T_[1]+1.5*over(b)      # a tower in the letters weighs like the whole way to the edge of the quarter
-                        if best is None or c < best[0]: best = c, b, h, h2, sz, se, wz, we
+                        if (best is None or c < best[0]) and not (r and s.home.far(r, b, .8)[1]): best = c, b, h, h2, sz, se, wz, we
             if best and zh in NUDGE and s.S < 12:
                 b = tuple(v+d for v, d in zip(best[1], NUDGE[zh]*2)); T_ = s.test(b, 1.); print('nudge', zh, 'blocked' if T_[0] or T_[3] else 'done')
                 if not (T_[0] or T_[3]): best = (best[0], b, *best[2:])
-            if not best and wet: best = s.slant(zh, en, reg, x, y, c1, 240., 3., (19., 15.5, 12.5)) if ch else s.slant(zh, en, reg, x, y, c1)      # ch: a channel keeps its name inside its banks
+            if not best and wet and not r: best = s.slant(zh, en, reg, x, y, c1, 240., 3., (19., 15.5, 12.5)) if ch else s.slant(zh, en, reg, x, y, c1)      # ch: a channel keeps its name inside its banks
             if best and len(best) == 2: done.append((zh, x, y, best[1])); used.append(id(r)); s.known(zh, en, best[1]); continue
             if not best: miss.append(zh); continue
             _, b, h, h2, sz, se, wz, we = best; cx = (b[0]+b[2])/2; pr = []
@@ -832,10 +832,10 @@ class Placer:
             if bg:
                 pr, b = s.block(zh, ens, h, reg, K[3], bg[1], bg[2], .5, K[2]+'l', extra); s.mark(b, .25); s.put(kd, [[*v[:9], v[9]+'l'] if v[0] == 't' else v for v in pr], b, m=L | R, rank=r['pri']); s.known(zh, en, b)
         s.sc = 2 if gone else 0
-        best = None; wm = {'bld': .6, 'peak': .5}.get(kd, 2.2)
+        best = None; wm = {'bld': .6, 'peak': .5}.get(kd, 2.2); home_ = kd in ('bay', 'strait', 'island', 'islet', 'district', 'town', 'quarter')
         for c0, cx, ty, al in cand:
             bx0 = cx-al*W; b = (bx0, ty, bx0+W, ty+H); T_ = s.test(b, .45 if kd != 'bld' else .3)
-            if T_[0] or T_[3]: continue
+            if T_[0] or T_[3] or home_ and s.home.far(r, b)[1]: continue
             c = c0+(40 if K[2][:4] == 'hood' else 4)*T_[1]+wm*T_[2]
             if kd == 'city' and getattr(s, 'joint', 0): c += s.busy(b)*1.2+(.05*sum(b[0] < q[0] < b[2] and b[1] < q[1] < b[3] for q in s.small.values()) if s.c.get('thin') else 0)
             if best is None or c < best[0]: best = c, cx, ty, al
@@ -849,7 +849,7 @@ class Placer:
                     T_ = s.test(b, .35)
                     if T_[0] or T_[1] or T_[3]: continue
                     z = s.zb.look(*(v.ravel() for v in np.meshgrid(np.linspace(b[0], b[2], 7), np.linspace(b[1], b[3], 4))))
-                    if (z < 2.5).mean() > .9: best = c, x+i, b[1], .5
+                    if (z < 2.5).mean() > .9 and not (wide and s.home.far(r, b)[1]): best = c, x+i, b[1], .5
             best = best or old
         if s.c.get('thin') and kd in ('city', 'district', 'town'):       # on no station dot
             v = s.between(r, zh, ens, reg, K, h)
@@ -940,6 +940,7 @@ class Placer:
                 for j in np.arange(-34*rg, 34*rg+.1, st):
                     d = math.hypot(i, j)
                     if best and d >= best[0] or any(math.dist((x+i, y+j), q) < d for q in oth): continue
+                    if r['kind'] != 'city' and s.home.far(r, (x+i-W/2, y+j-H/2, x+i+W/2, y+j+H/2))[1]: continue
                     if not any(T_[0] or T_[1] or T_[3] for T_ in (s.test((x+i+a, y+j+b, x+i+c, y+j+e), mg) for a, b, c, e in row)): best = d, x+i, y+j-H/2, .5
             if best: return h*f, (0., *best[1:]), W, H
     def massif(s, P, d=9000):

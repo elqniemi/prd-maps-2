@@ -68,7 +68,10 @@ def extras(X):
     for e in X['view'].get('extras',[]):
         n+=1
         if e['type']=='junk':
-            J=J or junk(pm); x,y=map(float,ll2xy(*e['at'][:2])); b=np.radians(90-e['at'][2]); t=J[0]; c,s=np.cos(b),np.sin(b); add(np.stack([t[...,0]*c-t[...,1]*s+x-O[0],t[...,0]*s+t[...,1]*c+y-O[1],t[...,2]+.35],-1),0,J[1])
+            import vessels
+            if not J:
+                dk={vessels.hx(a_):vessels.hx(b_) for a_,b_ in((0xa8321f,0x7d2019),(0xa02d1c,0x751c17),(0xb03a25,0x86251c))}; J=vessels.junk(lambda c_,*a_,**k_: pm(dk.get(tuple(c_),c_),*a_,**k_))      # sails in a calm dark red
+            x,y=map(float,ll2xy(*e['at'][:2])); b=np.radians(90-e['at'][2]); t=J[0]; c,s=np.cos(b),np.sin(b); add(np.stack([t[...,0]*c-t[...,1]*s+x-O[0],t[...,0]*s+t[...,1]*c+y-O[1],t[...,2]+.35],-1),0,J[1]); L=vessels.lamps('junk'); q=np.zeros(len(L),X['ldtype']); q['p']=np.c_[L[:,0]*c-L[:,1]*s+x-O[0],L[:,0]*s+L[:,1]*c+y-O[1],L[:,2]+.35]; q['e']=L[:,3:6]; q['n']=np.c_[L[:,6]*c-L[:,7]*s,L[:,6]*s+L[:,7]*c,L[:,8]]; q['k']=L[:,9]; q['r']=L[:,10]; X['lights'].append(q)
         elif e['type']=='cship':
             t,k,c,h,m=cship(pm,*e.get('size',[300,43,13]),seed=e.get('seed',0)); x,y=map(float,ll2xy(*e['at'][:2])); b=np.radians(90-e['at'][2]); cs,sn=np.cos(b),np.sin(b); f=lambda p: np.stack([p[...,0]*cs-p[...,1]*sn+x-O[0],p[...,0]*sn+p[...,1]*cs+y-O[1],p[...,2]+.35],-1); add(f(t),0,k); obox(f(c),h,np.full(len(c),cs),np.full(len(c),sn),m)
         elif e['type']=='railing':
@@ -78,7 +81,8 @@ def extras(X):
         elif e['type']=='led':                                              # lit wall screen: quad between two points seen from the street, content is an invented abstract picture without text
             a,b=[np.array(ll2xy(*q),float)-O for q in e['line']]; l=np.hypot(*(b-a)); t=(b-a)/l; o=np.array([t[1],-t[0]])*e.get('out',.5); z0,z1=e['z']; c=e.get('cell',.33); nx,nz=int(l/c),int((z1-z0)/c); u,v=np.meshgrid((np.arange(nx)+.5)/nx*l/(z1-z0),(np.arange(nz)+.5)/nz); A=l/(z1-z0); mix=lambda p,q,k: p*(1-k[...,None])+q*k[...,None]; H=lambda *q: np.array(q,float); sm=lambda d: np.clip(d*nz*.8+.5,0,1); I=mix(H(.90,.20,.10),H(1.,.62,.20),np.clip(u/A*1.3,0,1)); I=mix(I,H(.98,.93,.82),np.clip(1-np.hypot((u-A*.70)/1.5,(v-.5)/.75),0,1)**.7)
             for cx,cz,r,col in((A*.70,.50,.36,H(.93,.16,.12)),(A*.70,.50,.27,H(1.,.90,.70)),(A*.70+.09,.55,.15,H(.96,.42,.10)),(A*.40,.42,.17,H(.12,.36,.62)),(A*.40-.03,.46,.09,H(.80,.90,.98)),(A*.13,.60,.13,H(1.,.85,.35))): I=mix(I,col,sm(r-np.hypot(u-cx,v-cz)))
-            I=mix(I,H(.10,.20,.42),sm(.13+.05*np.sin(u*4.2)-v)); I=np.round(np.clip(I,0,1)*40)/40; e0=e.get('e',4.2); ids={}; k=np.zeros((nz,nx),int)
+            I=mix(I,H(.10,.20,.42),sm(.13+.05*np.sin(u*4.2)-v)); w_=np.sin(u*.9+1.7*np.sin(v*2.1+u*.35))*.5+.5; I=(H(.50,.56,.62)*(1-w_[...,None]*.35)+H(.62,.55,.47)*(w_[...,None]*.35))*(.62+.30*v[...,None]) if e.get('calm',1) else I      # what the real screen shows is not known: a quiet even glow
+            I=np.round(np.clip(I,0,1)*40)/40; e0=e.get('e',1.8); ids={}; k=np.zeros((nz,nx),int)
             for i in np.ndindex(nz,nx): q=tuple(I[i]); k[i]=ids[q] if q in ids else ids.setdefault(q,pm((.03,.03,.035),tuple(np.array(q)**2.2*e0)))
             i,j=[g.ravel() for g in np.meshgrid(np.arange(nz),np.arange(nx),indexing='ij')]; P=lambda jj,ii: np.c_[a+o+t*(jj/nx*l)[:,None],z0+ii/nz*(z1-z0)]; p,q,r,w=P(j,i),P(j+1,i),P(j+1,i+1),P(j,i+1); add(np.concatenate([np.stack([p,q,r],1),np.stack([p,r,w],1)]),0,np.tile(k.ravel(),2))
     return n

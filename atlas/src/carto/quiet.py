@@ -79,12 +79,12 @@ def areas(s, P, T):
     for t, zh, en, wet, r, x, y in sorted(J, key=lambda q: (q[0], q[1] in M.AREA_DOWN)):
         if any(zh == q[0] and (math.hypot(q[1]-x, q[2]-y) < 500 or zh in hand) for q in done if r) or re.search('避風塘|避风塘|水道|裝卸', zh): continue
         if t > 2 and (s.sdup(zh, en, x, y) or any(zh == q['zh'] and math.dist((x, y), q['p']) < 300 for q in sm)): continue        # the station or the summit says it
-        own = [q for i, q in s.at.items() if s.st[i]['zh'] == zh]; far = np.array([q for i, q in s.at.items() if s.st[i]['zh'] != zh] or [(1e6, 1e6)]); reg = 1 if (r['reg'] if r else s.c.get('areas', '')[:2] in ('hk', 'ma')) else 0; best = None; c1 = 'areaw' if wet else 'area'; rr = (420 if wet else (330, 260, 110, 90, 60)[t])*(.6 if s.c.get('screen') else 1); lim = 9 if t < 2 else (.75, .4, .1)[t-2]
-        for f in (1, .82, .7) if t < 3 else (1, .85):
+        own = [q for i, q in s.at.items() if s.st[i]['zh'] == zh]; far = np.array([q for i, q in s.at.items() if s.st[i]['zh'] != zh] or [(1e6, 1e6)]); reg = 1 if (r['reg'] if r else s.c.get('areas', '')[:2] in ('hk', 'ma')) else 0; best = None; c1 = 'areaw' if wet else 'area'; rr = (420 if wet else (330, 260, 110, 90, 60)[t])*(.6 if s.c.get('screen') else 1); rg = min(rr, s.home.reach(r)) if r else rr; lim = 9 if t < 2 else (.75, .4, .1)[t-2]
+        for f in ((1, .82, .7) if t < 3 else (1, .85))+(((.55, .4, .3) if t < 3 else (.7, .55, .45)) if wet or s.S > 12 else ()):
             h = (46 if wet and t == 1 else STEP[t])*f*Z*(.38 if s.c.get('screen') else 1); h2 = h*.52; sz, se = h*.34, h2*.08; wz = sum(adv(zh, reg, 'B'))*h+sz*(len(zh)-1); we = sum(adv(en, reg, 'M'))*h2+se*(len(en)-1); w = max(wz, we); H = h+h2*1.25
             for i in range(-16, 17):
                 for j in range(-16, 17):
-                    dx, dy = rr*i/16, rr*j/16*.8; c = math.hypot(dx, dy)/rr*1.6
+                    dx, dy = rg*i/16, rg*j/16*.8; c = math.hypot(dx, dy)/rr*1.6
                     if best and c > best[0] or c > 1.6: continue
                     b = (x+dx-w/2, y+dy-H/2, x+dx+w/2, y+dy+H/2)
                     if any(b[0]-h*1.5 < q[2] and b[2]+h*1.5 > q[0] and b[1]-h < q[3] and b[3]+h > q[1] for *_, q in done): continue
@@ -96,7 +96,7 @@ def areas(s, P, T):
                     if v > lim: continue
                     c += 3*v+t_[1]
                     if t > 1 and own and not wet: c += .8*(min(math.hypot(max(b[0]-q[0], q[0]-b[2], 0), max(b[1]-q[1], q[1]-b[3], 0)) for q in own) > np.hypot(np.maximum(np.maximum(b[0]-far[:, 0], far[:, 0]-b[2]), 0), np.maximum(np.maximum(b[1]-far[:, 1], far[:, 1]-b[3]), 0)).min())      # nearer to another station than to its own
-                    if best is None or c < best[0]: best = c, b, h, h2, sz, se, wz, we
+                    if (best is None or c < best[0]) and not (r and s.home.far(r, b, .8)[1]): best = c, b, h, h2, sz, se, wz, we
             if best: break
         if not best: miss.append(zh+str(t)); continue
         _, b, h, h2, sz, se, wz, we = best; cx = (b[0]+b[2])/2; pr = []
@@ -117,6 +117,7 @@ def nature(s, P, T, done):
                 pr, b = two(r['zh'], r['en'], h, r['reg'], 'water' if wet else 'ink', r['p'][0]+dx, r['p'][1]+dy, .5)
                 if s.test(b, .5)[0]: continue
                 if wet and not (s.zb.look(*(v.ravel() for v in np.meshgrid(np.linspace(b[0]-1, b[2]+1, 8), np.linspace(b[1]-1, b[3]+1, 4)))) < 2.5).all(): continue
+                if s.home.far(r, b)[1]: continue
                 c += 2*T(b)
                 if best is None or c < best[0]: best = c, pr, b
         if best: s.mark(best[2], 1.); s.put(r['kind'], best[1], best[2], rank=r['rank']); s.known(r['zh'], r['en'], best[2])

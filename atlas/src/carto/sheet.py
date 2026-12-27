@@ -61,13 +61,17 @@ class Sheet:
         R_ = 24*b; step = {5: (250, 4), 20: (1000, 5), 110: (5000, 4)}[s.S]; U_ = step[0]/s.S*step[1]
         # credits: one line, wrapped where the sheet is narrower
         cr = ' · '.join(CREDIT[2 if s.name in ('macau', 'guangzhou', 'foshan', 'dongguan') else 0:]+([CREDIT_N] if night else [])); fs = 3.4*(b if s.S > 15 else 1.) if s.w > 600 else 1.25      # x-height .543 of the size: 1.8 mm and more
+        wide = s.w
+        if s.name == 'wall': fs = 3.4; wide = s.pw-s.ox-20     # printed in sections of three columns: the full line stands in the first column of each
         L2 = ['']
         for q in cr.split(' '):
             t = (L2[-1]+' '+q).strip()
-            if width(t, fs, 0, 'R') > s.w: L2[-1] = L2[-1].rstrip(' ·'); L2.append('' if q == '·' else q)
+            if width(t, fs, 0, 'R') > wide: L2[-1] = L2[-1].rstrip(' ·'); L2.append('' if q == '·' else q)
             else: L2[-1] = t
         yc = s.H-s.c['margins'][0]*(.5 if s.S > 15 else .35)-fs*1.35*(len(L2)-1) if s.w > 600 else s.H-4-fs*1.35*(len(L2)-1)
-        for i, t in enumerate(L2): O.append(['t', x0, yc+i*fs*1.35, fs, 'R', 0, t, soft, 0, None])
+        for c_ in range(0, s.nc, 3) if s.name == 'wall' else [0]:
+            for i, t in enumerate(L2): O.append(['t', max(x0, c_*s.pw+20) if c_ else x0, yc+i*fs*1.35, fs, 'R', 0, t, soft, 0, None])
+        if s.name == 'wall': yc, fs = s.H-s.c['margins'][0]*.5, 3.4*b
         if mode != 'RX': s.legend(O, x0+wt+max(24*b, 24), x1-R_*3-U_, y0+14*b, yc-fs*1.35-5*b, b, mode, pl, night)
         # north arrow: direction of grid north on the page
         a = math.atan2(math.sin(math.radians(12)), math.cos(math.radians(12))*math.sin(math.radians(55))); R = 24*b; cx, cy = x1-R*.75, y0+14*b+R; rot = lambda x, y: (cx+x*math.cos(-a)-y*math.sin(-a), cy+x*math.sin(-a)+y*math.cos(-a))
@@ -197,6 +201,11 @@ def near(x0, y0, nx, ny, t, km):
     def mark(u, v): i = ((u-x0)/q+40).astype(int); j = ((y0-v)/q+40).astype(int); o = (i >= 0) & (i < m.shape[1]) & (j >= 0) & (j < m.shape[0]); m[j[o], i[o]] = 0
     for k in d['tracks']: v = np.asarray(V[k['v0']:k['v0']+k['nv']], 'f8'); a, b = c.page(v[:, 0], v[:, 1], v[:, 2]); n = np.r_[0, np.cumsum(np.hypot(np.diff(a), np.diff(b)))]; w = np.arange(0, n[-1]+1, 300.); mark(np.interp(w, n, a), np.interp(w, n, b))
     p = np.array([c.page(*k['xy'], k['ground'] or 0) for k in d['stations']], 'f8').reshape(-1, 2); mark(p[:, 0], p[:, 1]); return (edt(m)*q)[40:-40, 40:-40].reshape(ny, 4, nx, 4).min((1, 3)) <= km*1000
+def ready(s):
+    """stops the job when a name stands off its own place (faults.py); looks again only after the lists or the rule have changed"""
+    import subprocess; L = [f for f in [s.lab+'/labels.jsonl']+[f'{s.lab}/{r}/labels.jsonl' for r in 'LRQ']+[H_+'home.py', H_+'faults.py', A+'data/derived/carto_accept.txt'] if os.path.exists(f)]; ok = s.lab+'/faults.ok'
+    if os.path.exists(ok) and os.path.getmtime(ok) >= max(map(os.path.getmtime, L)): return
+    t = __import__('time').time(); subprocess.run([H_+'run.sh', 'faults.py', s.name], check=True); open(ok, 'w').close(); os.utime(ok, (t, t))
 def tilelists():
     out = dict(origin=dict(u0=U0, v0=V0), tile_px=2048, note='col, row from the origin; runs [row, first col, last col]', grids={}); seen = set()
     runs = lambda S_: [[r, int(v[a]), int(v[b])] for r in sorted({r for _, r in S_}) for v in [sorted(c for c, q in S_ if q == r)] for a, b in _runs(v)]
@@ -228,6 +237,7 @@ if __name__ == '__main__':
         if a[0] == 'place': s.place(*a[2:3])
         else:
             m, n, p = a[2], int(a[3]), int(a[4])
+            if a[0] in ('panel', 'parts', 'whole', 'jpg', 'png', 'overlay') and m != 'RX': ready(s)
             if a[0] == 'parts': s.nc = s.nr = 2; s.pw, s.ph = s.W/2, s.H/2
             if a[0] in ('panel', 'parts'): panel(s, m, n, p, a[5], float(a[6]) if len(a) > 6 else None)
             elif a[0] == 'overlay': overlay(s, m, n, p)

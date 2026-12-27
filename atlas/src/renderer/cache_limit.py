@@ -5,7 +5,7 @@ D = '/home/user/prd-atlas/data/tmp_renderer/snap/cache/bake/'; L = float(sys.arg
 for p in glob.glob('/proc/[0-9]*/maps'):
     try: op |= {l.split(None, 5)[5].strip() for l in open(p) if '/cache/bake/' in l}
     except OSError: pass
-F = sorted((max(s.st_atime, s.st_mtime), s.st_size, f) for f in glob.glob(D+'*.msh') for s in [os.stat(f)]); t = sum(q[1] for q in F); n = 0; a = t
+F = sorted((max(s.st_atime, s.st_mtime), s.st_size, f) for f in glob.glob(D+'*.msh') if os.path.exists(f) for s in [os.stat(f)]); t = sum(q[1] for q in F); n = 0; a = t
 for _, s, f in F:
     if t <= L: break
     if f not in op: os.remove(f); t -= s; n += 1

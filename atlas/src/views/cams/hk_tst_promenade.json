@@ -38,7 +38,7 @@
    "at": [
     114.1702,
     22.2888,
-    250
+    285
    ]
   }
  ],
@@ -63,5 +63,6 @@
  "streetglow_near": 0.3,
  "con_day": 1.2,
  "sun_time": "21 June 07:08 HKT",
- "air_day": 60000
+ "air_day": 60000,
+ "signcap": 0
 }

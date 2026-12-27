@@ -4,7 +4,8 @@
   build.py stations         station list, plates from out/stations, search names
   build.py fonts            font subsets of all characters in use
   build.py app              index.html, script, style, meta and tile index (run last)
-VIEWER_OUT = other output folder, VIEWER_Q = webp quality of the pictures (80)"""
+  build.py coarse           levels that were not rendered, made from the finer ones; after the last call of tiles
+VIEWER_BOX = first,last column,first,last row (tiles only); VIEWER_OUT = other output folder, VIEWER_Q = webp quality of the pictures (80)"""
 import json, os, sys, re, math, glob, collections, subprocess, shutil, numpy as np
 H = os.path.dirname(os.path.abspath(__file__))+'/'; sys.path.insert(0, H+'..')
 from PIL import Image
@@ -19,7 +20,7 @@ WIDE = [q+v for q in 'dn' for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real
 NET2 = tuple(q+v for q in 'dn' for v in NETS)                                             # the other levels: network layers for day and night
 KPX = {0: 5, 1: 5, 2: 5, 3: 5, 4: 5.6, 5: 6.6, 6: 7.2, 7: 7.2, 8: 7.2}                     # css px per label mm at the level's own scale
 CH = 2048                                                                                # a label file covers CH × CH px of its level
-Q = int(os.environ.get('VIEWER_Q', 80))
+Q = int(os.environ.get('VIEWER_Q', 80)); BOX = [int(v) for v in os.environ.get('VIEWER_BOX', '').split(',') if v]      # only tiles of these columns and rows: first,last,first,last
 def path(l, z, x, y): return f'{OUT}tiles/{l}/{z}/{x}_{y}.webp'
 def save(im, f, q=Q):
     os.makedirs(os.path.dirname(f), exist_ok=True)
@@ -56,9 +57,7 @@ def tube(g, b, l, ok=False, night=0):
     P = P.copy(); m = P[..., 3] > 0; (l != 'ghost' and not night and m.any() and steel(P, m)); P[m, 3] = np.minimum(P[m, 3]*(trace(P[m, :3], night)*2), 255); return Image.fromarray(P)
 def tiles(names):
     from tiles import Layers, lift
-    done = collections.defaultdict(set)                                                   # layer, z → rendered tiles, also those of earlier runs whose sources have been deleted since
-    for f in glob.glob(TMP+'mark/*/*'):
-        v = json.load(open(f)); z = int(os.path.basename(f).split('_')[0]); [done[L, z].update(map(tuple, v['ids'])) for L in v['L']]
+    done = collections.defaultdict(set)
     def mark(f, L, ids): os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(dict(L=L, ids=ids), open(f+'.part', 'w')); os.replace(f+'.part', f)
     for n, s, d, m in sorted(dirs(), key=lambda q: q[3]['m_per_px']):
         if n not in names: continue
@@ -69,7 +68,9 @@ def tiles(names):
         for f in sorted(glob.glob(f'{d}/{s}_*.jpg')):
             r = re.match(rf'{s}_(-?\d+)_(-?\d+)\.jpg$', os.path.basename(f))
             if not r: continue
-            C, R = int(r[1]), int(r[2]); ids = [(i, j) for j in range(k) for i in range(k)]
+            C, R = int(r[1]), int(r[2])
+            if BOX and not (BOX[0] <= C <= BOX[1] and BOX[2] <= R <= BOX[3]): continue
+            ids = [(i, j) for j in range(k) for i in range(k)]
             if low: ids = [(i, j) for i, j in ids if not all((2*(ox+C*k+i)+e, 2*(oy+R*k+j)+h) in low for e in (0, 1) for h in (0, 1))]      # a finer picture exists
             for l, e in SLOTS:
                 L = b+l; y = l[1:] if l in NET2 else l; night = l[0] == 'n'; rib = l in NET2 and y in RIB
@@ -100,7 +101,11 @@ def tiles(names):
                             if not ok and os.path.exists(p): os.remove(p)
                     mark(mk, W_, P_); t0 += 1
         print(n, s, 'level', z, 'new files', t0, flush=True)
-    # coarser levels from finer ones where nothing was rendered; an opened tile takes missing quarters from the plain picture
+def coarse():
+    """coarser levels from finer ones where nothing was rendered; an opened tile takes missing quarters from the plain picture"""
+    done = collections.defaultdict(set)                                                   # layer, z → rendered tiles, also those whose sources have been deleted since
+    for f in glob.glob(TMP+'mark/*/*'):
+        v = json.load(open(f)); z = int(os.path.basename(f).split('_')[0]); [done[L, z].update(map(tuple, v['ids'])) for L in v['L']]
     for z in range(1, NZ):
         for b in 'bc' if z < 4 else 'b':                                                   # openings are too small for the overview levels
             pics = {(x//2, y//2) for x, y in have(b+'d', z-1)}-done[b+'d', z]
@@ -246,4 +251,4 @@ def app():
 if __name__ == '__main__':
     a = sys.argv[1]
     if a in ('tiles', 'labels'): dict(tiles=tiles, labels=labels)[a](sys.argv[2:])
-    else: dict(stations=stations, fonts=fonts, app=app)[a]()
+    else: dict(coarse=coarse, stations=stations, fonts=fonts, app=app)[a]()

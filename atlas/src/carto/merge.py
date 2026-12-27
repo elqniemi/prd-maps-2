@@ -18,5 +18,5 @@ for i, g in enumerate(G):
     for q in w.pages:                                  # the print shop's software reads the sheet and the bleed from these boxes
         W, H = float(q.mediabox.width), float(q.mediabox.height); q.trimbox = RectangleObject((MARK, MARK, W-MARK, H-MARK)); q.bleedbox = RectangleObject((MARK-BLEED, MARK-BLEED, W-MARK+BLEED, H-MARK+BLEED)); q.artbox = q.trimbox
     w.write(f+'.part'); w.close(); assert len(PdfReader(f+'.part').pages) == len(g); os.replace(f+'.part', f); out.append(f); print(f, len(g), 'pages', *(re.search(r'_([A-P]\d+)\.pdf$', p)[1] for p in g), round(os.path.getsize(f)/1e6), 'MB')
-for p in F: os.remove(p)
+    for p in g: os.remove(p)                               # part by part, so that the disk never holds the whole edition twice
 os.rmdir(d)

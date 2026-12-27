@@ -12,13 +12,15 @@ src/carto/run.sh sheet.py tiles                      # tile lists for the render
 src/carto/run.sh sheet.py place NAME [L|R|Q]          # labels of a sheet, all runs or only those named, → data/tmp_carto/sheets/NAME/labels.jsonl
 src/carto/run.sh sheet.py panel NAME MODE NIGHT PLANNED B3|all    # parts instead of panel: the sheet cut into 2 × 2 at full resolution
 src/carto/run.sh sheet.py whole|overlay|png NAME MODE NIGHT PLANNED ;  sheet.py jpg NAME MODE NIGHT PLANNED PX      # PX = longest side
+src/carto/run.sh faults.py NAME…                        # names off their own place; exit code 1 if there are any
+src/carto/run.sh move.py NAME RUN 名…                    # moves only these names of the run L, R or Q; `+ all` or `+ 名…` adds missing districts; then sheet.py place NAME X
 src/carto/run.sh missing.py NAME ;  overlaps.py NAME…   # stations without a name; names that cover each other
 src/carto/run.sh flat.py PRODUCT.json K MODE NIGHT PLANNED out.png [X Y W H]    # draft on plain ground before the picture exists; where.py gives the window of a station
 src/carto/run.sh frames.py out.jpg NAME MODE NIGHT PLANNED WIDTH                # frame, legend and credits alone
 src/carto/run.sh view.py NAME MODE NIGHT PLANNED X Y W H out.jpg [scale] [nolabels]  # picture with labels for a window in mm
 src/carto/finals.sh names|jpg|sheets|panels NAME ["MODES"] ;  finals.sh overview    # all finished products of a sheet, in this order
 src/carto/run.sh merge.py out/final/NAME/panels_… [MB]   # joins single panels into PDFs below that size, 190 without a number; finals.sh takes 5000, one file per edition
-src/carto/wall.sh SECTION small|viewer|set MODE NIGHT     # the wall, one of five sections of three panel columns; its tiles may go afterwards, then sheet.py jpg wall … 8000
+src/carto/wall.sh SECTION small|viewer|set MODE NIGHT [PLANNED]     # the wall, one of five sections of three panel columns; its tiles may go afterwards, then sheet.py jpg wall … 8000
 src/carto/make.sh viewer
 ```
 NIGHT and PLANNED are 0 or 1.
@@ -42,6 +44,8 @@ NIGHT and PLANNED are 0 or 1.
 | `place.py` | placement; writes the display list |
 | `clean.py` | corrects and sifts the mapped names before every placement (sheets, wall, overview, viewer) |
 | `check.py NAME…` | test of finished lists: a name for every station in every edition, characters missing in the font, names twice within 650 m |
+| `home.py` | own place of large names: outlines or mapped points, and how far a name may stand from them; builds `data/derived/carto_home.pkl` |
+| `faults.py`, `move.py` | test of the finished lists against `home.py`; correction of single names, log in `data/tmp_carto/moved.txt` |
 | `lift.py` | dark line colours at night: below a contrast of 3 : 1 to the night ground the colour gets lighter, hue kept; ribbons, badges, tags, legend; every sheet but the overview (white edge) |
 | `tiles.py`: `steel()` | editions without lines, by day: the grey tubes of high-speed lines not yet open take the dark colour of the line, otherwise they vanish on the grey city |
 | `keys.py` | legend samples of open, under construction and planned lines, drawn like the network layers of the same edition; ratios (pieces, gaps, edges, white fields, tubes) taken from `src/renderer/src/symb.rs`, to be changed together with it. Editions without lines: track and border of a direction sign |
@@ -70,6 +74,8 @@ City sheets are placed twice, because the lines editions carry larger station pl
 R0 (`quiet.py`): districts and quarters, islands, bays and straits, one summit per massif from 195 m, stations as a dot with a small name. Nothing stands on a landmark model; quarters go where few houses are higher than 14 m; a station name without room beside its dot moves up to 31 mm away on a thin line. On the harbour sheet names and their halo cover 1.4 % of the land.
 Famous buildings (`famous()`, to 1:10,000: hand-made landmark models with a name, `LAND`, `FAME`) are placed right after the large names; one without room at its usual place stands up to 68 mm away on a line, in smaller type if need be; each group of editions is served on its own. The log lists those without a name. City sheets then name quarters and every street of more than 350 m once, down to 68 % of the size, before the houses.
 Stations on city sheets go down to half size and up to 64 mm away before they stay without a name.
+Own place (`home.py`, used by `place.py`, `quiet.py`, `move.py` and `faults.py`): water names stand inside the mapped outline or within the width of the channel, otherwise at most 150 m or 6 mm from the mapped point, whichever is more. Quarters, towns and districts stand on land inside their own boundary; without one they are never nearer to another quarter than to their own and at most 400 m (quarter) or 800 m (town) away. Names set by hand are exempt.
+`sheet.py` runs `faults.py` before every print, picture or overlay with names and stops on a fault; it looks again only after the lists, the rule or the accepted names have changed. Names checked by eye and accepted are in `data/derived/carto_accept.txt`, one per line: sheet, run, name.
 Large names avoid landmark models and stay within 75 to 90 mm of the middle of their quarter.
 Area names for reading at a distance (`areas()`, city sheets only): large, spaced, half transparent, glow by day; steps 62 mm (parts of the city, table `AREA`), 40 mm districts and towns, 25 mm main quarters (those with a metro station of the same name, and `AREA_UP`, without `AREA_DOWN`), 19 and 15 mm other quarters; main waters 46 mm in blue, not crossed by lines, rivers on one straight line along the water (`slant()`). They keep clear of stations, exits and openings and 50 mm away from a plate with the same name; without room they shrink to 82 and 68 %. The smallest step is 12.5 mm. Districts, large bays, straits and islands also take part.
 The same name in two classes within 1.5 km stands once (`twins()`, order of the classes in `FIT` and `CLS`): a large area name wins; passes, bays and rivers keep their own class; a summit whose name goes keeps triangle and height. Stations are not touched. The log lists the names.

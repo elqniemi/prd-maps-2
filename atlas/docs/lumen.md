@@ -109,6 +109,13 @@ The glass front of the official model has no light of its own. Rooms behind it a
 ### Wood on hillsides
 Land cover (ESA, 10 m) and the satellite image show closed green on the hills of Hong Kong Island and Kowloon; the canopy raster gives only 2 to 5 m there in places. Tree cells steeper than about 10 degrees therefore stay wood even inside mapped parks. Trees stand 5.5 m apart up to 1.5 km, 7 m up to 4 km, 10 m up to 9 km. Beyond 1.5 km, wood with less than 5.5 m measured canopy is drawn as low forest of 5 to 8.5 m, and crowns reach the ground, with their tops at that height (rule, q 3). Seen from more than about 1 km, the ground between the crowns has the colour of leaves, not of soil.
 
+### Water surface
+190 waves of 0.1 to 32 m with random length, direction and phase around the wind direction, about a quarter of those from 1.5 to 14 m as crossing ship wakes; the sum has no period inside a picture. Every wave is filtered by the footprint of the pixel in its own direction (long along the view, narrow across); what is too short becomes roughness. `src/views/water_check.py` measures repetition by autocorrelation: side peaks of 0.1 to 0.2 without multiples are normal for random streaks.
+At night `post.rs` looks for hot pixels on water (more than 4 times the median of the 5 x 5 surroundings, fewer than three bright partners) and spreads their light along the wave.
+
+### Grass and cut slopes
+Grassland of the land cover on hillsides is rough grass (class 12: tufts, dry stalks, scrub up to the edge of the wood). Where it is steeper than about 23 degrees, grey in the satellite image and within about 150 m of buildings, a cut slope is drawn (class 13) in the colour of that image; terraces of 7.5 m, drains, streaks and weeds are by rule (q 3).
+
 ### Ground classes
 Areas are painted by their priority `pr`; rows added later stand at the end of the table. Classes 60 and 62 (dike ground, verges between ponds) are grass with bare soil, 61 (yards) worn concrete slabs. Classes 13, 27, 34-38, 40, 42, 43, 45, 47, 49, 50, 52 and 54 keep the colour of the land-cover map. Any other class without a material is named in the log ("GROUND CLASSES WITHOUT A MATERIAL").
 

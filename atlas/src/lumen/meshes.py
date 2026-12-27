@@ -176,7 +176,7 @@ def pylon(pm):
 def make(pm,left):
     rn=np.random.default_rng(3); M=[crown(rn,k,pm) for k in('broad','broad','broad','round','round','tall','cone','palm')]; names=['broad0','broad1','broad2','round0','round1','tall','cone','palm']
     for k in('car','taxi','van','bus','dbus','truck'): M.append(vehicle(k,pm,left)); names.append(k)
-    M+= [ferry(pm),barge(pm)]; names+= ['ferry','barge']
+    import vessels; M+= [vessels.ferry(pm),vessels.barge(pm)]; names+= ['ferry','barge']
     for k in('broad','broad','round'): M.append(crown_near(rn,k,pm)); names.append('near_'+k)
     for k,m in(('person0',person(pm,.06)),('person1',person(pm,.17)),('signal',signal(pm)),('shelter',shelter(pm,left)),('stop',stop(pm,left)),('entrance',entrance(pm)),('pylon',pylon(pm))): M.append(m); names.append(k)
     for k,m in zip(people.NAMES,people.people(pm)): M.append(m); names.append(k)   # detailed figures for close views

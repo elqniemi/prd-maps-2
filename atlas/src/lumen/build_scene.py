@@ -10,7 +10,7 @@ from proj import ll2xy,EXTENT,A; import mapbox_earcut as earcut; import meshes; 
 D=A+'/data/derived/'; X0,Y0,X1,Y1=EXTENT; t0=time.time()
 def stamp():
     import hashlib,glob; h=hashlib.sha1(json.dumps([dict(json.load(open(sys.argv[1])).get('default',{}),**json.load(open(sys.argv[1]))[sys.argv[2]]),sys.argv[sys.argv.index('--w')+1] if '--w' in sys.argv else 0],sort_keys=True).encode())
-    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/bridge_light.py',A+'/src/lumen/model_light.py',A+'/src/lumen/walldir.py',A+'/src/lumen/boats.py',A+'/src/lumen/portitems.py',A+'/src/lumen/fronts.py',A+'/src/lumen/fronts.json',A+'/src/lumen/fronts_rule.json',A+'/src/lumen/works.py',A+'/src/lumen/slivers.py',A+'/src/lumen/seamarks.py',A+'/src/lumen/deckfit.py',*sorted(glob.glob(D+'views_models/*.npz')),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','rail_phys.npy')]]:
+    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/bridge_light.py',A+'/src/lumen/model_light.py',A+'/src/lumen/walldir.py',A+'/src/lumen/boats.py',A+'/src/lumen/portitems.py',A+'/src/lumen/fronts.py',A+'/src/lumen/fronts.json',A+'/src/lumen/fronts_rule.json',A+'/src/lumen/works.py',A+'/src/lumen/slivers.py',A+'/src/lumen/seamarks.py',A+'/src/lumen/vessels.py',A+'/src/lumen/relief.py',A+'/src/views/extras.py',A+'/src/lumen/deckfit.py',*sorted(glob.glob(D+'views_models/*.npz')),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','rail_phys.npy')]]:
         if os.path.exists(f): q=os.stat(f); h.update(f'{f}{int(q.st_mtime)}{q.st_size}'.encode())
     v_=json.load(open(sys.argv[1])); v_=dict(v_.get('default',{}),**v_[sys.argv[2]]); x_,y_=map(float,ll2xy(v_['lon'],v_['lat'])); R_=float(v_.get('range',12000))+500   # the large tables count only with their rows inside the range of the view
     for n,a,b in(('bld_items.npy','x0','y0'),('signs.npy','x','y'),('lights.npy','x','y')):
@@ -229,6 +229,7 @@ def paint(res,n,ox,oy,detail):
     for a in range(0,n,1024):
         q=idx[a:a+1024]; w6=grn[q]&(out[a:a+1024,:,3]==6)
         if w6.any(): j_=ic_[a:a+1024]; g_=fc_[a:a+1024][:,None]; top=cv_[j_][:,ic_]*(1-fc_)+cv_[j_][:,ic_+1]*fc_; bot=cv_[j_+1][:,ic_]*(1-fc_)+cv_[j_+1][:,ic_+1]*fc_; w6&=(top*(1-g_)+bot*g_)>3.
+        w6|=grn[q]&(out[a:a+1024,:,3]>=12)      # so do rough grass and cut slopes
         m=(q>0)&~w6; out[a:a+1024][m]=lut[q[m]]
     return dict(x0=x0-O[0],y1=y1-O[1],res=res,w=n,h=n,c=4),out
 import shapely.ops,shapely.affinity,zlib
@@ -608,6 +609,8 @@ if V.get('adverts') and len(SG): # wide display surfaces near the camera: a lit 
             add_.append(q)
     if add_: SG=np.concatenate([np.delete(SG,k_),np.array(add_,SG.dtype)]); log('display surfaces with panels',len(k_),len(add_))
     k_=(SG['kind']<3)&(SG['lb']>1.5); SG['lb'][k_]*=V.get('whiteboards',1.)   # white boards: lit surface, no glaring sheet
+if V.get('boardmax') and len(SG): # which name hangs on a very large panel of the register is not known: such boards, and panels without any name, stay out of the foreground
+    d_=np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1]); a_=SG['w']*SG['h']; k_=(d_<V.get('boardnear',400))&(SG['kind']<4)&((a_>V['boardmax'])|(a_>6)&(SG['tid']<0)); log('large panels without a proven name left out',int(k_.sum())); SG=SG[~k_]
 if V.get('namemax'): k_=(SG['flags']&8>0)&(SG['kind']==0)&(SG['h']>V['namemax']); f_=V['namemax']/SG['h'][k_]; SG['w'][k_]*=f_; SG['h'][k_]*=f_   # free letters on lower walls stay as low as they are there
 if V.get('signlevel'): k_=(SG['kind']<3)&(SG['lb']<1.5); SG['lb'][k_]*=V['signlevel']; SG['lf'][k_]*=V['signlevel']
 import re
@@ -806,7 +809,7 @@ if V.get('streetglow') and len(L): # light of the streets on the walls: lamps, s
 log('lamps',len(q),'on bridges',sum(len(k_) for k_ in BRL))
 # ---------------------------------------------------------------- signs
 txt=pq.read_table(D+'signs.parquet').to_pydict(); import re
-SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
+SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师|^.{2,4}(中醫|中医|牙科|跌打|骨傷|醫務所|診所)',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
 if len(SG): SG=SG[[t<0 or bool((txt['zh'][t] or '').strip()) or not re.fullmatch(r'(\S+ ){0,3}(Branch|Shop|Store|Office)( \S{1,3})?',(txt['en'][t] or '').strip()) for t in SG['tid'].tolist()]]   # 'Mongkok Branch' is no name
 
 # harbour signs on towers whose official photograph already carries lettering: a panel in the photograph becomes a lit box of the same size, place and wording, other lettering in the photograph stays alone
@@ -1105,7 +1108,12 @@ if bo or V.get('boats_at'):
         if all(np.hypot(*(b[i,:2]-b[j,:2]))>130 for j in keep): keep.append(i)
     b=b[keep][:V.get('boats',24)]
     for lo_,la_,br_,mn_ in V.get('boats_at',[]): q=ll2xy(lo_,la_); b=np.vstack([b,[float(q[0])-O[0],float(q[1])-O[1],SEA,np.radians(90-br_),names.index(mn_)]])
-    if len(b): inst(b[:,:3],b[:,3],1,1,b[:,4],np.arange(len(b))); q=np.zeros(len(b),LG[0].dtype); q['p']=b[:,:3]+[0,0,5]; q['e']=np.array([1.2,.95,.6])*25; q['k']=2; q['r']=.3; q['n'][:,2]=-1; log('vessels',len(b))
+    if len(b): inst(b[:,:3],b[:,3],1,1,b[:,4],np.arange(len(b))); import vessels; vl_=[]; log('vessels',len(b))
+    for k_ in('ferry','barge') if len(b) else ():       # deck lamps of every vessel, turned with it
+        L_=vessels.lamps(k_); w_=b[b[:,4]==names.index(k_)]; n_,m_=len(w_),len(L_)
+        if not n_: continue
+        r_=np.repeat(w_,m_,0); t_=np.tile(L_,(n_,1)); cs_,sn_=np.cos(r_[:,3]),np.sin(r_[:,3]); q=np.zeros(n_*m_,LG[0].dtype); q['p']=np.c_[r_[:,0]+t_[:,0]*cs_-t_[:,1]*sn_,r_[:,1]+t_[:,0]*sn_+t_[:,1]*cs_,r_[:,2]+t_[:,2]]; q['e']=t_[:,3:6]; q['n']=np.c_[t_[:,6]*cs_-t_[:,7]*sn_,t_[:,6]*sn_+t_[:,7]*cs_,t_[:,8]]; q['k']=t_[:,9]; q['r']=t_[:,10]; vl_.append(q)
+    LG+=vl_
 for i_,k_ in V.get('bld_photo',{}).items(): # single towers drawn after own observation, on the footprint of the data
     import photo_towers; b_=BI0[int(i_)]; r_=BR[b_['ring0']]; v_=np.asarray(BV[r_[0]:r_[0]+r_[1]]).astype('f8')-O[:2]; z_=float(zat(v_[:,0],v_[:,1]).min()); mrs_=photo_towers.KIND[k_](v_,z_,float(V.get('bld_top',{}).get(i_,b_['h'])),add,obox,pm)
     for mr_ in(mrs_ if isinstance(mrs_,list) else [mrs_] if mrs_ else []): log('lamps in the mirror',photo_towers.lamps(mr_,np.array([C[0],C[1],cz]),np.concatenate([k_['p'] for k_ in LG]),np.concatenate([k_['e'] for k_ in LG]),BI0,O,zat,add,pm,float(V.get('lampgain',1))))
@@ -1135,7 +1143,7 @@ if V.get('moorings'):
         b=q[q[:,6]>0]; rn_=np.random.default_rng(9); l=np.zeros(3*len(b),LG[0].dtype); l['p']=np.repeat(b[:,:3],3,0)+np.c_[rn_.normal(0,5,3*len(b)),rn_.normal(0,2,3*len(b)),rn_.uniform(3,11,3*len(b))]; l['e']=np.array([[1.,.93,.75],[1.,.8,.5],[1.,.98,.95],[1.,.9,.6],[1.,.12,.06],[.1,1.,.35]])[rn_.integers(0,6,3*len(b)) if 'boatfill' not in V else np.array([2,0,2,5,4,3])[rn_.integers(0,6,3*len(b))]]*(rn_.uniform(4,26,3*len(b)) if 'boatfill' not in V else rn_.lognormal(1.9,.9,3*len(b)).clip(1,40)*np.repeat(rn_.lognormal(0,.7,len(b)),3))[:,None]; l['k']=0; l['r']=.15; l['n'][:,2]=-1; LG.append(l)
 if V.get('ports',1):
     import portitems; log('ports',portitems.draw(dict(O=O,C=C,infr=infr,zat=zat,pm=pm,obox=obox,add=add,sea=SEA,LG=LG,ldtype=LG[0].dtype,pix=pix),min(R,float(V.get('portrange',9000)))))
-import seamarks; log('buoys and harbour lights',seamarks.draw(dict(O=O,C=C,zat=zat,pm=pm,add=add,LG=LG,ldtype=LG[0].dtype),min(R,2500.)))
+import seamarks; log('buoys and harbour lights',seamarks.draw(dict(sea=SEA,O=O,C=C,zat=zat,pm=pm,add=add,LG=LG,ldtype=LG[0].dtype),min(R,2500.)))
 if float(V.get('works',1000)):
     import works; log('building sites',works.draw(dict(O=O,C=C,zat=zat,pm=pm,obox=obox,add=add,LG=LG,ldtype=LG[0].dtype,bldmask=bldmask),min(R,float(V.get('works',1000)))))
 if V.get('shore',1):
@@ -1214,6 +1222,8 @@ if IN:
     for i_,j_ in {0:0,1:1,2:0,3:2,4:2,5:3,6:4,names.index('near_broad'):0,names.index('near_broad')+1:1,names.index('near_round'):2,names.index('near_tall'):3,names.index('near_cone'):4}.items(): mp_[i_]=fn_+j_
     q_=(d_<a_)&(IN['s']>4.5); IN['m'][q_]=mp_[IN['m'][q_]]; q_=(d_<700)&(IN['m']==7); IN['m'][q_]=names.index('near_palm'); IN.tofile(OUT+'/inst.bin'); log('trees with small leaves',int(((IN['m']>=fn_)&(IN['m']<fn_+5)).sum()))
 np.concatenate(LG).tofile(OUT+'/lights.bin')
+import relief; FT.flush(); FI_.flush(); pml_=np.array(pm.l,float); log('storeys set on the foot of flat walls',relief.anchor(np.memmap(OUT+'/tri.bin','f4','r').reshape(-1,3,3),np.fromfile(OUT+'/tinfo.bin','u4'),pml_,BAYS))
+if V.get('relief'):  log('relief of near model walls',relief.draw(dict(T=np.memmap(OUT+'/tri.bin','f4','r').reshape(-1,3,3),I=np.fromfile(OUT+'/tinfo.bin','u4'),pmt=pml_,bays=BAYS,C=np.array([C[0],C[1],float(cz)]),pm=pm,obox=obox,sg=np.fromfile(OUT+'/signs.bin',sg.dtype)),float(V['relief'])))
 if BX: np.concatenate(BX).tofile(OUT+'/boxes.bin')
 if TT: np.concatenate(TT).tofile(OUT+'/tt.bin')
 CW_={(.17,.155,.125):6,(.045,.04,.03):7,(.4,.34,.26):6,(.24,.2,.145):6,(.06,.05,.036):7}; pm.l=[(*k_[:7],CW_[tuple(float(v_) for v_ in k_[3:6])]) if tuple(float(v_) for v_ in k_[3:6]) in CW_ and k_[7]==0 else k_ for k_ in pm.l]   # windows of buses, trams and trains get an inside
