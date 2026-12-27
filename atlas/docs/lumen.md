@@ -49,6 +49,9 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
   street-name plates with their names, street trees with measured height and crown, traffic signals, bus stops, station exits.
 - Shore: the water outlines of `water_poly.parquet` cut the terrain in the tracer, quay walls stand on them (not where two water polygons meet). Roads on embankments (flag 64) lie on grass slopes, roads in cuttings (128) on the terrain.
 - Bridges with a landmark model replace the generated deck; lamps are lifted to the modelled deck.
+- Quay walls follow the height of the drawn land at both ends of every piece, up to 14 m, and reach as far as a wall of 3.5 m is one pixel high (at most 12 km). Land over water never stands higher than 5.5 m, because the tracer opens it only up to 6 m. Before 27 December they ended at 2,500 m and could be lower than the land; pictures finished before then may show dark slivers there.
+- A river or basin (water kind 3) that meets the sea and is mostly water in the 10 m raster lies at sea level, with open water and a bank wall. In reality such a bank may be sloped or planted (q 3).
+- The outline area of a bridge (class 44) and painted ends of roads and paths are not land over water. The deck is a body of its own.
 - Low land at the shore takes the height of the ground just behind it, because the terrain models slope down to the sea bed over the last metres of a quay.
 - Port, park and building land that reaches into the water in OSM ends at the vector shoreline; only decks, piers and dams stand in the water. People and trees stand on the drawn triangles.
 - Footprints of bridge towers are not drawn as houses where a bridge model stands.
@@ -83,7 +86,8 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 
 ### Flags of signs, light on water
 - Flags: 1 two-sided, 2 upright lettering, 8 free letters, 16 own light front, 32 advertising panel, 64 wall pattern whose cells are drawn only where a building stands within 45 m behind, 128 pure light pattern (invisible by day).
-- `fronts_rule.json`: light walls that really exist but whose picture is by rule. So far the media wall of M+: place and size from the model, slow blue and pink colour field invented.
+- `fronts_rule.json`: light walls that really exist but whose picture is by rule; empty now.
+- Light wall in a facade (`lwall` in scene.json, `LWall` in scene.rs): a picture that shines on the faces of a model, rows of tubes near by, an even picture from afar; 18 area lights stand for it in the light tree. Used for M+ (docs/views.md).
 - Neon boards: tubes on a dark, evenly weak ground; compact boards set an English name of two words in two lines. Official panel models that carry no text are toned and dimmed, so that no white sheets appear.
 - Street name plates that the rule for their place put inside a railing or post are moved by the shortest step that frees them.
 - Light fronts of `fronts.json` stand in front of the walls. On stepped towers they follow one flat plane.
@@ -96,6 +100,24 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Air conditioners drawn on the wall have a wire grille with the fan 7 cm behind it; from further away the grille fades to its mean tone.
 - Paint of the road ends at the kerb of the surveyed pavement within 260 m; tactile paving there is drawn with its domes (shape of the area from the survey, domes by rule). Traffic lights have round lenses with hoods; which lens is lit is by rule.
 - Shop windows: figures of customers and dummies are solid bodies; goods, figures and their colours are by rule.
+
+### Vehicles by place
+Rule (q 3), generic shapes, no operators' colours. Hong Kong: red double-deckers, red taxis with a silver roof. Mainland: green single-deckers, no taxis, because no source for their colours was used. Macau: white single-deckers, black taxis
+with a cream roof. The kinds follow the place that the camera looks at; every road drives on the side of its own place (left in Hong Kong and Macau, right on the mainland, from `region_30.tif`). In a part of the picture that belongs to the other
+traffic area there are no taxis and no large buses. `traffic` m = how far vehicles go; without the key 2200 m, from cameras above 90 m as far as a car is about four pixels long, at most 5500 m.
+
+Distances (`carpack.py`): 3 m between two vehicles in a lane, 0.35 m beside each other, no footprint touches another at crossings; the longer vehicle gives way.
+
+### Roads on bridges with a model (`deckroad.py`)
+The mainland bridge models have one plain slab. Every mapped road on it is laid on the slab: asphalt of the mapped width moved between the railings, kerbs, lane lines. Place and width from OpenStreetMap, height from the
+model; number of lanes (3.4 m), kerbs and paint are rule. The rest of the slab is plain concrete. Hong Kong bridges keep the official surface. The two mapped masts beside the Haixinsha sails stand without boxes.
+
+### Bulk cargo on barges (`portitems.py`)
+Stacks of boxes stepped to a pyramid become rows of poured cones with the same footprint and height (rule). The hoists and deckhouses of the lighters are drawn up to 6.5 km and 5.4 km from the camera.
+
+### Hotel towers
+`HOTELS` in `build_scene.py`: glass towers of hotels in Macau. Each bay between two fins of the model and each storey is one guest room (`hotel()` in `facade.rs`). Which room is lit is a rule: about a third with the dim ones, in groups of neighbouring
+rooms, warm light, a few cold ones, curtains. The Eiffel Tower replica is lit from inside by rule: inner faces bright, outer faces dark, fading above each platform.
 
 ### Buoys and harbour lights (`seamarks.py`)
 `data/derived/seamarks.parquet`: 2723 marks from the seamark tags of OpenStreetMap with place, kind, body and top mark, colours and light colour (`python3 src/lumen/seamarks.py` writes it again). Place, shape and colour are q 1; the sizes of the bodies are by rule (q 3), and marks without a light in the map stay dark. All lights stand still at their full level, because a picture cannot blink.
@@ -181,6 +203,8 @@ Rust, one binary. BVH8 with AVX2 for triangles, oriented boxes and instanced mes
 - **Denoiser** à-trous on light without albedo, separate for diffuse and glossy, guided by normal, depth, albedo and variance; single bright samples are spread over their surroundings without loss of energy; far water is filtered upright, along its reflections; emission (signs, windows, sky) is never filtered.
 - Lamps smaller than a pixel are drawn from their own visibility test with the correct energy. Weak glare of four lobes (limited by day, so that sun glints on water do not bloom), automatic exposure, tone curve half on luminance.
 
+At night, dim, even, smooth faces (dark glossy roofs) get up to four times the samples (`--flat 4`), because the blotches of few samples stay visible there.
+
 ### Time and memory
 Single measurements on a shared machine with changing load; no series, no controlled comparison. RMSE is against a long reference of the same picture.
 | test (small picture) | first tracer | present tracer |
@@ -213,6 +237,12 @@ Single measurements on a shared machine with changing load; no series, no contro
 - Building sites (`src/lumen/works.py`): outline from OSM (q 1); hoarding, machines, trenches, heaps, cabins and lamps by rule (q 3).
 - Shenzhen Convention and Exhibition Center: glass front drawn as halls with bays and columns (`hall` in `surf.rs`), level of light by rule.
 - `src/lumen/factory_walls.py`: downpipes, outdoor units, exhaust ducts, window hoods, grilles and cable trays on industrial buildings within 260 m of the camera (key `factory`), by rule (q 3), no names.
+- `factory_walls.roofs`: water tanks, outdoor units, ducts, fans, pipes and a mast on free flat roofs of industrial buildings in the same radius; `factory_walls.podiums`: ridge lights, air handlers, cooling towers and hatches on flat roofs over 1,200 m2 of Macau landmark models that carry nothing yet. Both by rule (q 3); the free area is read from the triangles of the scene.
+- Building sites also cover buildings that OSM maps as `building=construction` over 1,500 m2 (`data/derived/works_osm.parquet`, 580 rows, q 1; written by `python3 src/lumen/works.py`).
+- Small craft (`portitems.py`): the stepped boxes of a derrick arm in `port_items.npy` are drawn as one lattice arm with hoist and luffing ropes; deckhouses nearer than 2.6 km get windows and a roof edge. By rule (q 3).
+- Macau landmark models: their drawn light was set for the map and is 5 to 8 times that of the Hong Kong models. In views it is scaled down (0.085, Grand Lisboa 0.14, Hotel Lisboa 0.12; key `modelgain` wins) and falls off with the height, large flat roofs give no light. The models are unchanged.
+- Haixinsha: the four sails are lit from below and from one side instead of evenly (level by rule).
+- People: key `people` (radius in m) and `parkcrowd` (least density on foot paths, 0 to 1.4) put figures on park paths and promenades; places by rule.
 - Stations above ground: two rows of lamps 3.2 m above the platforms, 8 m apart, by rule (q 2), in `src/views/rail_mesh.py`. Key `trainglow` scales the light in train windows of a view.
 - `src/lumen/signs_inside.py` -> `data/derived/signs_inside.npy`: one reason per name. Of 126,706 names 86,905 may hang outside; 1,208 are mapped on another level or as indoor, 15,995 lie inside a shopping centre or store, 20,076 more than 5 m from every outside wall, 2,522 would hang on the wall of a shopping centre. Surveyed panels keep their place but lose such a name; near the camera those over 0.8 m2 are left out. Limit: position in open place lists can be off by more than 5 m, so some real street shops lose their sign.
 - After a new run of `signs.py`: `noshop.py` (only if the OSM extract changed), then `signs_inside.py`.

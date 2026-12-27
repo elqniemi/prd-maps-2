@@ -131,7 +131,7 @@ def rails(X):
         for q in S:
             f=np.isfinite(q['dk'])
             if f.sum()<3: q['dk'][:]=np.nan; continue
-            i=np.nonzero(f)[0]; q['on']=np.interp(q['s'],q['s'][i],f[i]*1.)*(np.abs(q['s'][:,None]-q['s'][i][None]).min(1)<20)   # the track levels of rail_phys follow the trackbed of the official models, no shift here
+            i=np.nonzero(f)[0]; h_=q['s'][i]; j=np.searchsorted(h_,q['s'],side='right'); pr=q['s']-np.where(j>0,h_[np.maximum(j-1,0)],-1e9); nx=np.where(j<len(h_),h_[np.minimum(j,len(h_)-1)],1e9)-q['s']; q['on']=(((pr<20)&(nx<20))|(np.minimum(pr,nx)<1.))*1.   # holes in the official deck are bridged, but past its end the own girder starts at once   # the track levels of rail_phys follow the trackbed of the official models, no shift here
     decks()
     PC=[];MC=[]                                                   # candidates for piers and masts
     zt=lambda x,y: np.asarray(zat(x,y))
@@ -145,7 +145,7 @@ def rails(X):
         if not k.any(): continue
         dl,dr=np.clip(w[:,4],1.6,4.5),np.clip(w[:,5],1.6,4.5); el,er=w[:,:2]+n*dl[:,None],w[:,:2]-n*dr[:,None]; sl,sr=dl<2.5,dr<2.5; q['sl'],q['sr']=sl,sr; Z=lambda xy,dz: np.c_[xy,z+dz]; yard=p['kind'] in('yard',) ; metro=p['rail'] in('subway','light_rail','monorail') or p['hs']
         el=np.where(sl[:,None],el,el+n*.55); er=np.where(sr[:,None],er,er-n*.55)
-        v=k&((a[:-1]==2)|(a[:-1]==4)); b=k&~v; v&=~((q.get('on',np.zeros(len(w)))>.5)[:-1])
+        v=k&((a[:-1]==2)|(a[:-1]==4)); b=k&~v; on_=q.get('on',np.zeros(len(w)))>.5; v&=~(on_[:-1]&on_[1:])
         if v.any():                                               # viaduct: slab, parapet, haunched girder
             ribbon(Z(el,-.22),Z(er,-.22),v,m['slab']); inl,inr=np.where(sl[:,None],el,el-n*1.7),np.where(sr[:,None],er,er+n*1.7); ribbon(Z(inr,-2.12),Z(inl,-2.12),v,m['conc'])
             for e,i_,sh,s in((el,inl,sl,1),(er,inr,sr,-1)):

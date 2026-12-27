@@ -6,7 +6,7 @@ let W = 0, H = 0, R = 1, dirty = true, anim = null;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), hyp = Math.hypot;
 
 // ---- index
-const has = (l, z, x, y) => { const r = M.ix[l]?.[z]?.[y]; if (!r) return false; let a = 0, b = r.length-1; while (a <= b) { const m = (a+b) >> 1; if (x < r[m][0]) b = m-1; else if (x > r[m][1]) a = m+1; else return true; } return false; };
+const has = (l, z, x, y, I = M.ix) => { const r = I[l]?.[z]?.[y]; if (!r) return false; let a = 0, b = r.length-1; while (a <= b) { const m = (a+b) >> 1; if (x < r[m][0]) b = m-1; else if (x > r[m][1]) a = m+1; else return true; } return false; };
 const LV = {}; for (const z in M.lb) { LV[z] = new Map(); for (const k of M.lb[z]) LV[z].set(k, null); }
 window.LB = (z, x, y, v) => { LV[z].set(x+'_'+y, v); dirty = true; };
 
@@ -14,7 +14,7 @@ window.LB = (z, x, y, v) => { LV[z].set(x+'_'+y, v); dirty = true; };
 const IM = new Map(); let busy = 0, queue = [];
 function image(k) { let e = IM.get(k); if (e) { IM.delete(k); IM.set(k, e); return e.ok ? e.im : null; } queue.push(k); return null; }
 function pump() {
-  for (const k of queue) { if (busy >= 12) break; if (IM.has(k)) continue; const e = {im: new Image(), ok: false}; IM.set(k, e); busy++; e.im.onload = () => { e.ok = true; busy--; dirty = true; }; e.im.onerror = () => { busy--; dirty = true; }; e.im.src = 'tiles/'+k+'.webp'; }
+  for (const k of queue) { if (busy >= 12) break; if (IM.has(k)) continue; const e = {im: new Image(), ok: false}; IM.set(k, e); busy++; e.im.onload = () => { e.ok = true; busy--; dirty = true; }; e.im.onerror = () => { busy--; dirty = true; }; e.im.src = 'tiles/'+k+(has(...k.split(/[/_](?=\d)/), M.av) ? '.avif' : '.webp'); }
   queue = []; if (IM.size > 900) for (const [k, e] of IM) { if (IM.size <= 700) break; if (e.ok) IM.delete(k); }
 }
 function nets() { const p = V.real ? (V.cut && V.labels ? ['ghost_planned', 'arrow_planned', 'ghost_uc', 'ghost', 'arrow_uc', 'arrow'] : ['ghost_planned', 'ghost_uc', 'ghost']) : ['rail', 'planned', 'uc', 'lines']; return V.planned ? p : p.filter(l => !l.endsWith('planned')); }
@@ -160,6 +160,7 @@ $('#q').oninput = find; $('#q').onfocus = find; $('#hits').onclick = e => { cons
 $('#q').onkeydown = e => { if (e.key === 'Enter') go(hit[Math.max(0, cur)]); else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = clamp(cur+(e.key === 'ArrowDown' ? 1 : -1), 0, hit.length-1); [...$('#hits').children].forEach((l, i) => l.classList.toggle('on', i === cur)); } };
 
 addEventListener('resize', size); addEventListener('hashchange', () => { if (read()) { limits(); sync(); } });
+if (Object.keys(M.av).length) { const e = new Image(); e.onerror = () => { $('#note').hidden = false; }; e.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAJAAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAABAAAAAQAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAALG1kYXQSAAoIGAR9ogIaDQgyFhrHh4XhzDDDAoRAAJA2IJvWmqBAhoA='; }      // most pictures are AVIF
 const given = read(); size(); if (!given) { V.g = gmax()/1.05; limits(); } sync();
 Promise.all([400, 500, 700].flatMap(w => ['HK', 'SC'].map(f => document.fonts.load(`${w} 12px ${f}`)))).finally(() => { dirty = true; }); requestAnimationFrame(draw);
 window.V = V;

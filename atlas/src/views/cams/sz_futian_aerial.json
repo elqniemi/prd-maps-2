@@ -26,5 +26,18 @@
  "ev_day": 0.84,
  "con_day": 1.22,
  "mood": "skyline",
- "ambient": 2.6
+ "ambient": 16,
+ "eve": [
+  0.5,
+  0,
+  0.45,
+  268
+ ],
+ "veil": 2.4,
+ "city_night": 0.5,
+ "airc": [
+  1.15,
+  1.0,
+  0.86
+ ]
 }

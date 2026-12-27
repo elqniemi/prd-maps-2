@@ -135,10 +135,10 @@ def fill():
                 if not (new>0).any(): continue
                 k_=np.s_[i.min():i.max()+1,j.min():j.max()+1]; O.append((cc+int(j.min()),rr+int(i.min()),new[k_].copy(),kd[k_].copy(),np.packbits(tg[k_],axis=1))); say(z,'cells',(new>0).sum(),'source',(kd==1).sum(),'size',w1-w0,h1-h0) if z%40==0 or only or big else None
     pickle.dump(O,open(G+('test.pkl' if only else 'cells.pkl'),'wb')); a=[(o[3]==1).sum()*16e-4 for o in O]; b=[(o[3]==2).sum()*16e-4 for o in O]; say('places',len(O),'filled ha',round(sum(a)+sum(b)),'from the source',round(sum(a)),'estimated',round(sum(b)))
-def write(f,src=S+'canopy_4.tif'):
+def write(f,src=S+'canopy_4.tif',cells=G+'cells.pkl'):
     """copy of src with the new heights; works for both canopy files, which share the grid"""
     import shutil; shutil.copyfile(src,f); d=rasterio.open(f,'r+'); ox,oy=round((d.transform.c-X0)/4),round((Y1-d.transform.f)/4); t=0
-    for c0,r0,new,kd,_ in pickle.load(open(G+'cells.pkl','rb')):
+    for c0,r0,new,kd,_ in pickle.load(open(cells,'rb')):
         x,y=c0-ox,r0-oy; a,b=max(0,x),max(0,y); c,e=min(d.width,x+new.shape[1]),min(d.height,y+new.shape[0])
         if c<=a or e<=b: continue
         w=Window(a,b,c-a,e-b); v=d.read(1,window=w); q=new[b-y:e-y,a-x:c-x]; v=np.where(q>0,q,v); t+=(q>0).sum(); d.write(v,1,window=w)
@@ -177,10 +177,10 @@ def check(f=S+'canopy_4.new.tif',old=S+'canopy_4.tif'):
         Z.sort(key=lambda s:-s[0]); q=[s for s in Z if s[5]<.5]; print(n_,'straight borders >=60 m',len(Z),'not along mapped ground, roads or houses',len(q),'>=100 m',sum(s[0]>=100 for s in q),'>=150 m',sum(s[0]>=150 for s in q)); [print('  ',round(s[0]),'m',[round(float(v),4) for v in xy2ll((s[1]+s[3])/2,(s[2]+s[4])/2)],[round(v) for v in s[1:5]]) for s in q[:15]]
     pickle.dump((R0,R),open(G+'borders.pkl','wb'))
 if __name__=='__main__' and sys.argv[1]=='check': check(*sys.argv[2:])
-def tiles(f=G+'tiles.json',M=45.):
+def tiles(f=G+'tiles.json',M=45.,cells=G+'cells.pkl'):
     """tiles whose picture can change: cells with new heights of 3 m and more (below that no tree is drawn), at ground and crown height, 45 m wider for crowns, shadows and lamp light"""
     import json; from proj import Camera; K=json.load(open(A+'src/carto/products/tiles.json'))['grids']; J=Camera(12,55,5.,1.0,-157286.4,104857.6); D=op(S+'dem_30.tif'); Z=D.read(1); T={g:{} for g in K}; ok={g:{(c,a) for a,b,e in K[g]['runs'] for c in range(b,e+1)} for g in K}
-    for c0,r0,new,kd,tg in pickle.load(open(G+'cells.pkl','rb')):
+    for c0,r0,new,kd,tg in pickle.load(open(cells,'rb')):
         i,j=np.nonzero(new>=3)
         if not len(i): continue
         x,y=X0+4*(c0+j+.5),Y1-4*(r0+i+.5); z=np.nan_to_num(Z[((D.transform.f-y)//30).astype(int).clip(0,D.height-1),((x-D.transform.c)//30).astype(int).clip(0,D.width-1)].astype(float)); u,v=J.uv(x,y,z); u2,v2=J.uv(x,y,z+new[i,j])
@@ -194,7 +194,6 @@ def tiles(f=G+'tiles.json',M=45.):
                 if t in ok[g]: T[g][t]=T[g].get(t,0)+1
     json.dump({g:sorted(map(list,T[g])) for g in K},open(f,'w')); say({g:len(T[g]) for g in K})
 if __name__=='__main__' and sys.argv[1]=='tiles': tiles(*sys.argv[2:])
-if __name__=='__main__': import resource; say('memory MB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024)
 def kinds(f=S+'canopy_fill_4.tif'):
     """where the canopy was filled: 0 not touched, 1 source under its mask, 2 estimated; both q 2"""
     d=op(S+'canopy_4.tif'); p=d.profile; p.update(sparse_ok=True,nodata=None)
@@ -212,3 +211,12 @@ def merge(other=A+'data/raw/terrain/joints/tiles.json',f=A+'data/derived/tiles_r
         O[g]=dict(rivers=len(q&ok[g]),forest=len(w&ok[g]),all=sorted(map(list,t)),todo=sorted(map(list,e))); print(g,{k:(v if isinstance(v,int) else len(v)) for k,v in O[g].items()})
     json.dump(O,open(f+'.tmp','w')); os.replace(f+'.tmp',f)
 if __name__=='__main__' and sys.argv[1] in('kinds','merge'): globals()[sys.argv[1]](*sys.argv[2:])
+def extra(f=G+'edges.pkl',o=G+'cells2.pkl'):
+    """holes picked by eye along straight forest edges (edges.pkl: number -> column, row, 20 m cells); same filling, always estimated"""
+    E=pickle.load(open(f,'rb')); F=dict(can=op(S+'canopy_4.tif'),lc=op(S+'landcover_10.tif'),wc=op(A+'data/raw/terrain/wc2021_10.tif'),wk=op(A+'data/raw/terrain/waterkind_10.tif'),lm=op(S+'land_mask_10.tif'),ex=tables()); O=[]
+    for k,(c,r,K) in E.items():
+        sh=np.zeros((F['can'].height//5,F['can'].width//5),bool); sh[r:r+K.shape[0],c:c+K.shape[1]]=K; i,j=np.nonzero(K); c0,r0,c1,r1=(int(v) for v in((c+j.min())*5-150,(r+i.min())*5-150,(c+j.max()+1)*5+150,(r+i.max()+1)*5+150)); new,kd,tg=one([],np.packbits(sh,axis=1),c0,r0,c1-c0,r1-r0,F,k); i,j=np.nonzero(tg); q=np.s_[i.min():i.max()+1,j.min():j.max()+1]
+        O.append((c0+int(j.min()),r0+int(i.min()),new[q].copy(),kd[q].copy(),np.packbits(tg[q],axis=1))); say(k,'ha',round(float((new>0).sum()*16e-4),1))
+    pickle.dump(O,open(o,'wb'))
+if __name__=='__main__' and sys.argv[1]=='extra': extra(*sys.argv[2:]); tiles(G+'tiles2.json',45.,G+'cells2.pkl')
+if __name__=='__main__': import resource; say('memory MB',resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024)

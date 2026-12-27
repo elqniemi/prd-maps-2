@@ -20,5 +20,16 @@
   0.046,
   0.034
  ],
- "mood": "skyline"
+ "mood": "skyline",
+ "people": 2200,
+ "parkcrowd": 0.55,
+ "eve": [
+  0.42,
+  0,
+  0.45,
+  268
+ ],
+ "veil": 0.85,
+ "ambient": 2.0,
+ "wind_night": 0.2
 }

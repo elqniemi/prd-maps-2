@@ -6,13 +6,17 @@ stations=<target>/mesh, cache=<target>/cache).
 python3 snapshot.py --list     prints every input file with size and time (UTC) and copies nothing."""
 import glob, os, shutil, subprocess, sys, time
 A = "/home/user/prd-atlas"; LIST = "--list" in sys.argv; S = sys.argv[1] if len(sys.argv) > 1 and not LIST else A + "/data/tmp_renderer/snap"
-D, M, H = A + "/data/derived/", A + "/data/models/", A + "/data/stations/mesh/"
+D, M, H = A + "/data/derived/", A + "/data/models/", A + "/data/stations/mesh/"; X = A + "/data/models_map/"; W = A + "/data/tex/"   # W: light walls of models, stand beside their model in the copy
 GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "port_items.npy"], [D + "rail*"], [D + "lights*", D + "seamarks.parquet"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
-    [D + "landcover_10.tif", D + "land_mask_10.tif"], [D + "canopy_4.tif"], [D + "albedo_10.tif"], [D + "night_30.tif"], [M + "*"], [H + "*"]]
+    [D + "landcover_10.tif", D + "land_mask_10.tif"], [D + "canopy_4.tif"], [D + "albedo_10.tif"], [D + "night_30.tif"], [M + "*"], [W + "*_wall.*"], [H + "*"]]
 def key(f): s = os.stat(f); return s.st_size, s.st_mtime_ns
-def longer(f): e = A + "/data/staging_edge/" + os.path.basename(f); return e if f.startswith(D) and os.path.exists(e) else f   # files that reach over the page corners (edge.py)
+def longer(f):
+    """The file that is really read: rasters and tables that reach over the page corners (edge.py), and in data/models_map/ the versions of
+    models that the maps are drawn with when a module has made a newer one for its close views."""
+    b = os.path.basename(f); e = A + "/data/staging_edge/" + b; m = X + b
+    return e if f.startswith(D) and os.path.exists(e) else m if f.startswith(M) and os.path.exists(m) else f
 def state(g): return {f: key(f) for p in g for f in map(longer, sorted(glob.glob(p))) if os.path.isfile(f) and not f.endswith((".part", ".tmp", ".new"))}
-def dst(f): return S + ("/derived/" if f.startswith((D, A + "/data/staging_edge/")) else "/models/" if f.startswith(M) else "/mesh/") + os.path.basename(f)
+def dst(f): return S + ("/derived/" if f.startswith((D, A + "/data/staging_edge/")) else "/models/" if f.startswith((M, X, W)) else "/mesh/") + os.path.basename(f)
 def copy(f, t):
     """Station meshes and the Hong Kong and Macau models are replaced whole by their modules, so a hard link is safe and costs no space.
     Everything else may be rewritten in place and is copied."""
@@ -50,6 +54,7 @@ if not bad:
     import numpy as np; o, n = np.load(S + "/cache/bld_ids.npy"), len(np.load(S + "/derived/bld_items.npy", mmap_mode="r"))
     if n > len(o): np.save(S + "/cache/bld_ids.npy", np.r_[o, np.zeros((n - len(o), o.shape[1]), o.dtype)])   # buildings of the page corners belong to no model
     subprocess.run([sys.executable, A + "/src/renderer/oldroad.py", S + "/derived", "--go"], check=True)   # old patrol road in the border river
+    subprocess.run([sys.executable, A + "/src/renderer/drivesides.py", S + "/derived"], check=True)   # mainland roads along the Macau border
     subprocess.run([sys.executable, A + "/src/renderer/fixpeople.py", "--apply", S + "/mesh"], check=True)   # figures beside their floor
     print(time.strftime("snapshot complete %F %T"))
 sys.exit(bad)

@@ -22,6 +22,7 @@ Long renders run through `src/common/slot.sh`.
 | `data/stations/<slug>.json` | storeys, rooms, tracks, platforms, exits, connectors with elevations and q flags |
 | `data/stations/mesh/<slug>.npz` | o f8[2] PRDTM origin; v f4[N,3] local x, y, z above mean sea level; f u4; c u1 rgb; m u1 material; e f2 night emission (linear rgb, 1 = office window); part u1 |
 | `data/stations/mesh/<slug>_cut.json` | slug, o, floor_z, zmin, zmax, lip (opening at street level), footprint, floors, box (area opened as a hall), tubes (passages longer than 60 m that stay closed), near_wall (state of the wall towards the camera), hide + hide_xy (own halls), grade (terrain corrections), ground_pts, ground_ref (terrain file the surface parts stand on) with its mtime and size, q |
+| `data/stations/underground_platforms.json` | platform polygons of OpenStreetMap without `layer`, `level`, `location` or `tunnel` tag whose tracks within 8 m all run in tunnel: id, kind (w way, r relation), centre x, y, area. They do not belong on the ground |
 | `out/stations/<slug>.png`, `.pdf` | plate; all text in the PDF is vector text |
 | `out/stations/<slug>_night.png`, `.pdf` | night plate |
 | `data/derived/hk_station_levels.json` | storey elevations of the 98 stations, for other modules |

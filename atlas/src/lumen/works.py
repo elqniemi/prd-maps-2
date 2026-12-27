@@ -1,6 +1,7 @@
-"""works.py: building sites near the camera. The outline is mapped (class 39 of ar_items: OSM landuse construction / brownfield, docs/ground.md, q 1); hoarding, plant, pipes,
+"""works.py: building sites near the camera. The outline is mapped (class 39 of ar_items: OSM landuse construction / brownfield, docs/ground.md, q 1; data/derived/works_osm.parquet: OSM building=construction over 1,500 m2, q 1,
+written by python3 src/lumen/works.py); hoarding, plant, pipes,
 spoil heaps, site offices and lamps inside are set by rule (q 3). No names, no lettering."""
-import numpy as np,shapely
+import os,numpy as np,shapely
 D='/home/user/prd-atlas/data/derived/'
 def hx(h): c=np.array([h>>16&255,h>>8&255,h&255])/255.; return tuple(np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4))
 def sites(cx,cy,far,mina=250.):
@@ -8,7 +9,24 @@ def sites(cx,cy,far,mina=250.):
     for i in np.nonzero((np.asarray(I['cls'])==39)&(I['x0']<cx+far)&(I['x1']>cx-far)&(I['y0']<cy+far)&(I['y1']>cy-far)&(I['area']>mina))[0]:
         r=R[I['ring0'][i]:I['ring0'][i]+I['nring'][i]]; g=shapely.Polygon(V[r[0][0]:r[0][0]+r[0][1],:2],[V[a:a+c,:2] for a,c in r[1:] if c>2]).buffer(0)
         if not g.is_empty: o.append((g,int(I['seed'][i])))
+    if os.path.exists(D+'works_osm.parquet'):       # buildings that OSM maps as under construction: a site, where it is not mapped as one already
+        import pandas as pd; U=shapely.union_all([g for g,_ in o]) if o else shapely.Polygon()
+        for w,k in zip(*[pd.read_parquet(D+'works_osm.parquet')[c] for c in('wkb','id')]):
+            g=shapely.make_valid(shapely.from_wkb(w)); b=g.bounds
+            if b[0]<cx+far and b[2]>cx-far and b[1]<cy+far and b[3]>cy-far:
+                g=g.difference(U.buffer(1.)); g=shapely.union_all([q for q in(g.geoms if hasattr(g,'geoms') else [g]) if q.geom_type=='Polygon' and q.area>mina])
+                if not g.is_empty: o.append((g,int(k)%100003))
     return o
+def write():
+    import osmium,sys,pandas as pd; sys.path.insert(0,'/home/user/prd-atlas/src/common'); from proj import ll2xy; fab=osmium.geom.WKBFactory(); R=[]
+    class H(osmium.SimpleHandler):
+        def area(s,a):
+            if a.tags.get('building')!='construction' or a.tags.get('min_height') : return
+            try: g=shapely.from_wkb(fab.create_multipolygon(a),)
+            except Exception: return
+            g=shapely.transform(g,lambda q: np.stack(ll2xy(q[:,0],q[:,1]),1))
+            if g.area>1500: R.append(dict(id=a.orig_id(),wkb=shapely.to_wkb(g),name=a.tags.get('name') or '',area=g.area))
+    H().apply_file('/home/user/prd-atlas/data/raw/osm/prd.osm.pbf',locations=True); pd.DataFrame(R).to_parquet(D+'works_osm.parquet'); print(len(R),'buildings under construction over 1,500 m2')
 def draw(c,far=1000.):
     """c: O C infr zat pm obox add bldmask (x, y -> a house stands there) LG ldtype"""
     O,C,zat,pm,obox=c['O'],c['C'],c['zat'],c['pm'],c['obox']; S=[(shapely.affinity.translate(g,-O[0],-O[1]),s) for g,s in sites(O[0]+C[0],O[1]+C[1],far)]; S=[(g,s) for g,s in S if g.distance(shapely.Point(*C))<far]
@@ -56,9 +74,9 @@ def draw(c,far=1000.):
                 for _ in range(tries):
                     x,y=rn.uniform(b_[0],b_[2]),rn.uniform(b_[1],b_[3])
                     if q.contains(shapely.Point(x,y).buffer(r*.7)) and all(np.hypot(x-a,y-b)>r+k for a,b,k in used) and not hit(x+r*RG[:,0],y+r*RG[:,1]).any(): used.append((x,y,r)); return x,y
-            A=min(q.area,30000.)
+            A=min(q.area,90000.); kA=max(1.,A/30000.)
             # trenches for mains with pipes beside them, along the long side
-            for _ in range(int(np.clip(A/900,1,14))):
+            for _ in range(int(np.clip(A/900,1,14*kA))):
                 t=spot(7.)
                 if t is None: continue
                 l=rn.uniform(9,15); an=ax+(np.pi/2 if rn.random()<.25 else 0); z=float(zat(np.array([t[0]]),np.array([t[1]]))[0]); f=np.array([np.cos(an),np.sin(an)]); sd=np.array([-f[1],f[0]]); box(*t,z+.03,l,1.7,.06,an,trench)
@@ -66,24 +84,25 @@ def draw(c,far=1000.):
                 m=pipe[int(rn.integers(3))]
                 for k in range(int(rn.integers(2,6))): box(*(np.array(t)+sd*(1.8+k*.5)),z+.28,6.,.42,.42,an,m)
                 for k in np.arange(-l/2,l/2,1.6): box(*(np.array(t)+f*k-sd*2.1),z+.45,1.5,.35,.9,an,red if int(round((k+l/2)/1.6))%2 else wht)
-            for _ in range(int(np.clip(A/1500,1,8))):
+            for _ in range(int(np.clip(A/1500,1,8*kA))):
                 t=spot(6.)
                 if t: digger(*t,rn.uniform(0,6.28),rn)
-            for _ in range(int(np.clip(A/1300,1,9))):
+            for _ in range(int(np.clip(A/1300,1,9*kA))):
                 t=spot(5.)
                 if t: heap(*t,rn.uniform(2.6,4.6),rn.uniform(1.2,2.4),rn)
-            for _ in range(int(np.clip(A/2500,1,4))):   # site offices: cabins of 6 x 2.4 m, one or two high
+            for _ in range(int(np.clip(A/2500,1,4*kA))):   # site offices: cabins of 6 x 2.4 m, one or two high
                 t=spot(9.)
                 if t is None: continue
                 z=float(zat(np.array([t[0]]),np.array([t[1]]))[0]); f=np.array([np.cos(ax),np.sin(ax)]); sd=np.array([-f[1],f[0]]); m=off[int(rn.integers(3))]
                 for i in range(int(rn.integers(2,4))):
                     for h in range(int(rn.integers(1,3))): o=np.array(t)+sd*(i-1)*2.5; box(*o,z+1.35+h*2.65,6.,2.4,2.6,ax,m); box(*(o+f*3.01),z+1.6+h*2.65,.04,1.1,.9,ax,cab)
-                lamp.append([*(np.array(t)+f*3.4),z+3.,9.,9.,8.6])
-            for _ in range(int(np.clip(A/4000,1,3))):   # a lighting mast that stays on at night
+                lamp.append([*(np.array(t)+f*3.4),z+3.,9.,9.,8.6,2])
+            for _ in range(int(np.clip(A/4000,1,3*kA))):   # a lighting mast that stays on at night
                 t=spot(2.)
-                if t: z=float(zat(np.array([t[0]]),np.array([t[1]]))[0]); box(*t,z+3.5,.12,.12,7.,0,steel); box(*t,z+7.,1.2,.3,.35,ax,steel); lamp.append([*t,z+6.75,38.,37.,34.])
+                if t: z=float(zat(np.array([t[0]]),np.array([t[1]]))[0]); box(*t,z+3.5,.12,.12,7.,0,steel); box(*t,z+7.,1.2,.3,.35,ax,steel); lamp.append([t[0]+.45*np.cos(ax),t[1]+.45*np.sin(ax),z+6.7,120.,117.,108.,0])
     for m,l in B.items(): l=np.array(l); obox(l[:,:3],l[:,3:6],l[:,6],l[:,7],m)
     if T: c['add'](np.concatenate(T),0,np.concatenate(TI))
     if lamp:
-        L=np.array(lamp); r=np.zeros(len(L),c['ldtype']); r['p']=L[:,:3]; r['e']=L[:,3:]; r['k']=2; r['r']=.10; r['n'][:,2]=-1; c['LG'].append(r)
+        L=np.array(lamp); r=np.zeros(len(L),c['ldtype']); r['p']=L[:,:3]; r['e']=L[:,3:6]; r['k']=L[:,6]; r['r']=.10; r['n'][:,2]=-1; c['LG'].append(r)
     return dict(n,hoarding=np_,solids=sum(map(len,B.values())),triangles=sum(map(len,T)),lamps=len(lamp))
+if __name__=='__main__': write()

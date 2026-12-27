@@ -646,6 +646,11 @@ class Placer:
             if r['zh']: r['zh'] = re.sub(r'（[^）]*）$', '', r['zh']) or r['zh']
             r['g'] = float(g); r['z'] = r['g']+(r['dz'] if r['dz'] == r['dz'] else 0); r['p'] = tuple(float(v) for v in s.pg(r['x'], r['y'], r['z']))
             if s.inside(*r['p']): T2.append(r)
+        T2 = [r for r in T2 if not POND.match(r['zh'] or r['en'] or '')]      # numbers of fish ponds say nothing to anybody
+        N = collections.defaultdict(list); [N[re.sub('站$', '', x['zh'])].append(x['xy']) for x in s.st.values()]
+        def own(r):
+            m = STN.match(r['zh'] or ''); return m and any(math.hypot(q[0]-r['x'], q[1]-r['y']) < 1500 for q in N.get(m[1], ()))
+        T2 = [r for r in T2 if not own(r)]                              # the station building in the land register repeats the plate of the station
         import home; s.home = home.Home(s, T2); return s.calm(T2) if 14 < s.S < 30 and s.mask & (L | R) and s.thinned else T2
     def calm(s, T):
         """wall: where stations stand close, the names of communities, small settlements and single buildings without a landmark model go; quarters, parks, landmarks, water and roads stay. The names left out are written beside the list"""
@@ -1234,6 +1239,8 @@ def _models(hand=0):
             for z, e in [(m.get('zh'), m.get('en'))]:
                 r = clean.points([dict(kind='bld', src='model', reg=1 if f == 'hk' else 0, x=0., y=0., rank=0, zh=re.sub('（.*?）', '', z) if z else None, en=e)]); n |= {v for q in r for v in (q['zh'], q['en']) if v}
     return n
+STN = re.compile(r'^(?:港鐵|港铁|地鐵|地铁)?(.+?)(?:地铁站|地鐵站|車站|车站|站)$')
+POND = re.compile(r'^第?[\d/、,-]+[a-zA-Z]?(号|號)?(鱼塘|魚塘|塘|水池|池|基圍|基围)$|^(Fish )?Pond ?(No\.? ?)?[\d/]+\w?$')      # numbered ponds, on every sheet
 NUM = re.compile(r'^第?([\d０-９/]+[a-zA-Z]?|[a-zA-Z]?\d+|[一二三四五六七八九十]+(?=[号號期座]))(号|號|期|座|#)?(鱼塘|魚塘|塘|水池|池|码头|碼頭|泊位|船坞|船塢|门|門|闸|閘|闸口|閘口|楼|樓|座|栋|幢|棟|停车场|停車場|林地|地块|仓|倉|仓库|倉庫)?$|^(Gate|Block|Pier|Berth|Dock|Car ?park|Pond) ?(No\.? ?)?\w{1,3}$')      # nothing but a number: ponds, blocks, gates, docks, car parks
 AREA_NO = {'北京街道', '人民街道', '天水圍市'}      # would mislead or repeat when set large without their suffix
 # quarters that count as main ones although no heavy line stops under their name, and the other way round

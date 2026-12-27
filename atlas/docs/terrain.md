@@ -21,7 +21,7 @@ All rasters: PRDTM, extent x −150000…135000, y −120000…120000 (dem_hk5: 
 | `dem_hk5.tif` | 2026-12-27 14:10 | 405,212,087 |
 | `dem_q_30.tif` | 2026-12-25 23:57 | 1,603,806 |
 | `landcover_10.tif` | 2026-12-25 23:57 | 42,306,131 |
-| `canopy_4.tif` | 2026-12-25 18:11 | 911,865,857 |
+| `canopy_4.tif` | 2026-12-27 14:35 | 976,436,728 |
 | `albedo_10.tif` | 2026-12-25 23:57 | 1,374,792,514 |
 | `land_mask_10.tif` | 2026-12-25 23:57 | 4,178,641 |
 | `water_poly.parquet` | 2026-12-25 23:57 | 15,066,435 |
@@ -182,7 +182,7 @@ The rotated overview and wall sheets reach past the main grid. `data/staging_edg
 | `dem_q_30.tif` | 2026-12-26 05:13 | 1,636,942 |
 | `landcover_10.tif` | 2026-12-26 08:07 | 43,595,545 |
 | `land_mask_10.tif` | 2026-12-26 05:11 | 4,361,409 |
-| `canopy_4.tif` | 2026-12-26 05:13 | 958,406,715 |
+| `canopy_4.tif` | 2026-12-27 14:28 | 1,030,714,534 |
 | `albedo_10.tif` | 2026-12-26 08:08 | 1,165,773,570 |
 
 Quick-looks: `out/preview/terrain_edge_sw.png`, `terrain_edge_se.png`, `terrain_edge_albedo.png`; red ticks mark the old edge.
@@ -282,10 +282,11 @@ In `data/raw/terrain/joints`: `dem_10.npz`, `dem_hk5.npz` (row, column, old and 
 
 ## Rebuild
 `s1_fetch_base.py`, `s2_water.py`, `s2_water.py patch`, `s4_buildings.py`, `s5_canopy.py`, `s6_aux30.py`, `s6b_vol30.py`, `s7_hk5.py`, `s7b_osm_depth.py`, then `s8_dem.py` (steps decks30 base ground hkclean fields fields2 grids hk5; name single steps to run only those), `s10_landcover.py`, `s9_albedo.py balance`, `s9_albedo.py render`. Quick-looks: `preview.py`, `quick.py`.
+After every run of `s5_canopy.py`: `src/ground/canopy_gaps.py` (`fill`, `write`), otherwise the holes in the tree heights come back (`docs/ground.md`, section "Holes in the tree heights").
 After a change of buildings or bridges: `s6b_vol30.py`, then `s8_dem.py decks30 base ground fields fields2 grids hk5` (about 1 h).
 After every `s8_dem.py … hk5` the Hong Kong repair has to run again: `s8b_hkfix.py prep`, `decks`, `base`, `hk5`, then `d10 data/derived` and `d10 data/staging_edge` while the unrepaired `dem_hk5.tif` is still in place (or linked as `WORK/old_hk5.tif`). It writes new files beside the old ones; swap them by rename. `HKFIX` sets the work folder WORK; delete `WORK/ground.tif` after a change of the rules. About 30 min, 2.8 GB of memory.
 Then the rest of the region: `s8c_mainfix.py levels`, `calc data/derived/dem_10.tif 10`, `calc data/derived/dem_hk5.tif 5`, `apply IN OUT NAME` for the two files and for `data/staging_edge/dem_10.tif`, `d30 DIR` for both folders; swap by rename. No copies of the versions before a repair are kept: `s8_dem.py` makes the unrepaired grids again, the two repair scripts the rest, and new minus old height is in the `change_*.tif` files. Those three files are also read by the lamp scripts (`src/lumen/ground_shift*.py`) and must stay. Delete `WORK/main_10` and `WORK/main_5` before a new calculation. About 30 min, 2 GB of memory.
-Then the lines across rivers, always from grids without this correction: `s8d_joints.py calc IN data/staging_edge/land_mask_10.tif data/staging_edge/dem_q_30.tif NAME` for `data/staging_edge/dem_10.tif` (NAME `dem_10`) and `data/derived/dem_hk5.tif` (`dem_hk5`), `s8d_joints.py apply IN data/staging_water/NAME.tif NAME` for both, then `s8e_swap.py check`, `build`, `go`, `verify`. `s8e_swap.py` makes the smaller `dem_10` and both `dem_30` from the larger one. `barriers.geojsonl` (below) must exist. About 15 min, 4 GB of memory.
+Then the lines across rivers, always from grids without this correction: `s8d_joints.py calc IN data/staging_edge/land_mask_10.tif data/staging_edge/dem_q_30.tif NAME` for `data/staging_edge/dem_10.tif` (NAME `dem_10`) and `data/derived/dem_hk5.tif` (`dem_hk5`), `s8d_joints.py apply IN data/staging_water/NAME.tif NAME` for both, then `s8e_swap.py check`, `build`, `go`, `verify`. Create `data/staging_water` first, and move an older `data/old_grids_2026-12-27` away. `s8e_swap.py` makes the smaller `dem_10` and both `dem_30` from the larger one. `barriers.geojsonl` (below) must exist. About 15 min, 4 GB of memory.
 `s7c_hkground.py` is an unused alternative for Hong Kong (official DTM corrected with building base levels).
 
 `s9_albedo.py fix` runs once after `render` (not twice on the same file): removes two brightness seams inside the source mosaics (north of Boluo and of Zhaoqing, steps of 0.004–0.006 reflectance in blue), damps the blue cast of shaded forest and gives small waters the colour of the nearest water with an estimate. `s10b_breakwaters.py in.tif out.tif` runs after `s10_landcover.py` (2,887 cells, water to bare).

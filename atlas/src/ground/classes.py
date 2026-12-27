@@ -92,3 +92,17 @@ def line_class(k,t):
     return 0
 # single areas whose OSM tag does not show what stands there (OSM id -> class): reclaimed land tagged natural=sand is a building site, not a beach. Class and priority change after sorting, so order and row numbers stay.
 AR_FIX={24254219:39,1601822976:39}   # Macau: New Urban Zone A; storage and building land beside the Taipa ferry terminal
+# Platforms of underground stations do not belong on the ground: class 0 (the row stays in the table, nothing is drawn). i = OSM area id (way*2, relation*2+1), listed = ids of data/stations/underground_platforms.json.
+PLAT_UP={2868260132,2868260134,   # Chencun side of the Guangzhou-Zhaoqing line: layer -4, but the only tracks beside them are on a viaduct
+503231558,                        # Disneyland Resort: level -1, open tracks at grade under a canopy
+508595562,508595552,                # Yau Tong 2 and 3: layer -1, but the surveyed storey lies at street level (7.2 m) and is not underground
+884321170,884321178,              # Nam Cheong, West Rail / Tung Chung line: tracks at grade below the podium, concourse underneath
+1566927360,2599834134}            # small covered platforms without a mode (41 and 10 m2): nothing says that they belong to the tunnel below
+PLAT_DOWN={1926236160,1926236162,2615841560}   # metro platforms under construction whose own tracks run in tunnel; a tram and a siding at grade pass above
+def platform_below(i,t,listed=()):
+    if not(t.get('railway')=='platform' or t.get('public_transport')=='platform') or i in PLAT_UP: return False
+    def n(k):
+        try: return float(str(t.get(k,0)).split(';')[0])
+        except ValueError: return 0.
+    if n('layer')<0 or (n('level')<0 and n('layer')<=0) or t.get('location')=='underground' or i in PLAT_DOWN: return True
+    return i in listed and not('BRT' in (t.get('name') or '') or t.get('bus')=='yes' or t.get('highway'))   # bus rapid transit stops stand on the road above the metro

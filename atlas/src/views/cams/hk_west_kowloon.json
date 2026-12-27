@@ -34,15 +34,27 @@
   0.04,
   0.044
  ],
- "wind_night": 0.9,
+ "wind_night": 0.6,
  "mood": "skyline",
  "eve": [
-  0.26,
+  0.6,
   0,
   0.45,
   268
  ],
  "works": 2600,
  "vis_day": 130000,
- "air_day": 60000
+ "air_day": 60000,
+ "ambient": 5,
+ "veil": 0.9,
+ "people": 2600,
+ "parkcrowd": 0.55,
+ "glow": 2.0,
+ "leaf": 2.2,
+ "water_night": [
+  0.13,
+  0.175,
+  0.205
+ ],
+ "ev_night": 1.38
 }

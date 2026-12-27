@@ -260,7 +260,7 @@ Not within the aim:
 | gz_guangzhou_station | 广州站（广州火车站） / Guangzhou Railway Station | 31.0 | 1 | 2912 | OSM footprints; 1974 terminal, c. 28 m, roof slogan signs and clock |
 | gz_gwm | 广物中心 / GWM Center | 150.0 | 3 | 8176 | OSM footprint; height estimated |
 | gz_haixin_bridge | 海心桥 / Haixin Bridge | 59.2 | 1 | 2292 | OSM deck outline; 198 m span, arch leaning 10deg east, 56 m high, deck 15 m (Archiposition) |
-| gz_haixinsha | 海心沙亚运公园主看台 / Haixinsha Asian Games Park grandstand | 72.0 | 2 | 7390 | OSM footprints and mapped masts; four sail screens on c. 70 m steel towers (2010 opening ceremony) |
+| gz_haixinsha | 海心沙亚运公园主看台 / Haixinsha Asian Games Park grandstand | 72.0 | 2 | 7370 | OSM footprints and mapped masts; four sail screens on c. 70 m steel towers (2010 opening ceremony); two mapped lighting towers as plain masts, height estimated |
 | gz_haiyin_bridge | 海印大桥 / Haiyin Bridge | 71.4 | 1 | 1072 | pylon positions from Sentinel-2 10 m mosaic (Copernicus) ; 1988, twin-pylon single-plane cable-stayed bridge 35+87.5+175+87.5+35 m; pylons 57.4 m above deck |
 | gz_haizhu_bridge | 海珠桥 / Haizhu Bridge | 24.0 | 1 | 1304 | 1933, rebuilt 1950, restored 2013; steel truss spans 67+48+67 m, axis from OSM; grey-green trusses, height estimated |
 | gz_hedong_bridge | 鹤洞大桥 / Hedong Bridge | 128.0 | 2 | 1960 | pylon positions from Sentinel-2 10 m mosaic (Copernicus) ; 1998, 144+360+144 m; pylon height estimated |

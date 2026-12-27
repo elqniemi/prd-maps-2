@@ -17,7 +17,7 @@ RULES = [
  # code
  ('src/**', 'code', ''), ('docs/**', 'code', ''), ('SPEC.md', 'code', ''),
  # render data
- ('data/derived/bld_macau*', 'source', 'change lists'), ('data/derived/bld_changed*', 'source', 'change lists'), ('data/derived/**', 'render', ''), ('data/staging_edge/**', 'render', ''), ('data/models/**', 'render', ''), ('data/stations/**', 'render', ''), ('data/raw/stations/fonts/**', 'render', 'fonts'),
+ ('data/derived/bld_macau*', 'source', 'change lists'), ('data/derived/bld_changed*', 'source', 'change lists'), ('data/derived/**', 'render', ''), ('data/staging_edge/**', 'render', ''), ('data/models/**', 'render', ''), ('data/models_map/**', 'render', 'model versions the map tiles are drawn with'), ('data/stations/**', 'render', ''), ('data/raw/stations/fonts/**', 'render', 'fonts'),
  # source data
  ('data/raw/rail/geom0.pkl', None, 'step file, pipeline.sh writes it'), ('data/raw/terrain/rec30.npy', None, 'not read by any program'),
  ('data/raw/**', 'source', ''),

@@ -9,7 +9,10 @@ REG={'hk':dict(city_night=.75,modelgain={'*':.7,'hk_icc':.22,'hk_the_center':.06
 SCENE=('vis_day','air_day','clouds','clouds_night','dusk','skytop','skywarm','veil','eve','vis','ambient','win','water_night','wallk','lampsplat','streetglow','woodnear','airc','wind_night','lit','leaf','lampgain','lamphead','hkwalls','wallfall','signcap')      # sky and haze: read by the renderer from scene.json
 TONE=('exp','ev','con','lift','lsat','glare','near','soft','city')                                         # development of the picture: options of "lumen resolve", keys end in _day / _night
 def default(): return json.load(open(H+'default.json'))
-def cam(n): c=json.load(open(H+f'cams/{n}.json')); return {**({} if 'skytab' in c else REG['hk' if n.startswith(('hk_','mo_')) else 'cn']),**MOOD.get(c.get('mood'),{}),**c}
+def cam(n):
+    c=json.load(open(H+f'cams/{n}.json')); b={} if 'skytab' in c else REG['hk' if n.startswith(('hk_','mo_')) else 'cn']; r={**b,**MOOD.get(c.get('mood'),{}),**c}
+    if 'modelgain_add' in c: r['modelgain']={**b.get('modelgain',{}),**c['modelgain_add']}      # single models on top of the common list
+    return r
 def views(names=None): return {'default':default(),**{n:cam(n) for n in names or sorted(os.path.basename(p)[:-5] for p in glob.glob(H+'cams/*.json'))}}
 def scene(p,n):
     v={**default(),**cam(n)}; d=json.load(open(p)); d.update({k:v[k] for k in SCENE if k in v}); d.pop('skytab',None)

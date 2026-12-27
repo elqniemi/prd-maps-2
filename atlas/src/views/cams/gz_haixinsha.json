@@ -31,16 +31,25 @@
   0.45,
   268
  ],
- "wind_night": 0.4,
- "ambient": 1.8,
+ "wind_night": 0.2,
+ "ambient": 7,
  "lamptone": {
   "col": [
    1.0,
    0.97,
    0.8
   ],
-  "park": 0.8,
+  "park": 2.6,
   "parkshare": 0.75,
   "crown": 1.6
- }
+ },
+ "people": 2200,
+ "parkcrowd": 0.55,
+ "leaf": 1.6,
+ "water_night": [
+  0.045,
+  0.058,
+  0.068
+ ],
+ "neartrees": 1100
 }

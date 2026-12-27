@@ -89,7 +89,7 @@ def f(M,c):
         th=np.linspace(0,np.pi,17); P=np.c_[cx-rr*np.cos(th),np.full(17,yb-1.),rr*1.85*np.sin(th)]; sec=rect(13,5)
         T=np.gradient(P,axis=0);T/=np.linalg.norm(T,axis=1)[:,None]; N=np.c_[-T[:,2],np.zeros(17),T[:,0]]
         R=P[:,None]+sec[None,:,:1]*np.array([0,1.6,0])+sec[None,:,1:]*N[:,None]; M.skin(R,col,flip=False)
-@model('gz_haixinsha','海心沙亚运公园主看台','Haixinsha Asian Games Park grandstand',['92fce6d1','ac999b62'],q=2,src='OSM footprints and mapped masts; four sail screens on c. 70 m steel towers (2010 opening ceremony)',height=72,view=60)
+@model('gz_haixinsha','海心沙亚运公园主看台','Haixinsha Asian Games Park grandstand',['92fce6d1','ac999b62'],q=2,src='OSM footprints and mapped masts; four sail screens on c. 70 m steel towers (2010 opening ceremony); two mapped lighting towers as plain masts, height estimated',height=72,view=60)
 def f(M,c):
     a,b=c.g; x0,y0,x1,y1=unary_union([a,b]).bounds; W_='#eceeed'
     r=simp(c.r[0],1.); M.facade(r,0,13,fl=4.3,sp=.35,bay=8,fin=.15,cg='#6c8796',cs='#d6d9d8'); 
@@ -111,7 +111,7 @@ def f(M,c):
     for k,p in enumerate(pts):
         H=72; sd=1 if k<2 else -1; M.tube([*p,0],[*p,H],1.3,'#dfe3e4',METAL,8,.7); M.tube([p[0]+9,p[1],0],[p[0],p[1],H*.72],.6,'#dfe3e4',METAL,5)
         zz=np.linspace(6,H-3,13); w=20*np.sin(np.pi*np.clip((zz-6)/(H-3)*.72+.28,0,1))**.8; u=np.linspace(0,1,6); S=np.array([[ [p[0]-3*np.sin(np.pi*v),p[1]+sd*(1+wi*v),z] for v in u] for z,wi in zip(zz,w)]); M.grid(S,'#eef1f1',0,double=True)
-    for p in c.ll([113.31771,113.31766],[23.11315,23.11502]): M.tube([*p,0],[*p,38],.8,'#d8dcdd',METAL,6); M.box(p[0],p[1],7,2,36,43,'#c9cdce')
+    for p in c.ll([113.31771,113.31766],[23.11315,23.11502]): M.tube([*p,0],[*p,38],.8,'#d8dcdd',METAL,6)      # OSM: lighting towers of metal (nodes 9906173103, 9906173104); height estimated, no source for the form of the lamp heads, so none is drawn
 def deckfoot(P,cls,r=14.):
     """height of the foot ways of the ground layer along the plan line P (PRDTM), smoothed; the bridge deck follows them"""
     import deckz; it,V=deckz.L(); z=np.full(len(P),np.nan); lo,hi=P.min(0)-30,P.max(0)+30; k=np.nonzero(np.isin(it['cls'],cls)&(it['x0']<hi[0])&(it['x1']>lo[0])&(it['y0']<hi[1])&(it['y1']>lo[1]))[0]; S=[]

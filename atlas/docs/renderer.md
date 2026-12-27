@@ -111,9 +111,41 @@ Sea marks: buoys, beacons and small harbour lights keep place, height (3.5 m) an
 
 **Lamps taken out of the table.** `lightprep.py drop ROWS.npy OLD_TABLE.npy PREPARED.npy` removes exactly these lamps from the prepared table. A new run of `lamps` would also move the masts of yards and ports, because its random numbers shift with the number of rows. `nightset.py PRODUCT [MIN]` makes scenes for the night pictures of the tiles that lose more than MIN lamps (3), plus every neighbour into which the light of such a lamp reaches, so that no half pool of light stays at a border. Night drawn alone gives the same bytes as day and night together; it needs neither the day picture nor the depth files. `nightswap.py PRODUCT base|cut FOLDER [--go]` checks the pictures (none may be brighter than the one in place) and puts them in place.
 
+### What stands over an opening
+Nothing may float where a street, a deck or a building was taken away. `tile.rs`, `dress.rs`, `night.rs` and `support.rs` apply these rules when a tile with openings is gathered:
+
+| Object | Rule |
+|---|---|
+| road and rail decks | cut sample by sample at the edge of the opening (`DeckCut`), the cut face is closed (`deck_ends`); a piece that lies nearly all in openings is left out; piers inside an opening are left out |
+| cars, buses, trams | gone if the centre or a corner stands in the opening |
+| trains | each car, tested along its middle line |
+| masts, lamps, cranes | parts that touch each other are one object; it goes if its foot stands in the opening. What only leans over the edge stays |
+| canopies | gone if fewer than half of the corners are held by the ground or by a building that is drawn |
+| signs | gone if the wall behind them is not drawn |
+| red lights on towers | stay only where a roof is really drawn at most 15 m below them (`support::roofs`, looks from above). In the harbour sheet 42 stay (roof 0 to 12 m below), 39 go (nothing for more than 140 m) |
+| parts of detailed models | a part nearly all over the opening goes, also a part that stood on a building now taken away; terraces and bus decks on the ground are cut along the edge; whole buildings that reach a little over the edge stay |
+| trees | none with the trunk in an opening; crowns may lean over the edge |
+| figures in stations | those without a floor below are taken out of the station copy, see `fixpeople.py` |
+
+Check: `ATLASR_DECKLOG=1 atlasr render SCENE --force` draws nothing and prints one line per loose object without support (`SUP kind none|part x y z gap inside|edge|out`), the deck samples that would lie in an opening (must be 0) and every part that a rule removed (`DECK ...`). `ATLASR_PICK="u,v u,v"` names the object drawn at a place of the page. The check runs over all openings of a sheet before its tiles count as finished.
+
+### Corrections made in the frozen inputs
+They are not in `data/derived`; `snapshot.py` applies them at its end, so a rebuild gives the same tiles.
+- `oldroad.py DERIVED_DIR --go`: the old patrol road (class 101 of the Hong Kong road areas) crosses open water at the straightened border river. The wet parts of 42 pieces, 2,824 m2, are cut off. 51 places in Hong Kong were looked at; only these cross open water.
+- `fixpeople.py --apply MESH_DIR` with `figures.json`: figures whose feet have no floor below them, by station and place. `--find LOG` adds those that the check above reports.
+- `drivesides.py DERIVED_DIR`: 17 short stretches (3.8 km) of mainland road along the Macau border had the driving side of Macau: the coast road at Gongbei, a ring road in the Zhuhai port of the bridge, the road beside the campus in Hengqin. A stretch that goes on straight into right-driving road at both ends is mainland.
+
+- River levels and forest gaps: `dem_10.tif` and `canopy_4.tif` in `data/derived` are the corrected files (straight level step in rivers, filled holes in the tree heights). The tiles concerned are listed per sheet in `data/derived/tiles_rivers_forest.json`.
+- Older versions of two models: `data/models_map/` holds `hk_hsbc.npz`, `hk_sogo.npz` and `index_hk.json` of 26 December 2026. All map tiles are drawn with them; the newer versions in `data/models` have finer signs, screens and façade parts for the close views. `snapshot.py` takes a file from `data/models_map/` instead of the one with the same name in `data/models`. All 1,661 files were compared by content on 27 December: no other differs.
+- Second forest patch (27 December, 18:24 UTC): `data/derived/canopy_patch_2.pkl`, ten holes, 430 ha, written into `canopy_4.tif` in `data/derived` and `data/staging_edge` with `python3 src/ground/canopy_gaps.py write NEW OLD PATCH` at the same moment as into the frozen inputs. The cells before it are in `canopy_patch_2_undo.npz` (`at_N` column and row on the 4 m grid from x -158520, y 120000; `old_N` heights). Tiles with patched ground are in `canopy_patch_2_tiles.json`: the 10 overview tiles were drawn again after it, the 14 wall tiles and `wall_far` 4_27 are drawn after it for the first time. All city sheets and wall section 4 hold no patched cell, so it does not matter that most of them were drawn before.
+- Prepared tables: `lights_r.npy` and `port_r.npy` of the final maps were made in two steps, a full run of `lightprep.py` and later an exact removal of single lamps with `lightprep.py drop`. A fresh run of `lightprep.py lamps` gives the same rules but other random places for yard masts, so for an exact rebuild these two files are taken from the package, not made again.
+
+Checked on 27 December: the frozen inputs differ from `data/derived`, `data/staging_edge` and `data/stations/mesh` only by these scripts (land of the old road, driving side, 36 stations with figures) and by the six prepared tables `dk_*`, `lights_r`, `port_r`, `signs_r`.
+
 ### Files of rules
 - `night.json`: own light of single models. `edge` colour of lit roof edges, `slot` of dark openings in a roof photo, `wash` even light on the roof, `face` even light on the walls, `low` height above the base in m where these start (14), `zone` outline in model metres to which they are limited, `gain` more light from the windows (split evenly into more lit rooms and brighter rooms).
   `own` multiplies the light a model brings itself; `led` a second colour that plays over the skin up to `led_to` metres above the base.
+- Light walls: `data/tex/<slug>_wall.png` with `<slug>_wall.json` beside it gives one facade of a model an emissive picture, at present the M+ tower (`hk_m_plus`, file made by `src/views/mplus_wall.py`, the same for maps and close views). The picture holds only what shines, black is off. The json has the lower corners `p0` and `p1` and the upper edge `top` in model metres; optional `night` (strength by night, default 0.5) and `day` (default 0.11, so that it just reads in sunlight). Each map pixel takes the exact mean of the picture over its own footprint. `snapshot.py` puts the two files beside the model in the frozen copy. A model with a light wall gets no drawn windows and no other glow of its own: its walls stay as in its texture. The code is `ledwall.rs`.
 - `glass.json`: models in front of an opened station of which only parts become glass, see the head of the file. Outlines are in map metres.
 
 ### Fixed numbers of models and stations
@@ -229,6 +261,20 @@ JSON; every field is optional, unknown fields are an error.
 | wall section 4, night alone | 201 | 2,359 s | 11.7 s | - | 2.0 GB |
 | wall section 4, night of tiles with openings alone | 60 | 680 s | 11.3 s | - | 1.8 GB |
 | Hong Kong harbour, openings, 2 threads | 52 | 920 s | 17.7 s | - | 1.4 GB |
+| overview, river and forest tiles, 2 threads | 135 | 3,300 s | 24.4 s | - | 1.9 GB |
+| wall section 4, openings with the final rules, 2 threads | 126 | 1,640 s | 13 s | - | - |
+| Shenzhen, openings with the final rules, 2 threads | 46 | 537 s | 11.7 s | - | 1.3 GB |
+| Guangzhou, openings with the final rules, 2 threads | 179 | 1,940 s | 10.8 s | 640 MB | 1.3 GB |
+| Guangzhou, base tiles with rivers and new models, 2 threads | 21 | 169 s | 8.0 s | 76 MB | - |
+| Macau base with the final rules (single-deck buses, black taxis), 2 threads | 165 | 1,440 s | 8.7 s | 300 MB | 1.0 GB |
+| Macau, openings with the final rules, 2 threads | 8 | 81 s | 10.1 s | 37 MB | 1.2 GB |
+| Shenzhen extension, openings, 2 threads | 38 | 524 s | 13.8 s | - | 1.3 GB |
+| Shenzhen extension, base tiles with rivers, 2 threads | 5 | 72 s | 14.4 s | - | - |
+| Sha Tin, openings with slopes, 2 threads | 5 | 71 s | 14.2 s | - | 1.2 GB |
+| Sha Tin, base tiles with slopes, 2 threads | 5 | 98 s | 19.6 s | - | 1.1 GB |
+| Dongguan, base tiles with rivers, 2 threads | 11 | 115 s | 10.5 s | - | 1.0 GB |
+| Foshan, openings with the final rules, 2 threads | 49 | 617 s | 12.6 s | - | 1.3 GB |
+| wall section 4, base tiles with slopes, 2 threads | 12 | 191 s | 15.9 s | - | 1.1 GB |
 | ribbon set of the overview, layers only | 280 | 75 s | 0.3 s | - | - |
 | arrow-free layers of five city sheets, layers only | 1,477 | 302 s | 0.2 s | - | - |
 
@@ -256,7 +302,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | planted roofs (roof material 12) | that a roof is planted comes from the building table; lawn, paths, beds and shrubs on it are drawn in, not surveyed. Hong Kong harbour and Guangzhou were drawn before this surface existed |
 | rooftop plant, water tanks, stair heads | from class and roof size; helipads only where mapped |
 | building sites | shell up to min(35 % of the final height, 42 m), hoarding and crane; only for buildings tagged as under construction |
-| road vehicles, lane marks, crossings | on mapped roads; crossings only where mapped |
+| road vehicles, lane marks, crossings | on mapped roads; crossings only where mapped. The driving side is an attribute of each road (left in Hong Kong and Macau). Kinds by region: Hong Kong double-deck buses and red taxis; Macau single-deck buses and black taxis with a cream roof; mainland single-deck buses, no taxis marked. Their number and place are invented, not counted |
 | trains and trams | on mapped tracks; car numbers and sizes from general knowledge, not from a timetable |
 | viaduct piers, masts, parapets | fixed spacing along mapped viaducts (piers 32 m, masts 50 m) |
 | containers, ship positions, wakes, crane direction | inside mapped yards, along mapped ferry routes, at mapped berths and cranes |
@@ -295,6 +341,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | lettering of signs | names from `signs.parquet` in plain Noto Sans CJK (`python3 src/renderer/signtext.py`, again after every run of signs.py); from 3 px of letter height on (they can be read from about 6 px), smaller signs and names over 14 characters are plain boards. LED screens show abstract colour |
 | tunnel mouths | headwall, opening and wing walls where a mapped road or track changes from open to tunnel. Tracks use the level in the data. A road uses the level of the way outside if it has one; otherwise in a hillside (ground rises 5 m or more within 60 m) the lowest ground of the last 50 m, and in flat ground a ramp of 8 % down to 6 m. No mouth where less than 55 m of ramp lies before the first junction, where the tunnel is tagged at street level (`layer` 0 or more) or inside a building |
 | slopes of embankments and cuttings | line flag 64: ground rises to the road, sides 1:1.2; flag 128 on motorways, trunk and primary roads: ground falls to the road, sides 1:1.5, upright in front of buildings and other roads. No cutting is deeper than 20 m: where the table goes further down, the road is drawn 20 m below the terrain model. Other road decks may lie up to 3 m below it (hillside roads) |
+| slopes of railway embankments | on fill of 2 m and more the ground falls from the track bed at 1:1.5. Where a surface road of class 1 to 5 (no bridge, no tunnel) lies inside the slope, the slope ends upright at the road edge (never less than 0.3 m wide); each cross-section also looks 3.75 and 7.5 m along the track, so that no green wedge remains where a road comes near. 14 places in the region are longer than 25 m, the longest at Tai Shui Hang and Shek Mun in Sha Tin. That a wall stands there is an assumption |
 | width of a road deck at a join | runs over within 30 m to the edges of a bridge model if they differ by less than 4 m, and to the width of a narrower road that follows |
 | trees beside roads | no trunk within the carriageway and 2 m beside it; crowns overhang motorways and trunk roads by 2 m at most; single mapped trees are removed only from motorway and trunk carriageways |
 | trees beside long thin models | bridges, cable cars and quay cranes keep trees off only where a part of them is less than 15 m above the ground; around other models an oval of their extent stays free |

@@ -96,7 +96,7 @@ def palm_near(rn,pm):
             for sg in(-1,1):
                 o=g*.62+s*sg*.80+np.array([0,0,.22]); o/=np.linalg.norm(o); m1=c+o*w*.55; m2=c+o*w+np.array([0,0,-w*.42]); h=g*.0042; k=pl[rn.integers(0,3)]; T+= [np.stack([c-h*.6,c+h*.6,m1+h]),np.stack([c-h*.6,m1+h,m1-h]),np.stack([m1-h,m1+h,m2])]; P+= [k]*3
     L.append((np.array(T),np.array(P))); return join(L)
-def vehicle(kind,pm,left):
+def vehicle(kind,pm,left,macau=False):
     """x forward, metres. body paint = material with seed 1 (colour chosen per instance)"""
     gl=pm((.03,.035,.04),m=1); ty=pm((.02,.02,.022)); hl=pm((.8,.8,.8),(60,56,48)); tl=pm((.4,.02,.02),(9,.35,.15)); L=[]
     def common(l,w,z):
@@ -105,11 +105,11 @@ def vehicle(kind,pm,left):
         for x in xs:
             for s in(-1,1): L.append(box(x-r,s*(w/2-.12)-.12,0,x+r,s*(w/2-.12)+.12,2*r,ty,r*.3,0))
     if kind in('car','taxi'):
-        l,w=4.5,1.78; p=pm((.5,.5,.5),seed=1) if kind=='car' else pm(hx(0xb3201f)); L+= [box(-l/2,-w/2,.22,l/2,w/2,.82,p,.10,.06),box(-1.75,-w/2+.07,.82,1.05,w/2-.07,1.38,gl,.55,.16),box(-1.15,-w/2+.23,1.385,.45,w/2-.23,1.43,p if kind=='car' else pm(hx(0xd9d9d6)))]; common(l,w,.55); wheels((-1.35,1.4),w,.31)
+        l,w=4.5,1.78; p=pm((.5,.5,.5),seed=1) if kind=='car' else pm(hx(0x121214) if macau else hx(0xb3201f)); L+= [box(-l/2,-w/2,.22,l/2,w/2,.82,p,.10,.06),box(-1.75,-w/2+.07,.82,1.05,w/2-.07,1.38,gl,.55,.16),box(-1.15,-w/2+.23,1.385,.45,w/2-.23,1.43,p if kind=='car' else pm(hx(0xe0d9bf) if macau else hx(0xd9d9d6)))]; common(l,w,.55); wheels((-1.35,1.4),w,.31)
         if kind=='taxi': L.append(box(-.45,-.3,1.43,-.25,.3,1.6,pm((.9,.9,.85),(3,2.7,2.1))))
     elif kind=='van': l,w=5.0,1.9; p=pm((.7,.7,.7),seed=1); L+= [box(-l/2,-w/2,.3,l/2,w/2,1.1,p,.05,.03),box(-l/2+.05,-w/2+.03,1.1,l/2-.5,w/2-.03,1.8,gl,.15,.08),box(-l/2+.2,-w/2+.1,1.8,l/2-.8,w/2-.1,1.98,p,.1,.05)]; common(l,w,.7); wheels((-1.5,1.6),w,.33)
     elif kind in('bus','dbus'):
-        l,w=(12.,2.5); h=3.1 if kind=='bus' else 4.35; p=pm(hx(0xc8302a) if left else hx(0x2f7d6a)); li=pm((.7,.7,.7),(1.5,1.35,1.05)); g2=pm((.05,.05,.05),(.34,.31,.25),m=0); L.append(box(-l/2,-w/2,.3,l/2,w/2,1.15,p)); z=1.15
+        l,w=(12.,2.5); kind='bus' if macau else kind; h=3.1 if kind=='bus' else 4.35; p=pm(hx(0xdfe2df) if macau else hx(0xc8302a) if left else hx(0x2f7d6a)); li=pm((.7,.7,.7),(1.5,1.35,1.05)); g2=pm((.05,.05,.05),(.34,.31,.25),m=0); L.append(box(-l/2,-w/2,.3,l/2,w/2,1.15,p)); z=1.15
         for k in range(1 if kind=='bus' else 2): L.append(box(-l/2+.03,-w/2+.03,z,l/2-.03,w/2-.03,z+1.0,g2)); L.append(box(-l/2,-w/2,z+1.0,l/2,w/2,min(z+1.62,h),p,.05,.05)); z+=1.62
         for x in np.arange(-l/2,l/2+.1,1.5):
             for s in(-1,1): L.append(box(x-.05,s*w/2-.02,1.1,x+.05,s*w/2+.02,h-.4,p))
@@ -173,14 +173,14 @@ def pylon(pm):
     for z,l in((.70,.20),(.82,.17),(.93,.13)):
         for s in(-1,1): bar((0,0,z+.03),(0,s*l,z)); bar((0,0,z-.015),(0,s*l,z)); bar((0,s*l,z),(0,s*l,z-.04),.002)
     return join(L)
-def make(pm,left):
+def make(pm,left,macau=False):
     rn=np.random.default_rng(3); M=[crown(rn,k,pm) for k in('broad','broad','broad','round','round','tall','cone','palm')]; names=['broad0','broad1','broad2','round0','round1','tall','cone','palm']
-    for k in('car','taxi','van','bus','dbus','truck'): M.append(vehicle(k,pm,left)); names.append(k)
+    for k in('car','taxi','van','bus','dbus','truck'): M.append(vehicle(k,pm,left,macau)); names.append(k)
     import vessels; M+= [vessels.ferry(pm),vessels.barge(pm)]; names+= ['ferry','barge']
     for k in('broad','broad','round'): M.append(crown_near(rn,k,pm)); names.append('near_'+k)
     for k,m in(('person0',person(pm,.06)),('person1',person(pm,.17)),('signal',signal(pm)),('shelter',shelter(pm,left)),('stop',stop(pm,left)),('entrance',entrance(pm)),('pylon',pylon(pm))): M.append(m); names.append(k)
     for k,m in zip(people.NAMES,people.people(pm)): M.append(m); names.append(k)   # detailed figures for close views
-    for k,m in zip(vehicles.NAMES,vehicles.vehicles(pm,left)): M.append(m); names.append(k)   # vehicles for close views
+    for k,m in zip(vehicles.NAMES,vehicles.vehicles(pm,left,macau)): M.append(m); names.append(k)   # vehicles for close views
     for k in('tall','cone'): M.append(crown_near(rn,k,pm)); names.append('near_'+k)
     for i,k in enumerate(('broad','broad','round','tall','cone')): M.append(crown_fine(rn,k,pm)); names.append('fine%d'%i)
     M.append(palm_near(rn,pm)); names.append('near_palm')

@@ -4,8 +4,9 @@
   build.py stations         station list, plates from out/stations, search names
   build.py fonts            font subsets of all characters in use
   build.py app              index.html, script, style, meta and tile index (run last)
+  build.py thin             leaves out fine pictures that show nothing beyond the coarser level (open water); after coarse
   build.py coarse           levels that were not rendered, made from the finer ones; after the last call of tiles
-VIEWER_BOX = first,last column,first,last row (tiles only); VIEWER_OUT = other output folder, VIEWER_Q = webp quality of the pictures (80)"""
+VIEWER_BOX = first,last column,first,last row (tiles only); VIEWER_FREE = GB of disk that stay free (5); VIEWER_OUT = other output folder, VIEWER_Q = AVIF quality of the pictures (48)"""
 import json, os, sys, re, math, glob, collections, subprocess, shutil, numpy as np
 H = os.path.dirname(os.path.abspath(__file__))+'/'; sys.path.insert(0, H+'..')
 from PIL import Image
@@ -20,18 +21,28 @@ WIDE = [q+v for q in 'dn' for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real
 NET2 = tuple(q+v for q in 'dn' for v in NETS)                                             # the other levels: network layers for day and night
 KPX = {0: 5, 1: 5, 2: 5, 3: 5, 4: 5.6, 5: 6.6, 6: 7.2, 7: 7.2, 8: 7.2}                     # css px per label mm at the level's own scale
 CH = 2048                                                                                # a label file covers CH × CH px of its level
-Q = int(os.environ.get('VIEWER_Q', 80)); BOX = [int(v) for v in os.environ.get('VIEWER_BOX', '').split(',') if v]      # only tiles of these columns and rows: first,last,first,last
-def path(l, z, x, y): return f'{OUT}tiles/{l}/{z}/{x}_{y}.webp'
-def save(im, f, q=Q):
-    os.makedirs(os.path.dirname(f), exist_ok=True)
+THIN = 16                                                                                # largest difference (of 255) that may be lost
+Q = int(os.environ.get('VIEWER_Q', 48)); BOX = [int(v) for v in os.environ.get('VIEWER_BOX', '').split(',') if v]      # only tiles of these columns and rows: first,last,first,last
+def path(l, z, x, y, e='webp'): return f'{OUT}tiles/{l}/{z}/{x}_{y}.{e}'
+def where(l, z, x, y):
+    """the file of a tile, '' if there is none"""
+    return next((f for f in (path(l, z, x, y, 'avif'), path(l, z, x, y)) if os.path.exists(f)), '')
+def drop(l, z, x, y): [os.remove(f) for f in (path(l, z, x, y, 'avif'), path(l, z, x, y)) if os.path.exists(f)]
+def save(im, l, z, x, y):
+    """pictures as AVIF, see-through line layers as WebP; pictures written before stay as they are until their tile changes (type of every tile in the index: `av` in meta.js)"""
     if im.mode == 'RGBA':
         a = np.asarray(im)[..., 3]
         if not a.any(): return False
         if a.min() == 255: im = im.convert('RGB')
-    im.save(f+'.part', 'WEBP', quality=q, method=3); os.replace(f+'.part', f); return True
-def have(L, z):
+    e = 'avif' if im.mode == 'RGB' else 'webp'; f = path(l, z, x, y, e); os.makedirs(os.path.dirname(f), exist_ok=True)
+    im.save(f+'.part', 'AVIF', quality=Q, speed=8, max_threads=1) if e == 'avif' else im.save(f+'.part', 'WEBP', quality=86, method=3)
+    os.replace(f+'.part', f); o = path(l, z, x, y, 'webp' if e == 'avif' else 'avif'); os.path.exists(o) and os.remove(o); return True
+def have(L, z, e=('avif', 'webp')):
     d = f'{OUT}tiles/{L}/{z}'
-    return {tuple(int(v) for v in f[:-5].split('_')) for f in os.listdir(d) if f.endswith('.webp')} if os.path.isdir(d) else set()
+    return {tuple(int(v) for v in f[:-5].split('_')) for f in os.listdir(d) if f.endswith(e)} if os.path.isdir(d) else set()
+def bare(z):
+    """tiles left out by thin()"""
+    f = TMP+f'thin_{z}.json'; return {tuple(q) for q in json.load(open(f))} if os.path.exists(f) else set()
 def dirs():
     for n, q in SRC.items():
         for s in ('base', 'cut'):
@@ -64,12 +75,13 @@ def tiles(names):
         K = Layers(n); K.store = n == 'overview'; lift.ON = n not in lift.NOT; SLOTS = [('d', f'{s}'), ('n', f'{s}n')]+[(q, q) for q in (NET2+ARROW if n != 'overview' else ())]
         g = m['m_per_px']; z = round(math.log2(g/G0)); c = m['camera']; T = m['tile']; ox, oy = (c['u0']-U0)/g/N, (V0-c['v0'])/g/N
         assert abs(ox-round(ox)) < 1e-4 and abs(oy-round(oy)) < 1e-4 and T % N == 0, 'grid origin must be a multiple of 512 px'
-        ox, oy, k = round(ox), round(oy), T//N; b = 'b' if s == 'base' else 'c'; t0 = 0; low = have(b+'d', z-1) if n.endswith('far') else set()
+        ox, oy, k = round(ox), round(oy), T//N; b = 'b' if s == 'base' else 'c'; t0 = 0; low = have(b+'d', z-1) | bare(z-1) if n.endswith('far') else set()
         for f in sorted(glob.glob(f'{d}/{s}_*.jpg')):
             r = re.match(rf'{s}_(-?\d+)_(-?\d+)\.jpg$', os.path.basename(f))
             if not r: continue
             C, R = int(r[1]), int(r[2])
             if BOX and not (BOX[0] <= C <= BOX[1] and BOX[2] <= R <= BOX[3]): continue
+            if shutil.disk_usage(OUT).free < float(os.environ.get('VIEWER_FREE', 5))*1e9: sys.exit('stopped: too little free disk; run again to go on')
             ids = [(i, j) for j in range(k) for i in range(k)]
             if low: ids = [(i, j) for i, j in ids if not all((2*(ox+C*k+i)+e, 2*(oy+R*k+j)+h) in low for e in (0, 1) for h in (0, 1))]      # a finer picture exists
             for l, e in SLOTS:
@@ -86,8 +98,7 @@ def tiles(names):
                 elif rib: im = Image.open(e).convert('RGBA'); im = Image.fromarray(lift.ribbon(np.asarray(im))) if night and lift.ON else im
                 else: im = tube(e, bd, y, ready(n, C, R), night) or Image.new('RGBA', (T, T))
                 for i, j in ids:
-                    p = path(L, z, ox+C*k+i, oy+R*k+j)
-                    if not save(im.crop((i*N, j*N, i*N+N, j*N+N)), p, Q if im.mode == 'RGB' else 86) and os.path.exists(p): os.remove(p)
+                    if not save(im.crop((i*N, j*N, i*N+N, j*N+N)), L, z, ox+C*k+i, oy+R*k+j): drop(L, z, ox+C*k+i, oy+R*k+j)
                 mark(mk, [L], P); t0 += 1
             if n == 'overview':
                 for q in 'dn':
@@ -97,8 +108,8 @@ def tiles(names):
                     P = K.split(C, R, q == 'n')
                     for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real0', 'real1'):
                         for i, j in ids:
-                            p = path('b'+q+v, z, ox+C*k+i, oy+R*k+j); ok = v in P and save(Image.fromarray(P[v][j*N:j*N+N, i*N:i*N+N]), p, Q if v == 'l' else 86)
-                            if not ok and os.path.exists(p): os.remove(p)
+                            p = 'b'+q+v, z, ox+C*k+i, oy+R*k+j
+                            if v not in P or not save(Image.fromarray(P[v][j*N:j*N+N, i*N:i*N+N]), *p): drop(*p)
                     mark(mk, W_, P_); t0 += 1
         print(n, s, 'level', z, 'new files', t0, flush=True)
 def coarse():
@@ -112,26 +123,45 @@ def coarse():
             for l in ('d', 'n')+NET2+ARROW+tuple(v for v in WIDE if b == 'b' and z > 4 and v not in NET2):
                 L = b+l
                 for x, y in sorted(pics):
-                    p = path(L, z, x, y); mt = 0; k4 = []
+                    p = where(L, z, x, y); mt = 0; k4 = []
                     for j in (0, 1):
                         for i in (0, 1):
-                            q = path(L, z-1, 2*x+i, 2*y+j)
-                            if b == 'c' and not os.path.exists(path('cd', z-1, 2*x+i, 2*y+j)): q = path('b'+l, z-1, 2*x+i, 2*y+j)
-                            if os.path.exists(q): k4.append((i, j, q)); mt = max(mt, os.path.getmtime(q))
-                    if not k4 or (os.path.exists(p) and os.path.getmtime(p) >= mt): continue
-                    im = Image.new('RGBA', (2*N, 2*N))
+                            q = where(L, z-1, 2*x+i, 2*y+j)
+                            if b == 'c' and not where('cd', z-1, 2*x+i, 2*y+j): q = where('b'+l, z-1, 2*x+i, 2*y+j)
+                            if q: k4.append((i, j, q)); mt = max(mt, os.path.getmtime(q))
+                    if not k4 or (p and os.path.getmtime(p) >= mt): continue
+                    im = (seen('b'+l, z, x, y) if l in ('d', 'n') and len(k4) < 4 else None) or Image.new('RGBA', (2*N, 2*N))      # quarters left out by thin() or outside the finer grid
                     for i, j, q in k4: im.paste(Image.open(q).convert('RGBA'), (i*N, j*N))
-                    save(im.resize((N, N), Image.LANCZOS if l in ('d', 'n', 'dl', 'nl') else Image.BOX), p, Q if l in ('d', 'n', 'dl', 'nl') else 86)
+                    save(im.resize((N, N), Image.LANCZOS if l in ('d', 'n', 'dl', 'nl') else Image.BOX), L, z, x, y)
         print('level', z, {L: len(have(L, z)) for L in ('bd', 'cd', 'bdlines')}, flush=True)
+def seen(l, z, x, y):
+    """what the viewer shows at a place from the picture that exists there or a coarser one, twice enlarged"""
+    for k in range(NZ-z):
+        f = where(l, z+k, x >> k, y >> k); s = N/2**k; a, b = (x-(x >> k << k))*s, (y-(y >> k << k))*s
+        if f: return Image.open(f).convert('RGBA').resize((2*N, 2*N), Image.LANCZOS, box=(a, b, a+s, b+s))
+def thin():
+    """leaves out the finest pictures of open water: day and night differ from the enlarged coarser picture by less than the eye sees, and no line layer lies on them; that picture must have been made from them"""
+    from PIL import ImageFilter
+    for z in (0, 1, 2):
+        done = {tuple(q) for f in glob.glob(TMP+f'mark/bd/{z+1}_*') for q in json.load(open(f))['ids']}; T = have('bd', z)-have('cd', z); kids = {(x//2, y//2) for x, y in have('bd', z-1)} if z else set(); ln = kids.union(*(have('b'+l, z) for l in NET2+ARROW)); up = have('bd', z+1); out = bare(z)-T; n = 0
+        for x, y in sorted(T-ln):
+            if (x//2, y//2) not in up or (x//2, y//2) in done: continue
+            for l in ('bd', 'bn'):
+                f, g = where(l, z, x, y), where(l, z+1, x//2, y//2)
+                if not f or not g: break
+                a = Image.open(f).convert('RGB'); c = Image.open(g).convert('RGB').crop((x % 2*N//2, y % 2*N//2, x % 2*N//2+N//2, y % 2*N//2+N//2)).resize((N, N), Image.BILINEAR); d = np.abs(np.asarray(a, 'i2')-np.asarray(c, 'i2')).max(-1)
+                if np.percentile(d, 99.9) > THIN: break
+            else: [drop(l, z, x, y) for l in ('bd', 'bn')]; out.add((x, y)); n += 1
+        json.dump(sorted(out), open(TMP+f'thin_{z}.json', 'w')); print('level', z, 'left out', n, 'in all', len(out), 'kept', len(T)-n, flush=True)
 def windows(z):
     """label windows of a level, page m from the grid origin: whole region from level 2, blocks with pictures below"""
     if z >= 2:
         e = [v*1000 for v in EXT]; b = {2: 40000., 3: 80000.}.get(z)
         if not b: return [('all', *e)]
-        nx, ny = math.ceil((e[2]-e[0])/b), math.ceil((e[3]-e[1])/b); X, Y = np.linspace(e[0], e[2], nx+1), np.linspace(e[1], e[3], ny+1); t = N*G0*2**z; pic = {(x, y) for x, y in have('bd', z)}
+        nx, ny = math.ceil((e[2]-e[0])/b), math.ceil((e[3]-e[1])/b); X, Y = np.linspace(e[0], e[2], nx+1), np.linspace(e[1], e[3], ny+1); t = N*G0*2**z; pic = have('bd', z) | bare(z)
         full = lambda q: any(x*t < q[2] and (x+1)*t > q[0] and y*t < q[3] and (y+1)*t > q[1] for x, y in pic)          # blocks without a picture need no names
         return [q for q in ((f'{i}_{j}', *map(float, (X[i], Y[j], X[i+1], Y[j+1]))) for j in range(ny) for i in range(nx)) if full(q[1:])]
-    s = N*4*G0; cells = {(int(x*G0*2**z*N//s), int(y*G0*2**z*N//s)) for x, y in have('bd', z)}; out = []; seen = set()
+    s = N*4*G0; cells = {(int(x*G0*2**z*N//s), int(y*G0*2**z*N//s)) for x, y in have('bd', z) | bare(z)}; out = []; seen = set()
     for c in sorted(cells):
         if c in seen: continue
         st = [c]; g = []; seen.add(c)
@@ -145,24 +175,38 @@ def windows(z):
 def layer_dirs(z):
     """height maps for hiding names behind buildings: the grid nearest in scale, then the one with most tiles"""
     best = {}
-    for n, s, d, m in dirs(): best.setdefault(s, []).append((abs(math.log2(m['m_per_px']/(G0*2**z))), -len(glob.glob(d+f'/{s}_*_z.png')), d))
+    for n, s, d, m in dirs(): n.endswith('_far') or best.setdefault(s, []).append((abs(math.log2(m['m_per_px']/(G0*2**z))), -len(glob.glob(d+f'/{s}_*_z.png')), d))
     return {s: sorted(v)[0][2] for s, v in best.items()}
+def newest(ds, far, x0, y0, x1, y1):
+    """time of the youngest height map inside a window (page m from the grid origin)"""
+    from tiles import age
+    t = 0
+    for d in {*ds, *far}:
+        m = json.load(open(d+'/manifest.json')); g = m['m_per_px']*m['tile']; a, b = U0-m['camera']['u0'], m['camera']['v0']-V0
+        for f in os.scandir(d):
+            q = re.match(r'[a-z]+_(-?\d+)_(-?\d+)_z\.png$', f.name)
+            if q and (int(q[1])+1)*g > x0+a and int(q[1])*g < x1+a and (int(q[2])+1)*g > y0+b and int(q[2])*g < y1+b: t = max(t, age(f.path))
+    return t
 def labels(zs):
     for z in [z for z in range(NZ) if have('bd', z)] if zs == ['all'] else [int(z) for z in zs]:
-        g = G0*2**z; K = KPX[z]; S = g*K; o = OUT+f'labels/{z}/'; shutil.rmtree(o, ignore_errors=True); os.makedirs(o); ch = collections.defaultdict(list); sp = CH*g
+        g = G0*2**z; K = KPX[z]; S = g*K; o = OUT+f'labels/{z}/'; ch = collections.defaultdict(list); sp = CH*g
         kept = Kept(); mg = 60*S                                                               # blocks overlap by 60 mm; a label belongs to the block that holds its centre
         for n, a0, b0, a1, b1 in windows(z):
             x0, y0, x1, y1 = (a0-mg, b0-mg, a1+mg, b1+mg) if z in (2, 3) else (a0, b0, a1, b1); w = TMP+f'l{z}_{n}'; os.makedirs(w, exist_ok=True)
             X, Y = x0/S, y0/S; new = []; J = []
-            for e in (dict(modes=7), dict(modes=8, quiet=1)) if z < 5 else ({},):              # without lines and openings: only few names, as on the sheets
-                json.dump(dict(camera=dict(heading=12, phi=55, S=S, ve=1., u0=U0+x0, v0=V0-y0), size_mm=[(x1-x0)/S, (y1-y0)/S], ribbon_mm=2.4 if z < 5 else 1., grid_mm=.3, layers=layer_dirs(z), screen=1, out=w, **e), open(w+'/p.json', 'w'))
-                subprocess.run([H+'../run.sh', 'place.py', w+'/p.json'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); J += [l for l in open(w+'/labels.jsonl')]
+            far = [d for q, _, d, _ in dirs() if q == 'wall_far'] if z in (2, 3) else []; new_ = newest(layer_dirs(z).values(), far, x0, y0, x1, y1)
+            for i, e in enumerate((dict(modes=7), dict(modes=8, quiet=1)) if z < 5 else ({},)):              # without lines and openings: only few names, as on the sheets
+                got = TMP+f'blocks/{z}_{n}_{i}.jsonl'                                          # a placed block stays valid until a height map in it changes; NAMES_NEW=1 places all again
+                if os.path.exists(got) and os.path.getmtime(got) > new_ and not os.environ.get('NAMES_NEW'): J += [l for l in open(got)]; continue
+                json.dump(dict(camera=dict(heading=12, phi=55, S=S, ve=1., u0=U0+x0, v0=V0-y0), size_mm=[(x1-x0)/S, (y1-y0)/S], ribbon_mm=2.4 if z < 5 else 1., grid_mm=.3, layers=layer_dirs(z), heights=far, screen=1, out=w, **e), open(w+'/p.json', 'w'))
+                subprocess.run([H+'../run.sh', 'place.py', w+'/p.json'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); J += [l for l in open(w+'/labels.jsonl')]; os.makedirs(TMP+'blocks', exist_ok=True); shutil.copy(w+'/labels.jsonl', got+'.t'); os.replace(got+'.t', got); print('block', z, n, i, flush=True)
             for l in J:
                 q = json.loads(l)
                 if z >= 4 and (q['k'] == 'tag' or q['k'] == 'leader' and q['m'] == 4): continue                                      # direction signs only where the openings show
                 b = [round(v+d, 2) for v, d in zip(q['b'], (X, Y, X, Y))]; cx, cy = (b[0]+b[2])/2*S, (b[1]+b[3])/2*S
                 if a0 <= cx < a1 and b0 <= cy < b1 and kept.ok(q, b): new.append((q, b)); ch[int(cx//sp), int(cy//sp)].append([q['m'], q['pl'], q['k'], q['id'], b, shift(q['p'], X, Y)])
             kept.add(new); shutil.rmtree(w)
+        shutil.rmtree(o, ignore_errors=True); os.makedirs(o)
         for (cx, cy), v in ch.items(): open(o+f'{cx}_{cy}.js', 'w').write(f'LB({z},{cx},{cy},'+json.dumps(v, ensure_ascii=False, separators=(',', ':'))+')')
         json.dump(sorted(ch), open(TMP+f'labels_{z}.json', 'w')); print('labels', z, 'S', S, sum(map(len, ch.values())), 'files', len(ch), flush=True)
 class Kept:
@@ -228,21 +272,19 @@ def fonts():
 def app():
     from text import TOK
     from sheet import CREDIT, CREDIT_N, VOID
-    ix = {}
-    for L in sorted(os.listdir(OUT+'tiles')):
-        for z in range(NZ):
-            rows = collections.defaultdict(list)
-            for x, y in have(L, z): rows[y].append(x)
-            q = {}
-            for y, v in rows.items():
-                r = []
-                for x in sorted(v):
-                    if r and r[-1][1] == x-1: r[-1][1] = x
-                    else: r.append([x, x])
-                q[y] = r
-            if q: ix.setdefault(L, {})[z] = q
+    ix = {}; av = {}
+    for I, L, z, e in [(I, L, z, e) for I, e in ((ix, ('avif', 'webp')), (av, 'avif')) for L in sorted(os.listdir(OUT+'tiles')) for z in range(NZ)]:
+        rows = collections.defaultdict(list); q = {}
+        for x, y in have(L, z, e): rows[y].append(x)
+        for y, v in rows.items():
+            r = []
+            for x in sorted(v):
+                if r and r[-1][1] == x-1: r[-1][1] = x
+                else: r.append([x, x])
+            q[y] = r
+        if q: I.setdefault(L, {})[z] = q
     lb = {z: ['%d_%d' % tuple(c) for c in json.load(open(TMP+f'labels_{z}.json'))] for z in range(NZ) if os.path.isdir(OUT+f'labels/{z}') and os.path.exists(TMP+f'labels_{z}.json')}
-    M = dict(n=N, g0=G0, nz=NZ, ext=[v*1000 for v in EXT], kpx=KPX, ch=CH, tok=TOK, credit=' · '.join(CREDIT), creditn=CREDIT_N, void=VOID, ix=ix, lb=lb)
+    M = dict(n=N, g0=G0, nz=NZ, ext=[v*1000 for v in EXT], kpx=KPX, ch=CH, tok=TOK, credit=' · '.join(CREDIT), creditn=CREDIT_N, void=VOID, ix=ix, av=av, lb=lb)
     open(OUT+'data/meta.js', 'w').write('M='+json.dumps(M, ensure_ascii=False, separators=(',', ':')))
     for f in ('index.html', 'app.js', 'style.css'): shutil.copy(H+f, OUT+f)
     n = b = 0
@@ -252,4 +294,4 @@ def app():
 if __name__ == '__main__':
     a = sys.argv[1]
     if a in ('tiles', 'labels'): dict(tiles=tiles, labels=labels)[a](sys.argv[2:])
-    else: dict(coarse=coarse, stations=stations, fonts=fonts, app=app)[a]()
+    else: dict(coarse=coarse, thin=thin, stations=stations, fonts=fonts, app=app)[a]()

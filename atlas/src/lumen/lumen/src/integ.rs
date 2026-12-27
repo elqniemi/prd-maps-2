@@ -57,7 +57,7 @@ impl<'a> Ctx<'a> {
             if !b.delta || h.t > 300.0 { let (tr, ins) = self.sky.haze(o.z, d, h.t); sum += self.cl(thr * ins); thr *= tr }
             foot += h.t * spread; let s = surface(sc, &self.wv, &h, o, d, self.day, foot.max(h.t * 0.02), r.d2()); let v = -d; let fr = Self::fr(&s, v);
             if s.em.maxc() > 0.0 { // lights that are also sampled explicitly: the reflected ray and the light sample share the work by their densities
-                let k = if !s.lit || b.delta { 1.0 } else if !b.spec { 0.0 } else if let (Some(p), Some(&i)) = (&mut pk, sc.tree.of.get(&sc.light_id(&h))) { let q = &sc.tree.l[i as usize]; let ar = q.a.cross(q.b).len() * if q.kind == 5 { 0.5 } else { 4.0 }; let w = s.p - p.p; let c = q.n.dot(d).abs().max(1e-4); let pl = p.prob(i) * w.dot(w) / (c * ar).max(1e-9); b.pb * b.pb / (b.pb * b.pb + pl * pl).max(1e-30) } else { 1.0 };
+                let k = if !s.lit || b.delta { 1.0 } else if !b.spec { 0.0 } else if let (Some(p), Some(&i)) = (&mut pk, sc.tree.of.get(&sc.light_id(&h, s.p))) { let q = &sc.tree.l[i as usize]; let ar = q.a.cross(q.b).len() * if q.kind == 5 { 0.5 } else { 4.0 }; let w = s.p - p.p; let c = q.n.dot(d).abs().max(1e-4); let pl = p.prob(i) * w.dot(w) / (c * ar).max(1e-9); b.pb * b.pb / (b.pb * b.pb + pl * pl).max(1e-30) } else { 1.0 };
                 if k > 0.0 { sum += self.cl(thr * if s.delta { s.em * (1.0 - fr) } else { s.em } * k) } }
             // what follows is reflected light: computed with a probability after its possible share in the pixel
             let kd = s.alb * (1.0 - fr); let al = kd.lum(); if self.rr > 0.0 { let q = (thr.lum() * (al + fr) * self.rr).clamp(0.10, 1.0); if q < 1.0 { if r.f() >= q { break } thr *= 1.0 / q } }

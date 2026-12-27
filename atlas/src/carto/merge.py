@@ -4,6 +4,14 @@ from pypdf import PdfWriter, PdfReader
 from pypdf.generic import RectangleObject
 MARK, BLEED = 10*72/25.4, 3*72/25.4                  # as in sheet.py
 d = sys.argv[1].rstrip('/'); lim = float(sys.argv[2] if len(sys.argv) > 2 else 190)*1e6; F = sorted(glob.glob(d+'/*_[A-P][0-9]*.pdf'), key=lambda f: (f.rsplit('_', 1)[1][0], int(re.search(r'(\d+)\.pdf$', f)[1]))); G = [[]]; tot = sum(map(os.path.getsize, F)); n = int(tot//(lim*.97))+1
+def stop(e): sys.exit(f'merge.py: {e} in {d}; nothing written')
+F or stop('no pages'); glob.glob(d+'/*.part') and stop('an unfinished page (.part)')
+N = {(m[1], int(m[2])) for m in (re.search(r'_([A-P])(\d+)\.pdf$', f) for f in F)}; Q = os.path.basename(d).replace('panels_', '')
+if len(sys.argv) < 4:                                  # a whole edition: columns × rows of the sheet; PART: a section of the wall, any full rectangle
+    from sheet import C, Sheet
+    s = Sheet(max((k for k in C if Q.startswith(k+'_')), key=len)); c, r = (2, 2) if s.nc*s.nr == 1 else (s.nc, s.nr)
+else: c, r = max(b for _, b in N)-min(b for _, b in N)+1, len({a for a, _ in N})
+len(N) == len(F) == c*r or stop(f'{len(F)} pages instead of {c} × {r}')
 while True:                                            # even parts
     G = [[]]; cap = tot/n*1.12
     for f in F:

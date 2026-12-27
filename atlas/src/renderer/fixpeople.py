@@ -1,6 +1,6 @@
 """Figures of the opened stations that stand beside their floor.
 python3 fixpeople.py --find LOG[,LOG...]   reads the support check (lines `SUP person`, src/renderer/src/support.rs), tests every place
-    against the triangles of the station and adds those with no floor within 5 cm of the centre to figures.json (station, x, y, z)
+    against the triangles of the station and adds those with no drawn floor (not the closed passages, part 13) within 5 cm of the centre to figures.json (station, x, y, z)
 python3 fixpeople.py --apply MESH_DIR      takes the figures of figures.json out of the copies there; runs at the end of snapshot.py
 data/stations stays as it is."""
 import sys, json, glob, os, numpy as np, shapely
@@ -20,7 +20,7 @@ if sys.argv[1] == '--find':
         if not P: continue
         d = np.load(f[:-9]+'.npz')
         if not (d['part'] == 7).any(): continue
-        b = bodies(d); t = d['v'][d['f']].astype(float); c = t.mean(1); m = np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]); flat = (d['part'] != 7) & (abs(m[:, 2]) > .7*np.linalg.norm(m, axis=1)+1e-9)
+        b = bodies(d); t = d['v'][d['f']].astype(float); c = t.mean(1); m = np.cross(t[:, 1]-t[:, 0], t[:, 2]-t[:, 0]); flat = (d['part'] != 7) & (d['part'] != 13) & (abs(m[:, 2]) > .7*np.linalg.norm(m, axis=1)+1e-9)
         for x, y, z in sorted(P):
             if not at(b, x, y, z).any(): continue
             w = flat & (abs(t[:, :, 2].mean(1)-z) < .45) & (np.hypot(c[:, 0]-x, c[:, 1]-y) < 80); e = shapely.distance(shapely.polygons(t[w][:, :, :2]), shapely.Point(x, y)).min() if w.any() else 99.

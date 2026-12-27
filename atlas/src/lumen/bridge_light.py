@@ -43,7 +43,8 @@ def relight(slug,P,f,m,ti,em,zat):
         foot=float(max(zat(np.array([ax[0]*sc+nn[0]*np.median(vv)]),np.array([ax[1]*sc+nn[1]*np.median(vv)]))[0],2.))+2.
         L=legs(d0+.10*H,d0+.22*H) or legs(d0+3,d0+.3*H)
         if len(L)>3: L=[min(L,key=lambda a:a[2]),max(L,key=lambda a:a[3])]
-        E=.72
+        E=.52 if slug=='hk_tsing_ma_bridge' else .72
+        if slug=='hk_tsing_ma_bridge': H-=19.     # the light runs out below the saddle housings: their sides lean outwards and would shine like discs
         for a0,a1,b0,b1 in L:
             for sg in(-1,1): flood(((a1 if sg>0 else a0)+sg*9.,(b0+b1)/2),d0+1.5,(-sg,0),9.,H,b1-b0+4,E); flood(((a0+a1)/2,(b1 if sg>0 else b0)+sg*7.),d0+1.5,(0,-sg),7.,H,a1-a0+4,E)
         if len(L)>1:

@@ -94,3 +94,60 @@ def roofs(T,C,O,pm,obox,rng=260.):
         if p is not None: put(p,2.6,(.035,.035,2.6),gr); [put(p,h,(.45,.015,.015),gr) for h in(4.2,4.6,5.)]
     if B: q=np.array(B,float); obox(q[:,:3],q[:,3:6],q[:,6],q[:,7],q[:,8].astype(int))
     return nr,len(B)
+def podiums(T,B,C,pm,obox,rng=2600.,lo=7.,hi=62.):
+    """plant and skylights on the large flat podium roofs of landmark models that come without any (rule, q 3): glazed ridge lights in rows, air handlers with ducts, cooling towers, low screens, walkways.
+    B: (slug, x0, y0, x1, y1, level of the foot) of the models in scene metres. Only on cells of a 1 m grid whose highest surface is one flat level; places that carry anything already stay free."""
+    from scipy.ndimage import distance_transform_edt,label; from meshes import hx
+    lt=pm(hx(0xc8cac7),seed=8); gr=pm(hx(0x9a9f9f),seed=8); dk=pm(hx(0x606668),seed=8); gl=pm(hx(0x27424a),m=1); wk=pm(hx(0xb4b0a6),seed=8); O=[]; na=0
+    B=[b for b in B if np.hypot((b[1]+b[3])/2-C[0],(b[2]+b[4])/2-C[1])<rng and (b[3]-b[1])*(b[4]-b[2])>2500]; W=[[] for _ in B]
+    for s in range(0,len(T),2000000):
+        q=np.asarray(T[s:s+2000000]); a0,a1=q[...,:2].min(1),q[...,:2].max(1)
+        for w,b in zip(W,B):
+            m=(a0[:,0]<b[3])&(a1[:,0]>b[1])&(a0[:,1]<b[4])&(a1[:,1]>b[2])&(q[...,2].max(1)>b[5]+lo-3)
+            if m.any(): w.append(q[m].astype('f8'))
+    for w,b in zip(W,B):
+        if not w: continue
+        t=np.concatenate(w); n=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); f=np.abs(n[:,2])/np.maximum(np.linalg.norm(n,axis=1),1e-9); x0,y0=b[1],b[2]; nx,ny=int(b[3]-x0)+1,int(b[4]-y0)+1; Z=np.full((ny,nx),-1e3); X=x0+np.arange(nx)+.5; Y=y0+np.arange(ny)+.5; bad=np.zeros((ny,nx),bool)
+        for q in t[f<=.985]: # walls, parapets, slopes: their cells are not free
+            m=max(2,int(np.ptp(q[:,:2],0).max()*2)+1); u=np.linspace(0,1,min(m,400)); 
+            for i in range(3): p=q[i]+(q[(i+1)%3]-q[i])*u[:,None]; j=((p[:,1]-y0)).astype(int); k=((p[:,0]-x0)).astype(int); o=(j>=0)&(j<ny)&(k>=0)&(k<nx); bad[j[o],k[o]]=True; np.maximum.at(Z,(j[o],k[o]),p[o,2])
+        for q in t[f>.985]:
+            i0,i1=np.searchsorted(X,[q[:,0].min(),q[:,0].max()]); j0,j1=np.searchsorted(Y,[q[:,1].min(),q[:,1].max()])
+            if i1<=i0 or j1<=j0: continue
+            px,py=np.meshgrid(X[i0:i1],Y[j0:j1]); d=[(q[(e+1)%3,0]-q[e,0])*(py-q[e,1])-(q[(e+1)%3,1]-q[e,1])*(px-q[e,0]) for e in range(3)]; ins=((d[0]>=0)&(d[1]>=0)&(d[2]>=0))|((d[0]<=0)&(d[1]<=0)&(d[2]<=0)); w_=Z[j0:j1,i0:i1]; w_[ins]=np.maximum(w_[ins],q[:,2].max())
+        R=np.where((Z>b[5]+lo)&(Z<b[5]+hi),np.round(Z*4),-9999).astype(int); u,c=np.unique(R[R>-9999],return_counts=True)
+        for z_ in u[c>1200]:
+            F=(np.abs(R-z_)<=1); lb,m=label(F); cn=np.bincount(lb.ravel()); fr=np.zeros_like(F)
+            for l in np.nonzero(cn>1200)[0]:
+                if l==0: continue
+                P=lb==l; z=np.median(Z[P]); free=P&~bad; clut=1-free[P].mean(); 
+                if clut>.30: continue                                        # this roof already carries its own plant
+                na+=1; rn=np.random.default_rng(int(abs(x0*7+y0*13+z_))%2**31); j,k=np.nonzero(P); q=np.c_[X[k],Y[j]]; e=np.linalg.eigh(np.cov((q-q.mean(0)).T))[1][:,1]; v=np.array([-e[1],e[0]]); G=np.pad(free,1)
+                def spot(r,edge=2.5):
+                    dt=distance_transform_edt(G)[1:-1,1:-1]; o=np.argwhere(dt>r+edge)
+                    if not len(o): return None
+                    j,k=o[rn.integers(len(o))]; G[1:-1,1:-1][np.hypot(X[None]-X[k],Y[:,None]-Y[j])<r+2]=False; return np.array([X[k],Y[j]])
+                def put(p,h,s,m_,c_=0): a_=v if c_ else e; O.append((p[0],p[1],z+h,*s,*a_,m_))
+                A=len(q)
+                for _ in range(int(np.clip(A/3500,0,5))):            # field of ridge lights
+                    p=spot(11.)
+                    if p is None: break
+                    for i in range(-2,3): put(p+v*i*3.6,.35,(8.,1.05,.35),lt); put(p+v*i*3.6,.80,(7.8,.75,.16),gl); put(p+v*i*3.6,1.02,(7.8,.30,.10),gl)
+                for _ in range(int(np.clip(A/1100,1,26))):           # air handlers with duct and small fans
+                    p=spot(6.)
+                    if p is None: break
+                    l=rn.uniform(2.4,4.2); put(p,1.25,(l,1.25,1.0),[lt,gr][int(rn.integers(2))]); put(p,.12,(l+.3,1.4,.12),dk); put(p+e*(l+1.6),1.1,(1.6,.45,.42),gr); put(p+e*(l+3.),.75,(.45,.45,.75),gr); [put(p+e*q_,2.33,(.55,.55,.10),dk) for q_ in np.arange(-l+1.,l-.6,1.6)]; put(p+v*2.4,.3,(l+1.5,.07,.07),gr); put(p+v*2.65,.3,(l+1.5,.07,.07),gr)
+                for _ in range(int(np.clip(A/2600,0,6))):            # row of cooling towers behind a low screen
+                    p=spot(8.)
+                    if p is None: break
+                    for i in range(-2,3): put(p+e*i*2.7,1.7,(1.2,1.5,1.7),gr); put(p+e*i*2.7,3.5,(.85,.85,.12),dk)
+                    put(p-v*2.7,1.6,(7.4,.06,1.5),lt); put(p+v*2.7,1.6,(7.4,.06,1.5),lt)
+                for _ in range(int(np.clip(A/900,1,18))):            # small fans and hatches
+                    p=spot(1.6,1.2)
+                    if p is None: break
+                    put(p,.45,(.5,.5,.45),gr); put(p,.95,(.65,.65,.08),dk)
+                for _ in range(int(np.clip(A/3000,1,5))): 
+                    p=spot(3.,1.)
+                    if p is not None: put(p,.03,(3.,.5,.03),wk)
+    if O: q=np.array(O,float); obox(q[:,:3],q[:,3:6],q[:,6],q[:,7],q[:,8].astype(int))
+    return na,len(O)

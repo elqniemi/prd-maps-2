@@ -33,19 +33,22 @@ def seacut(G,C,S,H,L,N):
     if not len(k): return G,C,S,H,L,N
     a0=shapely.area(G[k]); R_=shapely.difference(G[k],sea); P,j=shapely.get_parts(R_,return_index=True); m=(shapely.get_type_id(P)==3)&(shapely.area(P)>np.maximum(100,.02*a0[j])); P,j=P[m],k[j[m]]; o=np.ones(len(G),bool); o[k]=False; ix=np.r_[np.nonzero(o)[0],j]
     say('areas cut by new sea',len(k),'left',len(j),'ha removed',round((a0.sum()-shapely.area(P).sum())/1e4,1)); return np.concatenate([G[o],P]),C[ix],S[ix],H[ix],L[ix],[N[i] for i in ix]
+def listed_platforms(): return {d['id']*2+(d['kind']=='r') for d in json.load(open(A+'/data/stations/underground_platforms.json'))}
 def areas():
+    UP=listed_platforms(); B_=[]
     G=[];C=[];S=[];H=[];L=[];N=[]; f=pq.ParquetFile(R+'areas.parquet'); clip=shapely.box(X0,Y0,X1,Y1)
     for b in f.iter_batches(batch_size=60000):
         tg=[json.loads(t) for t in b['tags'].to_pylist()]; k=b['k'].to_pylist(); c=np.array([area_class(a,t) for a,t in zip(k,tg)],'u1'); ix=np.nonzero(c)[0]
         g=shapely.from_wkb(np.array(b['geom'].take(pa.array(ix)).to_pylist(),object)); g=shapely.simplify(g,0.4); v=~shapely.is_valid(g); g[v]=shapely.make_valid(g[v],method='structure',keep_collapsed=False) if v.any() else g[v]
         bd=shapely.bounds(g); o=(bd[:,0]<X0)|(bd[:,1]<Y0)|(bd[:,2]>X1)|(bd[:,3]>Y1); g[o]=shapely.intersection(g[o],clip) if o.any() else g[o]
-        P,j=shapely.get_parts(g,return_index=True); m=(shapely.get_type_id(P)==3)&(shapely.area(P)>3); P,j=P[m],ix[j[m]]; G.append(P);C.append(c[j]); ids=b['id'].to_numpy(); S.append(ids[j])
+        P,j=shapely.get_parts(g,return_index=True); m=(shapely.get_type_id(P)==3)&(shapely.area(P)>3); P,j=P[m],ix[j[m]]; G.append(P);C.append(c[j]); ids=b['id'].to_numpy(); S.append(ids[j]); B_+=[int(ids[z]) for z in ix if c[z]==51 and platform_below(int(ids[z]),tg[z],UP)]
         hh=np.array([num(t.get('height') or t.get('building:height')) if ci in(47,11) else np.nan for t,ci in zip(tg,c)]); H.append(hh[j]);L.append(np.array([layer(t) for t in tg])[j]);N+= [(tg[z].get('name'),tg[z].get('name:en')) for z in j]
     G=np.concatenate(G);C=np.concatenate(C);S=np.concatenate(S);H=np.concatenate(H);L=np.concatenate(L); G,C,S,H,L,N=seacut(G,C,S,H,L,N); a=shapely.area(G); pr=np.array([AR[c][2] if c in AR else 0 for c in range(256)])[C]
     m=(C==47)&~np.isfinite(H); H[m]=np.clip(0.55*np.sqrt(a[m]),5,18); o=np.lexsort((-a,pr)); G,C,S,H,L,a,pr=[z[o] for z in(G,C,S,H,L,a,pr)]
     G=shapely.orient_polygons(G,exterior_cw=False); _,co,(o1,o2)=shapely.to_ragged_array(G); rc=np.diff(o1)-1; keep=np.ones(len(co),bool); keep[o1[1:]-1]=False
     I=np.zeros(len(G),AIT); b=shapely.bounds(G); I['x0'],I['y0'],I['x1'],I['y1']=b.T; I['ring0']=o2[:-1]; I['nring']=np.minimum(np.diff(o2),65535); I['cls']=C; I['pr']=pr; I['area']=a; I['h']=np.nan_to_num(H); I['layer']=L; I['seed']=(S*2654435761)&0xffffffff; I['q']=1
     for k,c in AR_FIX.items(): m=S==k; I['cls'][m]=c; I['pr'][m]=AR[c][2]
+    I['cls'][(I['cls']==51)&np.isin(S,B_)]=0   # platforms of underground stations
     save('ar_verts.npy',co[keep].astype('f4')); save('ar_rings.npy',np.column_stack([np.r_[0,np.cumsum(rc)[:-1]],rc]).astype('u4')); save('ar_items.npy',I); tileindex(I,'ar')
     k=[z for z,i in enumerate(o) if N[i][0]]; pq.write_table(pa.table(dict(i=pa.array(k,pa.uint32()),osm_area_id=pa.array(S[k]),name=[N[o[z]][0] for z in k],name_en=[N[o[z]][1] for z in k])),D+'ar_names.parquet',compression='zstd')
     say('areas',len(I)); u,n=np.unique(C,return_counts=True); print({AR[x][0]:int(y) for x,y in zip(u,n)})

@@ -68,7 +68,7 @@ def street(c):
         if L<3 or g.distance(shapely.Point(*C))>ped: continue
         s=np.arange(1.,L,2.); p=np.array([q.coords[0] for q in shapely.line_interpolate_point(g,s)]); q=np.array([q.coords[0] for q in shapely.line_interpolate_point(g,np.minimum(s+.4,L))])-np.array([q.coords[0] for q in shapely.line_interpolate_point(g,np.maximum(s-.4,0))]); q/=np.maximum(np.hypot(*q.T),1e-3)[:,None]; o=np.stack([-q[:,1],q[:,0]],1); v=float(c['vat'](p[:1,0],p[:1,1])[0]); D=np.hypot(*(p-C).T)
         if k in(8,10,7,6,5,4,3,17):
-            den=np.clip(v/70,.05,1.4)*{8:.16,10:.05,7:.03,6:.05,5:.07,4:.08,3:.09,17:.03}[k]*(1.5 if c['left'] else 1.)*L*V.get('crowd',1.); m=rn.poisson(den)
+            den=np.clip(v/70,V.get('parkcrowd',.05) if k in(8,10) else .05,1.4)*{8:.16,10:.05,7:.03,6:.05,5:.07,4:.08,3:.09,17:.03}[k]*(1.5 if c['left'] else 1.)*L*V.get('crowd',1.); m=rn.poisson(den)
             if m:
                 j=rn.integers(0,len(s),m); t=(rn.random(m)*2-1)*max(w-.4,.5) if k in(8,10) else np.where(rn.random(m)<.5,-1,1)*(w+.9+rn.random(m)*2.4); Q=p[j]+o[j]*t[:,None]+q[j]*(rn.random((m,1))*2-1); pe.append(np.c_[Q,np.arctan2(q[j,1],q[j,0])+np.where(rn.random(m)<.5,0,np.pi)+rn.normal(size=m)*.25])
         if k in(8,10) or (HK and LH[i]>128): continue
