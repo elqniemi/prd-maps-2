@@ -40,8 +40,8 @@ const FW = {B: 700, M: 500, R: 400}, FC = {}, col = c => M.tok[c] ? M.tok[c][V.n
 const font = (s, w, reg) => FC[s+w+reg] ??= `${FW[w]} ${s}px ${reg ? 'HK' : 'SC'}`;
 function halo(P) {
   for (const p of P) {
-    if (p[0] === 't' && p[8]) { cx.font = font(p[3], p[4], p[5]); cx.strokeStyle = col(p[9]); cx.lineWidth = 2*p[8]; cx.strokeText(p[6], p[1], p[2]); }
-    else if (p[0] === 'g' && p[6]) { cx.font = font(p[1], p[2], p[3]); cx.strokeStyle = col(p[7]); cx.lineWidth = 2*p[6]; along(p, 'strokeText'); }
+    if (p[0] === 't' && p[8]) { cx.font = font(p[3], p[4], p[5]); cx.strokeStyle = col(p[9]); cx.lineWidth = 2*p[8]; cx.strokeText(p[6], p[1], p[2]); if (p[3] > 8) { cx.fillStyle = cx.strokeStyle; cx.fillText(p[6], p[1], p[2]); } }
+    else if (p[0] === 'g' && p[6]) { cx.font = font(p[1], p[2], p[3]); cx.strokeStyle = col(p[7]); cx.lineWidth = 2*p[6]; along(p, 'strokeText'); if (p[1] > 8) { cx.fillStyle = cx.strokeStyle; along(p, 'fillText'); } }
   }
 }
 function along(p, f) { let i = 0; for (const c of p[4]) { const [x, y, a] = p[8][i++] || []; if (c === ' ' || x === undefined) continue; cx.save(); cx.translate(x, y); cx.rotate(a); cx[f](c, 0, 0); cx.restore(); } }

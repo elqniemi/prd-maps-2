@@ -6,13 +6,17 @@ def c4(c, night):
 def draw(cv, items, night=0):
     """items: iterable of primitive lists, already filtered; canvas unit = mm, y down. All halos first, so that no halo covers another text."""
     P = lambda c, w=0, dash=None: skia.Paint(AntiAlias=True, Color=c4(c, night), **(dict(Style=skia.Paint.kStroke_Style, StrokeWidth=w, StrokeJoin=skia.Paint.kRound_Join, StrokeCap=skia.Paint.kButt_Cap if dash else skia.Paint.kRound_Cap) if w else {}), **(dict(PathEffect=skia.DashPathEffect.Make(dash, 0)) if dash else {}))
+    def H(c, w, s):
+        p = P(c, w)
+        if s > 8 and p.getAlphaf() < 1: p.setStyle(skia.Paint.kStrokeAndFill_Style)      # large translucent letters: the halo fills the inside too, or its inner edge shows through
+        return p
     items = list(items)                                            # halos at type size 10, scaled, stroke in steps of 1/2: in a PDF all sizes then share the outlines
     for ps in items:
         for p in ps:
             if p[0] == 't' and p[8]:
-                _, x, y, s, w, reg, t, c, hw, hc = p[:10]; cv.save(); cv.translate(x, y); cv.scale(s/10, s/10); cv.drawString(t, 0, 0, font(reg, w, 10.), P(hc, max(round(40*hw/s)/2, .5))); cv.restore()
+                _, x, y, s, w, reg, t, c, hw, hc = p[:10]; cv.save(); cv.translate(x, y); cv.scale(s/10, s/10); cv.drawString(t, 0, 0, font(reg, w, 10.), H(hc, max(round(40*hw/s)/2, .5), s)); cv.restore()
             elif p[0] == 'g' and p[6]:
-                _, s, w, reg, t, c, hw, hc, xy = p; e = 10/s; b = skia.TextBlob.MakeFromRSXform(t, [skia.RSXform(math.cos(a), math.sin(a), x*e, y*e) for x, y, a in xy], font(reg, w, 10.)); cv.save(); cv.scale(1/e, 1/e); cv.drawTextBlob(b, 0, 0, P(hc, max(round(40*hw/s)/2, .5))); cv.restore()
+                _, s, w, reg, t, c, hw, hc, xy = p; e = 10/s; b = skia.TextBlob.MakeFromRSXform(t, [skia.RSXform(math.cos(a), math.sin(a), x*e, y*e) for x, y, a in xy], font(reg, w, 10.)); cv.save(); cv.scale(1/e, 1/e); cv.drawTextBlob(b, 0, 0, H(hc, max(round(40*hw/s)/2, .5), s)); cv.restore()
     for ps in items:
         for p in ps:
             k = p[0]

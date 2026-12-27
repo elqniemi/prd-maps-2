@@ -88,13 +88,13 @@ Close to the camera (500 m) the Hong Kong tram is a detailed double-decker (8.95
 
 ## What is decoration by rule, not survey
 Vehicles, pedestrians, trains, ships, container stacks (on mapped yards), pond banks and aerators (on mapped ponds), rice fields (on landcover classes; plots, colours and growth are invented), bamboo,
-railing. The large screen in `hk_causeway_bay` hangs where the official 3D model has the housing of the real screen (about 73 x 14 m); its picture is invented and abstract. Night emission of the landmark models: q 2 (extent and level assumed).
+railing. The large screen in `hk_causeway_bay` hangs where the official 3D model has the housing of the real screen (73.2 x 14.5 m, lower edge 18.0 m, upper edge 32.5 m, 1 m in front of the wall); its content is not known, so it shows a calm even glow. The closed wall above and beside it has a weak stray light by rule (q 3). The names on the shop signs are real for the building or shop (OpenStreetMap, Overture) and the projecting panels have the place and size of the register of the Buildings Department (q 1); which name hangs on which panel is by rule (q 3). The light bands of the HSBC building run along the lower chords of its five trusses, read from the model; colour and strength by rule (q 2). Night emission of the landmark models: q 2 (extent and level assumed).
 
 - Tsing Ma Bridge: tower legs, cross beams and tower heads have one plain light grey concrete instead of the official photograph (teal on almost half of the west tower); see `src/landmarks_hk/tsing_ma_clean.py`. The night light of cable bridges is described in `docs/lumen.md`.
 - Pictures over 1000 px use one slot per view for scene, day and night.
 
 ### Fronts from own observation: only in their own view
-Light fronts, boards, names and lamps read from a photo (`src/lumen/fronts.json`, field `cam`) were placed along one line of sight: direction is right, depth is not certain. They are therefore drawn only in the view they were read for; the Braemar pictures share one standpoint. All other views take signs and boards from the mapped table, the official photographs and models, or the documented list of harbour signs. The media wall of M+ stays in all views (`fronts_rule.json`).
+Light fronts, boards, names and lamps read from a photo (`src/lumen/fronts.json`, field `cam`) were placed along one line of sight: direction is right, depth is not certain. They are therefore drawn only in the view they were read for; the Braemar pictures share one standpoint. All other views take signs and boards from the mapped table, the official photographs and models, or the documented list of harbour signs. The media wall of M+ (`fronts_rule.json`; the wall is real, 109.6 x 64.6 m, its picture is by rule: a dim field in white and pale blue) is in all views; the body around it has a trace of street light, because from the Peak the lit wall alone looked like a floating panel.
 
 Checks before every final:
 - `src/views/board_check.py <view> <scene>`: framed boards must have all posts on a flat roof, or a wall within 2.5 m.
@@ -103,10 +103,10 @@ Checks before every final:
 - The whole picture is looked over at 100 % in strips.
 
 ## Status
-27 December 2026, 07:10 UTC.
+27 December 2026, 11:30 UTC.
 - Finished and accepted: hk_braemar_wide, hk_braemar_hill (dusk and night), sz_st_regis, hk_mongkok (day and night).
-- Finished, handed over: hk_tst_promenade day. Night of the same scene is being traced.
-- Next, in this order: hk_peak_front (10,000 px, night then day), hk_causeway_bay night, hk_west_kowloon, hk_kwun_tong_b, sz_futian_aerial, sz_houhai, gz_haixinsha and gz_canton_tower night, mo_peninsula and mo_cotai night, hk_tsing_ma (again), hk_che_kung_viaduct night.
+- Finished: hk_tst_promenade day and night, hk_mongkok day and night, hk_braemar_hill (dusk and night), hk_braemar_wide night, sz_st_regis night. hk_peak_front night (10,000 px). hk_causeway_bay night is being traced.
+- Next, in this order: hk_peak_front day (10,000 px), hk_west_kowloon, hk_kwun_tong_b, sz_futian_aerial, sz_houhai, gz_haixinsha and gz_canton_tower night, mo_peninsula and mo_cotai night, hk_tsing_ma (again), hk_che_kung_viaduct night.
 - Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, sz_lianhuashan, sz_luohu, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping.
 - To be decided: pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
 - Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).

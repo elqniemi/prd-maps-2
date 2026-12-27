@@ -58,6 +58,9 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Crossings (`crossings()` in `build_scene.py`): yellow bars of the survey, elsewhere the box of the mapped crossing. People walk across there, no vehicle stands there. Between two opposing carriageways nobody walks, except a few on a refuge island at a crossing.
 - Curved walls (`walldir.py bays`): a chain of narrow facets that turns step by step is cut into bays of about 3 m, one window each. The division is a rule (q 3), the wall itself is from the official model. The wall is shaded as a true curve, not facet by facet; small round corners without windows as well.
 - Near official walls carry fine detail by rule (q 3): mosaic joints, floor lines, stains, drain pipes, window cages, laundry racks.
+- Solid relief on near official walls (`relief.py`, camera key `relief` = range in metres, rule q 3): concrete hoods, floor ledges, window frames and cages, balconies with parapets, drain pipes, metal awnings, on the
+  windows that the tracer draws. A part stands only where the wall is really there and never in front of a sign. The walls are from the official model, these parts are not measured.
+- Storeys of flat official walls start at the foot of the wall or above its shop storeys and end below its top (`relief.anchor`), so that no window is cut. Storey height 2.85 m by rule (q 3).
 - Mosaic joints (45 mm) are uneven in tone and fade out where a tile covers less than about 3 pixels.
 - Name plates that the survey places in a railing stand 0.32 m clear of it, on their own side or on the side of the camera.
 - Names that the picture edge, a neighbouring house or a larger board would cut are left out as a whole. Names that consist only of "Branch", "Shop", "Store" or "Office" are not lettered.
@@ -96,6 +99,7 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 
 ### Buoys and harbour lights (`seamarks.py`)
 `data/derived/seamarks.parquet`: 2723 marks from the seamark tags of OpenStreetMap with place, kind, body and top mark, colours and light colour (`python3 src/lumen/seamarks.py` writes it again). Place, shape and colour are q 1; the sizes of the bodies are by rule (q 3), and marks without a light in the map stay dark. All lights stand still at their full level, because a picture cannot blink.
+Bodies of the buoys, ferries, barge and junk come from `vessels.py` (built by rule after the usual types, q 3), all with their waterline on the water level of the scene. Lamps on decks are lights of their own and turn with the vessel.
 
 ### Convention and Exhibition Centre
 The glass front of the official model has no light of its own. Rooms behind it are drawn by rule: storeys of 9 m, columns, rows of lamps, upright fins every 1.5 m, crossbars every 2.25 m, warmer below. The shells have only a weak light along their rim. Outline and shape are the official model; light level q 3.
@@ -118,6 +122,11 @@ Grassland of the land cover on hillsides is rough grass (class 12: tufts, dry st
 
 ### Ground classes
 Areas are painted by their priority `pr`; rows added later stand at the end of the table. Classes 60 and 62 (dike ground, verges between ponds) are grass with bare soil, 61 (yards) worn concrete slabs. Classes 13, 27, 34-38, 40, 42, 43, 45, 47, 49, 50, 52 and 54 keep the colour of the land-cover map. Any other class without a material is named in the log ("GROUND CLASSES WITHOUT A MATERIAL").
+
+### Large signs seen straight on
+Camera key `signcap`: upper limit of the light of large letters and boards seen directly from the camera, so that colour and text stay readable; mirrors in water, glass and asphalt keep the full strength.
+Camera key `boardmax` (m2, together with `boardnear`, normally 400 m): panels of the building register larger than this, and panels above 6 m2 without a proven name, are left out near the camera.
+Wet asphalt has puddles and drying strips (rule q 3). Camera key `wallfall` [height, rest]: the light of a shopping street on the walls falls off above the shop floors.
 
 ### Far boards
 Key `farboards` (m): beyond this distance names of shops and offices are at most 2.6 m high (free letters 1.8 m, upright boards 7 m), and boards whose text is unknown are left out. Signs on roofs and towers from own observation or from the harbour list keep their size.
@@ -195,6 +204,26 @@ Single measurements on a shared machine with changing load; no series, no contro
 - Harbour signs, façade and weathering ideas: the project `generated-hk-twin-game` (docs/hktwin.md); no artwork taken over.
 - Hong Kong street survey: Highways Department, Transport Department, Lands Department, Leisure and Cultural Services Department (HKSAR), as processed in docs/ground.md.
 
+## Shops, signs and walls: rules used in every scene (27 Dec 2026)
+- `src/lumen/noshop.py` -> `data/derived/noshop.parquet`: 44,558 mapped areas from OpenStreetMap, of these 1,707 shopping centres and department stores (reason `mall`), the rest government, courts, police, fire, military, religious houses, schools, hospitals, museums, libraries, theatres, monuments, detached houses. In the latter no building gets shop fronts by rule. Outlines are widened by 3 m, large ones by 7 m, because models reach beyond the mapped outline. `GROUNDS` holds grounds with several houses (Government House). The scene log lists the names concerned. Limit: a building that is mapped without any use still gets shops if it stands on a street like its neighbours; some listed monuments do have shops on the ground floor and now show plain windows.
+- Rows with the reason `utility` (3,968): ventilation buildings, substations, power stations, pumping, water and sewage works, by tag or by name. They get no rooms and no shops in any scene: plain cladding with fields of louvres by rule (q 3, `louvres` in `surf.rs`), light only from the street. Grounds over 40 ha are not used, because they hold other buildings too. The two buildings in the Art Park of West Kowloon are the ventilation buildings of the Western Harbour Crossing (22.2998 N, 114.1552 E) and of the MTR (22.2990 N, 114.1578 E).
+- Theatres (OSM `amenity=theatre` or `building=theatre`) without a model of their own get plain walls and no lit rooms, because the rule for flats and offices drew storeys with windows on them (for example Freespace in West Kowloon). Shape and roof come from the official 3D model, the plain wall is a rule (q 3).
+- Wide LED screen at the corner of Hennessy Road and East Point Road (`extras` type `led`, `bigscreen` in `surf.rs`): place and size from the camera file, content by rule (q 3): soft waves of colour without text, cabinets of 0.96 m and a visible grid of 0.12 m. The mean light is that of the even panel used before, so the light on the street stays the same.
+- Lettering: names are set inside the tube of light of a board, boards under 0.7 m get no tube, very small far boards are set large and reduced. `src/views/sign_check.py` reports lettering that touches the rim of its field or the tube.
+- Building sites (`src/lumen/works.py`): outline from OSM (q 1); hoarding, machines, trenches, heaps, cabins and lamps by rule (q 3).
+- Shenzhen Convention and Exhibition Center: glass front drawn as halls with bays and columns (`hall` in `surf.rs`), level of light by rule.
+- `src/lumen/factory_walls.py`: downpipes, outdoor units, exhaust ducts, window hoods, grilles and cable trays on industrial buildings within 260 m of the camera (key `factory`), by rule (q 3), no names.
+- Stations above ground: two rows of lamps 3.2 m above the platforms, 8 m apart, by rule (q 2), in `src/views/rail_mesh.py`. Key `trainglow` scales the light in train windows of a view.
+- `src/lumen/signs_inside.py` -> `data/derived/signs_inside.npy`: one reason per name. Of 126,706 names 86,905 may hang outside; 1,208 are mapped on another level or as indoor, 15,995 lie inside a shopping centre or store, 20,076 more than 5 m from every outside wall, 2,522 would hang on the wall of a shopping centre. Surveyed panels keep their place but lose such a name; near the camera those over 0.8 m2 are left out. Limit: position in open place lists can be off by more than 5 m, so some real street shops lose their sign.
+- After a new run of `signs.py`: `noshop.py` (only if the OSM extract changed), then `signs_inside.py`.
+- `src/lumen/brackets.py`: projecting signs within 250 m move along their own plane until the inner edge is 0.35 m from the wall of the model; without a wall within 5 m they go. The arms reach that wall.
+- Upright boards: names in lines of two to four characters, the longer lines last, never one character alone.
+- `src/lumen/halves.py`: the two halves of a flat wall of the official meshes have one surface; before, a wall could be glass on one side of its diagonal and masonry on the other.
+- `src/lumen/landmark_walls.py`: near walls of SOGO Causeway Bay. Module 1.5 m, storeys 3.5 m, plate zone with round fields, window bands and glazed shaft are read from the official model and its picture; which windows are lit and the size of the display windows on the ground floor are by rule (q 3). The two names SOGO stand where the picture of the model shows them, in plain letters.
+- Camera key `nosign`: list of patterns; names that match are left out in that view.
+- Lamps close to the camera: when the glass covers more than 1.5 pixels its size is in metres, with a soft halo (`post.rs`). Mirror images of signs brighter than three times `signcap` are limited (`surf.rs`). Lawns under floodlights at night are less saturated.
+- Moored boats: lamps on the wheelhouse and along the axis of the boat.
+
 ## Hosts that were not reachable
 `plis.hyd.gov.hk`, `www.hyd.gov.hk` (lamp post CSV; same official dataset taken from `portal.csdi.gov.hk`), `api.csdi.gov.hk`.
 
@@ -206,6 +235,8 @@ Before this step only heights were compared, so a sign could hang in the air whe
 - Aviation beacons (`beacon_tops.py`): of 2,244, 813 moved to the real top of their building, 2 off (the model there is 23 m high).
 - Light on landmark models is part of the mesh: 53,625 lit pieces in 513 models tested, 8 stand more than 2 m from the rest (hk_wong_tai_sin 5, gz_guangzhou_station, mo_grand_lisboa, sz_mocape).
 - Dark country (`src/lumen/dark.py`, 26 Dec 2026): no lamps by rule (q 2) on service roads, footways, paths and steps inside country parks, nature reserves and woodland or scrub over 20 ha (OSM outlines), unless a building stands within 40 m or OSM says lit=yes. 13,267 lamps removed; surveyed posts stay. Rows were taken out and `lights_tiles.npy` and `lights_changed_walls.npy` renumbered; the old row numbers of the removed lamps are in `lights_dropped_rows.npy` (new = old - searchsorted(dropped, old)).
+- Countryside, second rule (`dark.rural`, 27 Dec 2026; tables written next to the old ones, not yet in place). Hong Kong, where the official lamp posts cover the public roads: rule lamps (q 2) stay on expressways, trunk and main roads; on minor and service roads, footways, steps and cycleways only inside mapped estates, ports, campuses, works and town parks, in built-up land (10 m land cover at least 35 % built or four buildings within 60 m, or 150 surveyed posts within 400 m), within 60 m of a surveyed post, or on ways tagged lit=yes. None in protected land, wetland or between ponds unless lit=yes, or a surveyed post and several buildings stand next to them. Outside Hong Kong: service roads, footways, paths, steps and cycleways among ponds, fields and woods lose them where `night_30.tif` is under 10 nW (under 15 nW where no building stands near and almost nothing is built); unclassified and higher roads are untouched there. Lamps taken out: 9,443 in Hong Kong, 10,758 on the mainland, none in Macau. Border roads along the Shenzhen River and Deep Bay: OSM has no lit tag and the satellite pixel is too coarse to separate the road from the glow of Shenzhen, so lamps stay only next to surveyed posts, in built-up land or where the radiance on the road is above both sides (Lin Ma Hang): 125 of 525.
+  Files: `lights_rural.npy`, `lights_tiles_rural.npy`, `lights_changed_walls_rural.npy` (data/derived), `lights_rural.npy` (data/staging_edge), `lights_rural_dropped_rows.npy` (rows of the old edge table), `lights_rural_tiles.json` (night tiles that lose more than 3 lamps, keys row_col; `src/lumen/lamp_tiles.py`). Steps: `lights.py rural`, `lights.py rural --edge`, `dark.py rural`, `lamp_tiles.py`; `dark.py rural swap` puts the tables in place, renumbers the lists that name rows and keeps the old files in data/tmp_ground/lights_before_rural. A new run of `lights.py` applies the rule by itself.
 - Lists: `signs_changed_walls.npy`, `lights_changed_walls.npy`; old rows in `data/backup/signs_1226`. After a new run of `signs.py`: `sign_walls.py check`, then `write`, then `beacon_tops.py write` (needs `lights.py` output).
 
 ## Repaired ground in Hong Kong (26 Dec 2026)

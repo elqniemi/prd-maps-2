@@ -56,7 +56,7 @@ def tube(g, b, l, ok=False, night=0):
         O = A.copy(); O[(np.abs(A.astype('i2')-P).max(-1) <= 6) | (A[..., 3] < 60)] = 0; return Image.fromarray(O)
     P = P.copy(); m = P[..., 3] > 0; (l != 'ghost' and not night and m.any() and steel(P, m)); P[m, 3] = np.minimum(P[m, 3]*(trace(P[m, :3], night)*2), 255); return Image.fromarray(P)
 def tiles(names):
-    from tiles import Layers, lift
+    from tiles import Layers, lift, age
     done = collections.defaultdict(set)
     def mark(f, L, ids): os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(dict(L=L, ids=ids), open(f+'.part', 'w')); os.replace(f+'.part', f)
     for n, s, d, m in sorted(dirs(), key=lambda q: q[3]['m_per_px']):
@@ -80,7 +80,7 @@ def tiles(names):
                 bd = not rib and l not in ('d', 'n') and K.bare.get(s); bd = bd and f'{bd}/{os.path.basename(e)}'
                 if not os.path.exists(e) and not (bd and os.path.exists(bd)): continue
                 P = [(ox+C*k+i, oy+R*k+j) for i, j in ids]; done[L, z].update(P); mk = TMP+f'mark/{L}/{z}_{C}_{R}_{n}'
-                G = grade.of(n) if l in ('d', 'n') else None; new = max([os.path.getmtime(v) for v in (e, bd) if v and os.path.exists(v)]+([os.path.getmtime(grade.OUT+'overview/meta.json'), os.path.getmtime(H+'../products/grade.json')] if G else []))
+                G = grade.of(n) if l in ('d', 'n') else None; new = max([age(v) for v in (e, bd) if v and os.path.exists(v)]+([os.path.getmtime(grade.OUT+'overview/meta.json'), os.path.getmtime(H+'../products/grade.json')] if G else []))
                 if os.path.exists(mk) and os.path.getmtime(mk) >= new: continue
                 if l in ('d', 'n'): im = Image.fromarray(K.graded(G, d, s, e, C, R, night)) if G else Image.fromarray(np.asarray(K.border(np.asarray(Image.open(e).convert('RGB')), C, R, night)))      # same picture as on the sheets
                 elif rib: im = Image.open(e).convert('RGBA'); im = Image.fromarray(lift.ribbon(np.asarray(im))) if night and lift.ON else im
@@ -91,7 +91,7 @@ def tiles(names):
                 mark(mk, [L], P); t0 += 1
             if n == 'overview':
                 for q in 'dn':
-                    e = K.net if q == 'n' else K.netd; mk = TMP+f'mark/wide{q}/{z}_{C}_{R}'; new = max(os.path.getmtime(v) for v in [f, H+'../products/grade_lines.json', K.tracks, *[f'{e}/{y}_{C}_{R}.png' for y in NETS[:3]+('rail',) if os.path.exists(f'{e}/{y}_{C}_{R}.png')]])
+                    e = K.net if q == 'n' else K.netd; mk = TMP+f'mark/wide{q}/{z}_{C}_{R}'; new = max(age(v) for v in [f, H+'../products/grade_lines.json', K.tracks, *[f'{e}/{y}_{C}_{R}.png' for y in NETS[:3]+('rail',) if os.path.exists(f'{e}/{y}_{C}_{R}.png')]])
                     P_ = [(ox+C*k+i, oy+R*k+j) for i, j in ids]; W_ = ['b'+v for v in (WIDE[:7] if q == 'd' else WIDE[7:])]; [done[v, z].update(P_) for v in W_]
                     if os.path.exists(mk) and os.path.getmtime(mk) >= new: continue
                     P = K.split(C, R, q == 'n')
@@ -158,7 +158,9 @@ def labels(zs):
                 json.dump(dict(camera=dict(heading=12, phi=55, S=S, ve=1., u0=U0+x0, v0=V0-y0), size_mm=[(x1-x0)/S, (y1-y0)/S], ribbon_mm=2.4 if z < 5 else 1., grid_mm=.3, layers=layer_dirs(z), screen=1, out=w, **e), open(w+'/p.json', 'w'))
                 subprocess.run([H+'../run.sh', 'place.py', w+'/p.json'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); J += [l for l in open(w+'/labels.jsonl')]
             for l in J:
-                q = json.loads(l); b = [round(v+d, 2) for v, d in zip(q['b'], (X, Y, X, Y))]; cx, cy = (b[0]+b[2])/2*S, (b[1]+b[3])/2*S
+                q = json.loads(l)
+                if z >= 4 and (q['k'] == 'tag' or q['k'] == 'leader' and q['m'] == 4): continue                                      # direction signs only where the openings show
+                b = [round(v+d, 2) for v, d in zip(q['b'], (X, Y, X, Y))]; cx, cy = (b[0]+b[2])/2*S, (b[1]+b[3])/2*S
                 if a0 <= cx < a1 and b0 <= cy < b1 and kept.ok(q, b): new.append((q, b)); ch[int(cx//sp), int(cy//sp)].append([q['m'], q['pl'], q['k'], q['id'], b, shift(q['p'], X, Y)])
             kept.add(new); shutil.rmtree(w)
         for (cx, cy), v in ch.items(): open(o+f'{cx}_{cy}.js', 'w').write(f'LB({z},{cx},{cy},'+json.dumps(v, ensure_ascii=False, separators=(',', ':'))+')')
@@ -190,13 +192,12 @@ def stations():
     import pyarrow.parquet as pq
     cam = Camera(12, 55, 1., 1., U0, V0); from place import rail; T = rail(); L = {l['id']: l for l in T['lines']}; os.makedirs(OUT+'plates', exist_ok=True); os.makedirs(OUT+'data', exist_ok=True); P = {}
     t0 = os.path.getmtime(A+'data/stations/plates_since')                                  # plates of the finished series alone: newer than its start stamp and in full width
-    for f in sorted(glob.glob(A+'out/stations/*.png')):
-        n = os.path.basename(f)[:-4]; g = OUT+f'plates/{n}.webp'; im = Image.open(f)
-        if os.path.getmtime(f) <= t0 or im.width < 5950:
-            if os.path.exists(g): os.remove(g)
-            continue
-        if not os.path.exists(g) or os.path.getmtime(g) < os.path.getmtime(f): im.convert('RGB').save(g, quality=88, method=4)
-        P[n] = im.size
+    for f in sorted(glob.glob(A+'out/stations/*.pdf')):                                     # 4000 px wide: small type stays readable, the full picture is in the PDF
+        n = os.path.basename(f)[:-4]; g = OUT+f'plates/{n}.webp'
+        if os.path.getmtime(f) <= t0: os.path.exists(g) and os.remove(g); continue
+        if not os.path.exists(g) or os.path.getmtime(g) < os.path.getmtime(f):
+            w = TMP+'plate'; subprocess.run(['pdftoppm', '-singlefile', '-scale-to-x', '4000', '-scale-to-y', '-1', f, w], check=True); Image.open(w+'.ppm').save(g+'.part', 'WEBP', quality=78, method=4); os.replace(g+'.part', g); os.remove(w+'.ppm')
+        P[n] = Image.open(g).size
     S = []
     for s in T['stations']:
         u, v = (float(q) for q in cam.page(*s['xy'], s['ground'] or 0)); ls = []; slug = None

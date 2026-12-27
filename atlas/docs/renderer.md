@@ -63,7 +63,7 @@ src/renderer/run.sh bake overview_edge    # prepares what changed
 26 of the 280 overview tiles, 9 of the 2,612 wall tiles and 23 of the 372 tiles of `wall_far` need them. Tiles rendered with the short and with the longer files are the same except for rounding: sea and city identical, in dense forest single JPEG blocks differ (mean 0.15 of 255 at most). What is still empty in the outermost tiles lies outside the printed page.
 
 ### Wall in sections
-`python3 src/renderer/sections.py` writes the scenes `wall_s1` to `wall_s5` (`_base`, `_cut`): three panel columns each, from west to east. Order: 4 (Hong Kong, Shenzhen), 2 (Guangzhou), 3, 5, 1. Neighbours share three columns of tiles; as long as these exist nothing is drawn twice.
+`python3 src/renderer/sections.py` writes the scenes `wall_s1` to `wall_s5` (`_base`, `_cut`): three panel columns each, from west to east. Order: 4 (Hong Kong, Shenzhen), 2 (Guangzhou), 3, 5, 1. Neighbours share three columns of tiles (two of `wall_far`); as long as these exist nothing is drawn twice, and both sections show the same files at their joint. When the editions of a section are composed, its pictures and ribbons can go; `base_*_z.png` and the anchor lists stay for the viewer.
 ```
 THREADS=4 src/renderer/run.sh wall_s4_base wall_s4_cut
 ```
@@ -73,7 +73,7 @@ The border between 1.6 and 3.2 m/px must not show. Three things take care of it:
 - `look.style_mpp` = 1.6 in `wall_far_base`: road colours, cars and headlights, slope of the crowns, containers, signs and soft edges follow the print scale and not the resolution. Without it motorways turn from grey to orange at the border and lose their traffic.
 - `farseam.soften()`: the sharpness of a fine tile fades over 900 px (72 mm in print) towards a side with coarse tiles.
 - `farseam.far()`: enlarges a coarse tile to the fine grid and takes back up to 2 % of brightness by day where there is fine detail (0.00105 per grey level of mean step between neighbouring pixels, measured on ten tiles drawn in both sizes; calm water needs none; by night the difference is 0.3 grey levels and stays).
-Both functions are applied when the wall is put together, before the colour grading, and not to ribbons. Checked at borders with forest, motorway, town and open sea.
+Both functions are applied when the wall is put together, before the colour grading, and not to ribbons. Checked at borders with forest, motorway, town, open sea, a coast and depth lines.
 
 ### Drawing single tiles again
 Never start a finished product as a whole after a change of the inputs: the file dates would redraw everything. Take a list of tiles instead.
@@ -90,6 +90,8 @@ python3 src/renderer/newsheet.py macau        # scenes for all tiles, day and ni
 src/renderer/newsheet.sh macau                # draws base, then cut (STAGES=b only base, BIN=program); stops below 6.5 GB free disk
 python3 src/renderer/swap.py macau --go
 ```
+**Decks at openings.** A piece of a road, footbridge or railway deck that reaches into a station opening ends at the edge of the opening; a remainder under 2 m is left out. A piece that starts inside an opening and leaves it is drawn from the edge on. Pieces are tested every 0.5 m. `ATLASR_DECKLOG=1` lists these pieces (`DECK kind over|gap x y z inside m outside m`) and draws nothing; tiles without such a piece are the same as before.
+
 `python3 src/renderer/cutborder.py SHEET` lists tiles that lack a cut picture although an opening reaches their border, and compares jumps along the borders between tiles with the same count inside the tiles. Run it before a sheet is reported complete.
 
 `python3 src/renderer/swap.py SHEET` checks a sheet drawn into `out/tiles/city_new`; with `--go` it takes the place of the old tiles in `out/tiles/city`, including `cut`, `bare` and `bare_cut`.
@@ -107,7 +109,7 @@ python3 src/renderer/swap.py macau --go
 
 Sea marks: buoys, beacons and small harbour lights keep place, height (3.5 m) and strength (60 cd) of `lights.npy`, which are rules, and take the colour mapped in OpenStreetMap from `seamarks.parquet` (module lumen). A minor light without a colour takes that of its body, else white; other marks without a mapped light stay dark. `lightprep.py marks FILE` applies this to a finished `lights_r.npy`. By day no body is drawn. At 6.4 m per pixel these lamps do not show.
 
-`nightswap.py base|cut FOLDER [--go]` puts only the night pictures of redrawn tiles in place, for a change of lamps alone.
+**Lamps taken out of the table.** `lightprep.py drop ROWS.npy OLD_TABLE.npy PREPARED.npy` removes exactly these lamps from the prepared table. A new run of `lamps` would also move the masts of yards and ports, because its random numbers shift with the number of rows. `nightset.py PRODUCT [MIN]` makes scenes for the night pictures of the tiles that lose more than MIN lamps (3), plus every neighbour into which the light of such a lamp reaches, so that no half pool of light stays at a border. Night drawn alone gives the same bytes as day and night together; it needs neither the day picture nor the depth files. `nightswap.py PRODUCT base|cut FOLDER [--go]` checks the pictures (none may be brighter than the one in place) and puts them in place.
 
 ### Files of rules
 - `night.json`: own light of single models. `edge` colour of lit roof edges, `slot` of dark openings in a roof photo, `wash` even light on the roof, `face` even light on the walls, `low` height above the base in m where these start (14), `zone` outline in model metres to which they are limited, `gain` more light from the windows (split evenly into more lit rooms and brighter rooms).
@@ -217,6 +219,16 @@ JSON; every field is optional, unknown fields are an error.
 | overview, partial redraw with 2 threads | 119 | 1,837 s | 15.4 s | - | - |
 | Shenzhen base and cut, last program | 465 + 156 | 2,529 s | 4.1 s | - | - |
 | wall_far, sample of 12 tiles, 1 thread (processor time) | 12 | 113 s | 9.4 s | 2.5 MB per tile | - |
+| Foshan base and cut, last program | 165 + 49 | 1,978 s | 9.2 s | - | 2.1 GB |
+| Sha Tin base | 120 | 1,597 s | 13.3 s | - | - |
+| Tuen Mun base | 110 | 1,285 s | 11.7 s | - | - |
+| wall section 4, tiles with openings | 126 | 1,598 s | 12.7 s | - | - |
+| wall_far of section 4, 1 thread | 90 | 795 s | 8.8 s | 2.5 MB per tile | - |
+| Dongguan base and cut | 165 + 10 | 1,309 s | 7.5 s | - | - |
+| northern Shenzhen base and cut | 217 + 38 | 2,185 s | 8.6 s | - | - |
+| wall section 4, night alone | 201 | 2,359 s | 11.7 s | - | 2.0 GB |
+| wall section 4, night of tiles with openings alone | 60 | 680 s | 11.3 s | - | 1.8 GB |
+| Hong Kong harbour, openings, 2 threads | 52 | 920 s | 17.7 s | - | 1.4 GB |
 | ribbon set of the overview, layers only | 280 | 75 s | 0.3 s | - | - |
 | arrow-free layers of five city sheets, layers only | 1,477 | 302 s | 0.2 s | - | - |
 

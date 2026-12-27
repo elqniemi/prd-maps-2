@@ -126,6 +126,8 @@ if __name__ == "__main__":
     w = sys.argv[1:] or ["lamps", "signs"]
     if w[0] == "marks":   # marks FILE: only the sea marks of a finished lights_r.npy
         N = marks(np.load(w[1])); np.save(w[1] + ".tmp.npy", N); os.replace(w[1] + ".tmp.npy", w[1]); sys.exit()
+    if w[0] == "drop":    # drop ROWS.npy OLD_TABLE.npy PREPARED.npy: takes the lamps with these row numbers of the old table out of a prepared table and leaves every other lamp where it is (a new run of lamps() would move yard and port masts, because its random numbers shift)
+        N = np.load(w[3]); g = np.load(w[2], mmap_mode="r")[np.load(w[1])]; key = lambda q: np.ascontiguousarray(np.c_[q["x"], q["y"]].astype("f4")).view("V8").ravel(); m = np.isin(key(N), key(g)) & (N["kind"] == 0) & (N["q"] == 2); save("lights_r", N[~m]); print("lamps", len(N), "->", int((~m).sum()), "asked", len(g)); sys.exit()
     if "lamps" in w: lamps()
     if "signs" in w: signs()
 import portlight, apronlight; portlight.run(); apronlight.run()   # working light of container terminals: lights_r.npy, port_r.npy

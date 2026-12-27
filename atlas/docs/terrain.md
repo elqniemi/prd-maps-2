@@ -16,9 +16,9 @@ All rasters: PRDTM, extent x −150000…135000, y −120000…120000 (dem_hk5: 
 ## Final versions (frozen, UTC)
 | file | written | bytes |
 |---|---|---|
-| `dem_10.tif` | 2026-12-26 23:23 | 629,503,213 |
-| `dem_30.tif` | 2026-12-26 23:24 | 96,944,261 |
-| `dem_hk5.tif` | 2026-12-26 23:24 | 405,499,562 |
+| `dem_10.tif` | 2026-12-27 14:20 | 629,583,549 |
+| `dem_30.tif` | 2026-12-27 14:21 | 96,957,378 |
+| `dem_hk5.tif` | 2026-12-27 14:10 | 405,212,087 |
 | `dem_q_30.tif` | 2026-12-25 23:57 | 1,603,806 |
 | `landcover_10.tif` | 2026-12-25 23:57 | 42,306,131 |
 | `canopy_4.tif` | 2026-12-25 18:11 | 911,865,857 |
@@ -177,8 +177,8 @@ The rotated overview and wall sheets reach past the main grid. `data/staging_edg
 
 | file | written (UTC) | bytes |
 |---|---|---|
-| `dem_10.tif` | 2026-12-26 23:28 | 666,595,323 |
-| `dem_30.tif` | 2026-12-26 23:28 | 102,819,126 |
+| `dem_10.tif` | 2026-12-27 14:07 | 666,675,835 |
+| `dem_30.tif` | 2026-12-27 14:20 | 102,832,820 |
 | `dem_q_30.tif` | 2026-12-26 05:13 | 1,636,942 |
 | `landcover_10.tif` | 2026-12-26 08:07 | 43,595,545 |
 | `land_mask_10.tif` | 2026-12-26 05:11 | 4,361,409 |
@@ -246,6 +246,23 @@ Step test, cells of `dem_10` outside Hong Kong whose largest step to a neighbour
 **Left as it is, because nothing decides:** rivers far below their banks (real gorges that the surface model smears over), and ponds in which the surface model shows no flat water. Islets that the surface model lacks are at most 6.5 m high.
 In `data/raw/terrain/hkfix`: `change_main_10m.tif` and `change_main_5m.tif` (new minus old height), `mainlev.json` (new pond levels), `main_10`, `main_5` (changed cells with cause), `tiles_main.json` (map tiles with a change of more than 1 px; `strong`: clearly visible).
 
+## Lines across rivers (corrected 2026-12-27, live since 14:33 UTC)
+Many rivers showed a line from bank to bank: on one side the water was drawn with an estimated bed (at least 0.6 m deep), on the other at its water level (at least 0.1 m above the sea), so the colour changed and the jump was shaded like a step. It comes from the last step of `s8_dem.py`, which gives each water cell either its bed or its level, with nothing in between. `src/terrain/s8d_joints.py` takes the jump out.
+
+- **Rule:** before the joint the bed rises to the surface over 500 m (longer in deep channels, up to 1,500 m), measured through the water; behind it the water level falls to the sea level over 250 m. Both fade out towards measured depths and towards steps between two water levels.
+- **Unchanged:** land, every depth from GEBCO or OSM (`dem_q_30` 4 and 5), and the map sheet hk-harbour.
+- **Left alone:** joints shorter than 30 m, with a dam, weir, lock, sluice, waterfall or dyke mapped in OSM within 35 m, with land between the waters, beside a measured depth, in sea deeper than 3 m, or with a water level above 1.5 m.
+- **Looked at one by one:** 20 joints with a level above 1.5 m and 51 steps between two water levels. Where a line was visible and neither OSM nor the Sentinel-2 image shows a structure, it is corrected too: 11 and 4 places, listed in `src/terrain/joints_reviewed.json`. Of the others, 28 have something real there (mostly pond dykes and field roads), 28 show no disturbing line.
+
+| grid | joints corrected | cells changed |
+|---|---|---|
+| `dem_10` (larger extent) | 196 | 247,392 |
+| `dem_hk5` | 21 | 115,821 |
+
+The heights beside such a joint are drawn for a smooth picture. They are neither measured depths nor real water levels; `dem_q_30` still says 6 (unknown) for the bed. No step between two water cells grew by more than 1 m.
+**Still visible:** a weaker line at 17958, −41788, where the seabed beside it is measured; faint pale bands at 19075, −39915, 19125, −40585 and 19065, −40745. The Sentinel-2 image has 10 m cells, so a small weir that OSM lacks could have been missed.
+In `data/raw/terrain/joints`: `dem_10.npz`, `dem_hk5.npz` (row, column, old and new height), the same names as `.json` (every joint with the decision), `tiles.json` (map tiles to redraw), `test/` (comparison pictures, `remaining_20.jpg`, `remaining_51.jpg`). The old values in the `.npz` files give back the grids of 2026-12-26 exactly; the two old `dem_30.tif` are in `data/old_grids_2026-12-27` until the first new tiles are checked.
+
 ## Known weaknesses
 - Outside Hong Kong there is no official ground to test against. The numbers above are cross-validated inside Hong Kong; Guangzhou and Shenzhen can differ. OSM heights in the mainland cities are too few and too inconsistent to serve as a check.
 - Terrain outside Hong Kong cannot show anything smaller than about 30–60 m: no embankments, terraces or street-level steps. Earthworks after 2015 are missing except for mapped reclamation.
@@ -268,6 +285,7 @@ In `data/raw/terrain/hkfix`: `change_main_10m.tif` and `change_main_5m.tif` (new
 After a change of buildings or bridges: `s6b_vol30.py`, then `s8_dem.py decks30 base ground fields fields2 grids hk5` (about 1 h).
 After every `s8_dem.py … hk5` the Hong Kong repair has to run again: `s8b_hkfix.py prep`, `decks`, `base`, `hk5`, then `d10 data/derived` and `d10 data/staging_edge` while the unrepaired `dem_hk5.tif` is still in place (or linked as `WORK/old_hk5.tif`). It writes new files beside the old ones; swap them by rename. `HKFIX` sets the work folder WORK; delete `WORK/ground.tif` after a change of the rules. About 30 min, 2.8 GB of memory.
 Then the rest of the region: `s8c_mainfix.py levels`, `calc data/derived/dem_10.tif 10`, `calc data/derived/dem_hk5.tif 5`, `apply IN OUT NAME` for the two files and for `data/staging_edge/dem_10.tif`, `d30 DIR` for both folders; swap by rename. No copies of the versions before a repair are kept: `s8_dem.py` makes the unrepaired grids again, the two repair scripts the rest, and new minus old height is in the `change_*.tif` files. Those three files are also read by the lamp scripts (`src/lumen/ground_shift*.py`) and must stay. Delete `WORK/main_10` and `WORK/main_5` before a new calculation. About 30 min, 2 GB of memory.
+Then the lines across rivers, always from grids without this correction: `s8d_joints.py calc IN data/staging_edge/land_mask_10.tif data/staging_edge/dem_q_30.tif NAME` for `data/staging_edge/dem_10.tif` (NAME `dem_10`) and `data/derived/dem_hk5.tif` (`dem_hk5`), `s8d_joints.py apply IN data/staging_water/NAME.tif NAME` for both, then `s8e_swap.py check`, `build`, `go`, `verify`. `s8e_swap.py` makes the smaller `dem_10` and both `dem_30` from the larger one. `barriers.geojsonl` (below) must exist. About 15 min, 4 GB of memory.
 `s7c_hkground.py` is an unused alternative for Hong Kong (official DTM corrected with building base levels).
 
 `s9_albedo.py fix` runs once after `render` (not twice on the same file): removes two brightness seams inside the source mosaics (north of Boluo and of Zhaoqing, steps of 0.004–0.006 reflectance in blue), damps the blue cast of shaded forest and gives small waters the colour of the nearest water with an estimate. `s10b_breakwaters.py in.tif out.tif` runs after `s10_landcover.py` (2,887 cells, water to bare).
@@ -294,6 +312,7 @@ So a new build of the final rasters starts at `s8_dem.py ground fields fields2 g
 Each: `osmium tags-filter prd.osm.pbf <tags> -o x.osm.pbf`, then `osmium export x.osm.pbf -f geojson -o <file>`.
 - `breakwaters.geojson`: `nwr/man_made=breakwater,groyne,pier`
 - `osm_ele.geojson`: `nwr/ele`
+- `barriers.geojsonl` (`-f geojsonseq -x print_record_separator=false`): `nwr/waterway=dam,weir,lock_gate,sluice_gate,floodgate,waterfall nwr/man_made=dyke,groyne nwr/embankment=dyke`
 - argument of `s10_landcover.py` (add `--geometry-types=polygon`): `nwr/natural=wetland,beach,shoal,sand,bare_rock,mud nwr/landuse=aquaculture,salt_pond,farmland,orchard,paddy nwr/water=fishpond,salt_pool nwr/wetland nwr/place=islet`
 
 GEBCO grids (`gebco2024.npy`, `gebco2025.npy`, `gebco2026.npy`, kept): cut from the mirror `us-west-2.opendata.source.coop/ausantarctic/gebco`.

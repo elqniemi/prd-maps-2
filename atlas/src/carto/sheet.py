@@ -157,6 +157,12 @@ def _pdf(f, w, h, title):
     st = skia.FILEWStream(f); m = skia.PDF.Metadata(); m.fTitle = title; m.fRasterDPI = 300; return st, skia.PDF.MakeDocument(st, m)
 K = 72/25.4
 def fname(s, mode, night, pl): return f"{s.name}_{mode[:1] if mode == 'RX' else mode}{'_planned' if pl else ''}_{'night' if night else 'day'}{'_nolabels' if mode == 'RX' else ''}"
+def marks(W, H, n):
+    """crop marks and panel number, outside the trim"""
+    m = []; e = MARK-BLEED-1
+    for cx, sx in ((MARK, -1), (W-MARK, 1)):
+        for cy, sy in ((MARK, -1), (H-MARK, 1)): m += [['l', '#000000', .15, [[cx+sx*(BLEED+1), cy], [cx+sx*MARK*.95, cy]]], ['l', '#000000', .15, [[cx, cy+sy*(BLEED+1)], [cx, cy+sy*MARK*.95]]]]
+    return m+[['t', MARK+6, H-2.4, 3.2, 'M', 0, n, '#000000', 0, None]]
 def panel(s, mode, night, pl, which, dpi=None):
     kq = min(1., dpi/25.4/s.k) if dpi else 1.
     o = A+f'out/final/{s.name}/panels_{fname(s, mode, night, pl)}/'; os.makedirs(o, exist_ok=True); L = s.labels(mode, pl)
@@ -166,19 +172,20 @@ def panel(s, mode, night, pl, which, dpi=None):
             if which not in ('all', n): continue
             x, y = i*s.pw, j*s.ph; W, H = s.pw+2*MARK, s.ph+2*MARK; f = o+f'{fname(s, mode, night, pl)}_{n}.pdf'; st, doc = _pdf(f+'.part', W, H, f"{s.c['en']} {n}"); cv = doc.beginPage(W*K, H*K); cv.scale(K, K)
             cv.save(); cv.translate(MARK-x, MARK-y); r = (x-BLEED, y-BLEED, x+s.pw+BLEED, y+s.ph+BLEED); cv.clipRect(skia.Rect.MakeLTRB(*r)); s.page(cv, r, mode, night, pl, L, kq); cv.restore()
-            m = []; e = MARK-BLEED-1                                                                       # crop marks and panel number stay outside the trim
-            for cx, sx in ((MARK, -1), (W-MARK, 1)):
-                for cy, sy in ((MARK, -1), (H-MARK, 1)): m += [['l', '#000000', .15, [[cx+sx*(BLEED+1), cy], [cx+sx*MARK*.95, cy]]], ['l', '#000000', .15, [[cx, cy+sy*(BLEED+1)], [cx, cy+sy*MARK*.95]]]]
-            m.append(['t', MARK+6, H-2.4, 3.2, 'M', 0, n, '#000000', 0, None]); draw(cv, [m]); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); print(f, os.path.getsize(f)//1024, 'KB', flush=True)
+            draw(cv, [marks(W, H, n)]); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); print(f, os.path.getsize(f)//1024, 'KB', flush=True)
+def _used(s, mode, night, pl):
+    """notes which tiles go into a file (made.py)"""
+    import made
+    F = made.files(s, mode, night, pl, (0, 0, round(s.w*s.k), round(s.h*s.k))) if s.layers().m else set(); M = {f: made.mark(f) for f in F}; return lambda f: made.note(os.path.basename(f), {'sheet': F}, M)
 def whole(s, mode, night, pl, dpi=None):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); assert max(s.W, s.H) < 5080, 'over 5.08 m: use panels'
-    kq = 1. if not dpi else min(1., dpi/25.4/s.k); f = o+fname(s, mode, night, pl)+'.pdf'; st, doc = _pdf(f+'.part', s.W, s.H, s.c['en']); cv = doc.beginPage(s.W*K, s.H*K); cv.scale(K, K); s.page(cv, (0, 0, s.W, s.H), mode, night, pl, s.labels(mode, pl), kq); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); print(f, os.path.getsize(f)//1024, 'KB')
+    T = _used(s, mode, night, pl); kq = 1. if not dpi else min(1., dpi/25.4/s.k); f = o+fname(s, mode, night, pl)+'.pdf'; st, doc = _pdf(f+'.part', s.W, s.H, s.c['en']); cv = doc.beginPage(s.W*K, s.H*K); cv.scale(K, K); s.page(cv, (0, 0, s.W, s.H), mode, night, pl, s.labels(mode, pl), kq); doc.endPage(); doc.close(); st.flush(); del st; os.replace(f+'.part', f); T(f); print(f, os.path.getsize(f)//1024, 'KB')
 def jpg(s, mode, night, pl, w):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); n_ = w; k = w/max(s.W, s.H); w, h = round(s.W*k), round(s.H*k);      # w: longest side
-    im = Image.new('RGB', (w, h)); L = s.labels(mode, pl); n = 2048
+    T = _used(s, mode, night, pl); im = Image.new('RGB', (w, h)); L = s.labels(mode, pl); n = 2048
     for y in range(0, h, n):
         q = min(n, h-y); sf = skia.Surface(w, q); cv = sf.getCanvas(); cv.scale(k, k); cv.translate(0, -y/k); s.page(cv, (0, y/k, s.W, (y+q)/k), mode, night, pl, L, min(1., k/s.k), 95); im.paste(Image.fromarray(sf.toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]), (0, y))
-    f = o+fname(s, mode, night, pl)+f'_{n_}.jpg'; im.save(f+'.part', 'JPEG', quality=93); os.replace(f+'.part', f); print(f, im.size)
+    f = o+fname(s, mode, night, pl)+f'_{n_}.jpg'; im.save(f+'.part', 'JPEG', quality=93); os.replace(f+'.part', f); T(f); print(f, im.size)
 def overlay(s, mode, night, pl):
     o = A+f'out/final/{s.name}/'; os.makedirs(o, exist_ok=True); L = s.labels(mode, pl); f = o+'labels_'+fname(s, mode, night, pl)+'.pdf'; one = max(s.w, s.h) < 5080; dx, dy = (s.w, s.h) if one else (s.pw, s.ph)
     st, doc = _pdf(f, s.w, s.h, s.c['en'])

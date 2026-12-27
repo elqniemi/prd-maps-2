@@ -44,11 +44,11 @@ def draw(c,rng):
         dist=float(np.hypot(*(P-C)[:2])); Q=np.stack([(t-P)@D+l/2,t[:,:,2]],2); F=(mm[a:b]>>8&0xfff).astype(np.int64); seed=int(L[mat[k6[a]],7])&M32; s=h2(seed,int(co[a])+400); z0,z1=Q[:,:,1].min(),Q[:,:,1].max(); e1=Q[:,1]-Q[:,0]; e2=Q[:,2]-Q[:,0]; area=np.abs(e1[:,0]*e2[:,1]-e1[:,1]*e2[:,0]).sum()/2
         if area<12 or z1-z0<4: continue
         # signs in front of this wall: their extent in wall axes
-        r=s_c-P; dd=r@N; e=np.abs(s_u@D); f=np.abs(s_u@N); i=np.nonzero((dd<3.5)&(dd>-1)&(np.abs(r@D)<l/2+2))[0]; Z=np.c_[(r@D)[i]+l/2-e[i],(r@D)[i]+l/2+e[i],s_c[i,2]-s_v[i],s_c[i,2]+s_v[i]]
+        r=s_c-P; dd=r@N; e=np.abs(s_u@D); f=np.abs(s_u@N); i=np.nonzero((dd<7)&(dd>-1)&(np.abs(r@D)<l/2+2))[0]; Z=np.c_[(r@D)[i]+l/2-e[i],(r@D)[i]+l/2+e[i],s_c[i,2]-s_v[i],s_c[i,2]+s_v[i]]
         free=lambda u0,u1,a0,a1: not ((Z[:,0]<u1+.1)&(Z[:,1]>u0-.1)&(Z[:,2]<a1+.1)&(Z[:,3]>a0-.1)).any()
         def on(u0,u1,a0,a1,v): return all(cover(Q,F,u,z)==v for u,z in((u0,a0),(u1,a0),(u0,a1),(u1,a1),((u0+u1)/2,(a0+a1)/2)))
         def put(u,o,z,hu,ho,hz,m): p=P+D*(u-l/2)+N*o; O.append((*p[:2],z,hu,ho,hz,D[0],D[1],m))
-        off,top=w[5],w[6]; own=h2(seed,4100); cw=np.array(L[mat[k6[a]],:3]); cm=lambda k,h: pm(tuple(np.clip(cw*(1-k)+np.array(hx(h))*k,0,.9)),seed=8); hood=rnd(own,1)<.6; ledge=rnd(own,2)<.6; balc=rnd(own,3)<.45; cage=rnd(own,4)<.7; mc=cm(.30,(0xa8a49a,0xb5b0a4,0x98958c)[int(rnd(own,5)*3)]); mp=cm(.7,(0x8f9290,0xb8b4a8,0x7a6a5c)[int(rnd(own,6)*3)]); mb=met[int(rnd(own,7)*3)]; vs=sorted(set(F.tolist()))
+        off,top=w[5],w[6]; own=h2(seed,4100); cw=np.array(L[mat[k6[a]],:3]); cm=lambda k,h: pm(tuple(np.clip(cw*(1-k)+np.array(hx(h))*k,0,.9)),seed=8); hood=rnd(own,1)<.6; ledge=rnd(own,2)<.6; balc=rnd(own,3)<.45 and z1-z0>11; cage=rnd(own,4)<.7; mc=cm(.30,(0xa8a49a,0xb5b0a4,0x98958c)[int(rnd(own,5)*3)]); mp=cm(.7,(0x8f9290,0xb8b4a8,0x7a6a5c)[int(rnd(own,6)*3)]); mb=met[int(rnd(own,7)*3)]; vs=sorted(set(F.tolist()))
         for v in vs:
             zs=v*.5-50 if v else 0.
             for com in((True,False) if v else(False,)):

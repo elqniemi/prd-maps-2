@@ -6,7 +6,7 @@
  "look": [
   114.0545,
   22.5405,
-  120
+  82
  ],
  "hfov": 60,
  "range": 12000,
@@ -25,5 +25,6 @@
  "glow": 1.6,
  "ev_day": 0.84,
  "con_day": 1.22,
- "mood": "skyline"
+ "mood": "skyline",
+ "ambient": 2.6
 }

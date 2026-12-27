@@ -59,15 +59,15 @@ impl<'a> Tile<'a> {
                     ((x, y, zb), (ma.0 + (mb.0 - ma.0) * f, ma.1 + (mb.1 - ma.1) * f), (a[4] + (b[4] - a[4]) * f as f32) as f64, (a[5] + (b[5] - a[5]) * f as f32) as f64, zg) };
                 let sl = l / m as f64; let base = Seg { p: [(0.0, 0.0, 0.0); 4], x: 0.0, y: 0.0, dx: (dx / l) as f32, dy: (dy / l) as f32, s0: 0.0, w: 1.0, wl: 1.0, wr: 1.0, rail: 0, st: 9, cls: 0, cable: false };
                 for i in 0..m {
-                    let (c, e) = (pt(i as f64 / m as f64), pt((i + 1) as f64 / m as f64)); if self.clipped(c.0 .0, c.0 .1) || self.in_cut(c.0 .0, c.0 .1, c.0 .2) { continue }
-                    let off = |q: &((f64, f64, f64), (f64, f64), f64, f64, f64), o: f64, z: f64| (q.0 .0 + q.1 .0 * o, q.0 .1 + q.1 .1 * o, z);
+                    let off = |q: &((f64, f64, f64), (f64, f64), f64, f64, f64), o: f64, z: f64| (q.0 .0 + q.1 .0 * o, q.0 .1 + q.1 .1 * o, z); let (c, e) = (pt(i as f64 / m as f64), pt((i + 1) as f64 / m as f64)); if self.clipped(c.0 .0, c.0 .1) || !self.stays(sl, "rail", |f, o| { let w = if o < 0.0 { -(c.3 + (e.3 - c.3) * f) } else if o > 0.0 { c.2 + (e.2 - c.2) * f } else { 0.0 }; let (a, b) = (off(&c, w, 0.0), off(&e, w, 0.0)); let z = c.0 .2 + (e.0 .2 - c.0 .2) * f; let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f); (self.in_cut(x, y, z), x, y, z) }) { continue }
+                    
                     self.segs.push(Seg { p: [off(&c, c.2, c.0 .2), off(&c, -c.3, c.0 .2), off(&e, -e.3, e.0 .2), off(&e, e.2, e.0 .2)], x: c.0 .0, y: c.0 .1, s0: (sc + sl * i as f64) as f32, w: (c.2 + c.3) as f32, wl: c.2 as f32, wr: c.3 as f32, rail: pi as u32 + 1, st: t, ..base });
                     // embankment slopes down to the ground
                     if !elev && c.0 .2 - c.4 > 0.8 { for (sg, wa, wb) in [(1.0, c.2, e.2), (-1.0, c.3, e.3)] {
                         if wa < 2.5 { continue } let (ha, hb) = ((c.0 .2 - c.4 + 1.0) * 1.5, (e.0 .2 - e.4 + 1.0) * 1.5);
                         self.segs.push(Seg { p: [off(&c, sg * wa, c.0 .2), off(&c, sg * (wa + ha), c.4 - 1.0), off(&e, sg * (wb + hb), e.4 - 1.0), off(&e, sg * wb, e.0 .2)], x: c.0 .0, y: c.0 .1, ..base })
                     } }
-                    if p.wires && ds < 0.5 && p.kind == 0 { let g = sc + sl * i as f64; let mut d = (g / 50.0).ceil() * 50.0; while d < g + sl { let f = (d - g) / sl; let of = if c.2 >= c.3 { c.2 - 0.35 } else { 0.35 - c.3 }; let (x, y) = (c.0 .0 + (e.0 .0 - c.0 .0) * f, c.0 .1 + (e.0 .1 - c.0 .1) * f); if inb(&cast, x, y) { masts.push((x, y, -dy / l * of.signum(), dx / l * of.signum(), of.abs(), c.0 .2 + (e.0 .2 - c.0 .2) * f)) } d += 50.0 } }
+                    if p.wires && ds < 0.5 && p.kind == 0 { let g = sc + sl * i as f64; let mut d = (g / 50.0).ceil() * 50.0; while d < g + sl { let f = (d - g) / sl; let of = if c.2 >= c.3 { c.2 - 0.35 } else { 0.35 - c.3 }; let (x, y) = (c.0 .0 + (e.0 .0 - c.0 .0) * f, c.0 .1 + (e.0 .1 - c.0 .1) * f); if inb(&cast, x, y) && !self.in_cut(x, y, c.0 .2 + (e.0 .2 - c.0 .2) * f) { masts.push((x, y, -dy / l * of.signum(), dx / l * of.signum(), of.abs(), c.0 .2 + (e.0 .2 - c.0 .2) * f)) } d += 50.0 } }
                 }
             }
             // trains: running lines at a plain spacing, parked sets in open-air depots
@@ -89,7 +89,7 @@ impl<'a> Tile<'a> {
         for c in 0..p.cars as usize {
             let (d0, d1) = (s + c as f64 * cl + 0.25, s + (c + 1) as f64 * cl - 0.25); if d1 > tot + 0.5 { break } let (a, b) = (pos(d0), pos(d1)); if a.3 == 1 || b.3 == 1 || !inb(&cast, a.0, a.1) { continue }
             let (dx, dy) = (b.0 - a.0, b.1 - a.1); let l = (dx * dx + dy * dy).sqrt().max(0.1); let (x, y) = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5); if self.clipped(x, y) { continue }
-            let z = bed(a.3, (a.2 + b.2) * 0.5, self.ter.z(x, y).max(0.0) as f64) + 0.2; if self.in_cut(x, y, z) { continue }
+            let z = bed(a.3, (a.2 + b.2) * 0.5, self.ter.z(x, y).max(0.0) as f64) + 0.2; if [0.0, 0.46, -0.46].iter().any(|f| self.in_cut(x + dx * f, y + dy * f, z)) { continue }
             self.prism(x, y, dx / l, dy / l, l, cw, z + 0.25, z + ch * ve, false, [214, 218, 220]); let m = self.blds.last_mut().unwrap(); m.unit = 11; m.zb = z; m.fc = if p.col == [0; 3] { [150, 160, 170] } else { p.col }; m.cls = p.sys; m.h = ch as f32;
             m.seed = (c == 0) as u32 | ((c + 1 == p.cars as usize) as u32) << 1 | (p.hk as u32) << 2 | (p.hs as u32) << 3
         }
@@ -117,6 +117,7 @@ impl<'a> Tile<'a> {
         for (x, y, z, dx, dy, h, hk, c) in out {
             let r = f01(hash1(h ^ 21)); let big = matches!(c, 1..=5 | 14..=17); let k3 = (h >> 9) as usize % 3; let col = CARS[((f01(hash1(h ^ 4)) * 12.0) as usize) % 9];
             let (l, wd, ht, rgb, k) = if big && r < 0.10 { if hk { (11.8, 2.5, 4.4, [[188, 40, 40], [226, 196, 70], [214, 60, 44]][k3], 2) } else { (11.5, 2.5, 3.1, [[84, 150, 110], [70, 120, 170], [206, 210, 206]][k3], 2) } } else if big && r < 0.19 { (9.2, 2.45, 3.5, [[226, 226, 222], [196, 200, 204], [120, 140, 160]][k3], 3) } else if r < 0.32 { (5.2, 1.95, 2.2, [232, 233, 231], 4) } else if hk && r < 0.52 { (4.6, 1.75, 1.45, [186, 38, 40], 5) } else { (4.6, 1.8, 1.45, col, 1) };
+            if !self.sc.is_empty() && [(0.0, 0.0), (0.5, 0.4), (0.5, -0.4), (-0.5, 0.4), (-0.5, -0.4)].iter().any(|(a, b)| self.cut_state(x + dx * a * l - dy * b * wd, y + dy * a * l + dx * b * wd).is_some()) { continue } // no wheel over an opening
             if fine && (k == 1 || k == 5) { self.prism(x, y, dx, dy, l, wd, z + 0.15, z + 0.85 * ve, false, rgb); self.tag(12, k, h); self.prism(x - dx * 0.25, y - dy * 0.25, dx, dy, l * 0.52, wd * 0.88, z + 0.8 * ve, z + ht * ve, false, if k == 5 { [216, 218, 218] } else { rgb }); self.tag(12, 9, h) } else { self.prism(x, y, dx, dy, l, wd, z + 0.2, z + ht * ve, false, rgb); self.tag(12, k, h) }
         }
     }

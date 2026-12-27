@@ -91,11 +91,11 @@ if __name__=='__main__':
     I=np.load(F('ln_items.npy')); V=np.load(F('ln_verts.npy'),mmap_mode='r'); V=np.asarray(V); N=pq.read_table(F('ln_names.parquet')); print(N.schema.names,N.num_rows,len(I)); IA=I
     if EDGE: k=np.nonzero((I['x0']<=EXTENT[0])|(I['y0']<=EXTENT[1]))[0]; I=I[k]; N=N.take(k); print('lines reaching the strips',len(I))
     lt=pq.read_table(R+'lumen/osm_lit.parquet').to_pydict(); lm=dict(zip(lt['id'],lt['lit'])); ids=N['osm_way_id'].to_pylist()
-    lit=np.array([0 if (s:=lm.get(i)) is None else 2 if s=='no' else 1 for i in ids],'u1'); print('lit',np.bincount(lit)); del ids,N
+    lit=np.array([0 if (s:=lm.get(i)) is None else 2 if s=='no' else 1 for i in ids],'u1'); print('lit',np.bincount(lit)); nm=np.array(N['name'].to_pylist(),object); del ids,N
     def keys(I):
         i=np.nonzero(I['cls']<=17)[0]; v=np.repeat(I['v0'][i].astype('i8')-np.r_[0,np.cumsum(I['nv'][i].astype('i8'))[:-1]],I['nv'][i])+np.arange(int(I['nv'][i].astype('i8').sum())); return v,np.round(V[v,0]*10.).astype('i8')*(1<<32)+np.round(V[v,1]*10.).astype('i8')
     vi_,ky=keys(IA); ky.sort(); vi_,q=keys(I); X=np.zeros(len(V),np.bool_); X[vi_]=np.searchsorted(ky,q,'right')-np.searchsorted(ky,q,'left')>1; print('crossing vertices',int(X.sum()),'of',len(vi_)); del vi_,ky,q,IA
-    q=(I['v0'],I['nv'],I['cls'],I['width'],I['flags'],I['seed'],lit,V,X,SP,dem,vi,reg,X0,Y1); a=np.zeros(road(*q,np.zeros(1,DT),PAL,False),DT); road(*q,a,PAL,True); print('rule lamps',len(a),time.time()-t0,flush=True)
+    q=q0=(I['v0'],I['nv'],I['cls'],I['width'],I['flags'],I['seed'],lit,V,X,SP,dem,vi,reg,X0,Y1); a=np.zeros(road(*q,np.zeros(1,DT),PAL,False),DT); road(*q,a,PAL,True); print('rule lamps',len(a),time.time()-t0,flush=True)
     import dark; j=np.isin(I['cls'],dark.CLS)&(lit!=1); q=(I['v0'][j],I['nv'][j],I['cls'][j],I['width'][j],I['flags'][j],I['seed'][j],lit[j],V,X,SP,dem,vi,reg,X0,Y1); b=np.zeros(road(*q,np.zeros(1,DT),PAL,False),DT); road(*q,b,PAL,True); k=dark.drop(a,b); print('lamps in dark country left out',int(k.sum()),'of',len(b),flush=True)
     if 'dark' in sys.argv:   # the same rule on finished tables
         out={}
@@ -106,7 +106,18 @@ if __name__=='__main__':
         if 'write' in sys.argv:
             for n_,q_ in((D+'lights',a),(D+'lights_tiles',t),(ST+'lights',out[ST])): np.save(n_+'.tmp.npy',q_); os.replace(n_+'.tmp.npy',n_+'.npy')
         sys.exit()
-    a=a[~k]
+    # second rule (dark.rural): the countryside. Every lamp needs its road: count per way, then write in one go
+    n=np.array([road(*(v[i:i+1] for v in q0[:7]),*q0[7:],np.zeros(1,DT),PAL,False) if I['cls'][i]<=17 and SP[I['cls'][i],0]>0 else 0 for i in range(len(I))]); w=np.repeat(np.arange(len(I)),n); assert len(w)==len(a); FT=None
+    if 'rural' in sys.argv:   # finished tables: their own lamps, the road from the same lamp of this run, or from the nearest one where the network has changed since
+        o=np.load(F('lights.npy'),mmap_mode='r'); r0=len(np.load(D+'lights.npy',mmap_mode='r')) if EDGE else 0; FT=r0+np.flatnonzero((np.asarray(o['kind'][r0:])==0)&(np.asarray(o['q'][r0:])==2)); o=np.asarray(o[FT]); K=dark.key(a); j=np.argsort(K,kind='stable'); K=K[j]; c=dark.key(o); p=np.searchsorted(K,c).clip(0,len(K)-1); ok=K[p]==c
+        u=np.flatnonzero(~ok); d,i=cKDTree(np.c_[a['x'],a['y']]).query(np.c_[o['x'][u],o['y'][u]]); w1=w[j[p]]; w1[u]=w[i]; print('lamps of the table',len(o),'same lamp in this run',int(ok.sum()),'others: distance to the nearest',np.percentile(d,[50,90,99]).round(1) if len(u) else ''); a,w=o,w1
+    rg=samp(reg,a['x'],a['y']); hk=rg==1; ax,ay=a['x'].astype('f8'),a['y'].astype('f8')
+    if not EDGE: po=np.array([(float(r['LONG']),float(r['LAT'])) for r in csv.DictReader(open(glob.glob(R+'lumen/lamp/*.csv')[0],encoding='utf-8-sig')) if r['LONG'] and r['LAT']]); po=np.c_[ll2xy(po[:,0],po[:,1])]
+    d,dn=np.full(len(a),1e9),np.zeros(len(a),int)
+    if not EDGE: pT=cKDTree(po); d[hk]=pT.query(np.c_[ax[hk],ay[hk]])[0]; dn[hk]=pT.query_ball_point(np.c_[ax[hk],ay[hk]],400.,return_length=True)
+    ru=dark.rural(ax,ay,I['cls'][w],lit[w],hk,samp(vi,ax,ay),dark.glow(vi,ax,ay,X0,Y1),d,dn,nm[w],ST if EDGE else None); print('countryside lamps left out',int(ru.sum()),'of',len(a),flush=True)
+    if FT is not None: np.savez(A+'/data/tmp_ground/rural_'+('edge' if EDGE else 'main')+'.npz',row=FT[ru].astype('i4'),cls=I['cls'][w[ru]],hk=hk[ru]); sys.exit()   # then: dark.py rural
+    a=a[~(k|ru)]
     E=[a]
     if not EDGE:   # neither strip touches Hong Kong
         # Hong Kong: official lamp posts (Highways Department) replace the rule on public roads

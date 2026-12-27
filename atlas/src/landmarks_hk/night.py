@@ -76,8 +76,8 @@ def _(n):
 def _(n):
     s = (n.y < np.percentile(n.y, 12)) | (n.y > np.percentile(n.y, 88)); g = (abs(n.c.max(1)-n.c.min(1)) < 40) & (n.c.mean(1) > 120) & (n.z > 12); n.glow(g & s, W50, .13)
     U, V = np.array([.9649, -.2627]), np.array([.2627, .9649])             # along the two long fronts, out of them
-    for i, (z, vn, vs) in enumerate(((42.1, 27.25, -27.3), (77.2, 27.25, -27.3), (108.4, 27.2, -27.25), (135.7, 27.2, -11.15), (159.1, 11.05, -11.15))):     # lower chords of the five hanger trusses in the model: one straight piece per front, on the steel
-        for v in (vn, vs): n.line([[*(U*a+V*v), z] for a in (-30.4, 30.4)], .5, W50 if i % 2 else RED, 4)
+    for i, (z, vn, vs) in enumerate(((42.1, 27.25, -27.3), (77.2, 27.25, -27.3), (108.4, 27.2, -27.25), (135.7, 27.2, -11.15), (159.3, 11.45, -11.55))):     # lower chords of the five hanger trusses in the model: one straight piece per front, on the steel
+        for v in (vn, vs): n.line([[*(U*a+V*v), z] for a in (-30.4, 30.4)], .5 if i < 4 else .8, W50 if i % 2 else RED, 4)
 @night('hk_sogo', 'plain walls in the stray light of the shopping street, weaker towards the top', ['#ffe9cf'], 'by rule', 3)
 def _(n): n.cut(20, 35, 50, 65, 80); k = n.wall & (n.z > 4); n.glow(k, W40, (.012+.034*np.exp(-np.maximum(n.z[k]-8, 0)/34))[:, None])
 @night('hk_cheung_kong_center', 'grid of white light points on the facade', ['#ffffff'])

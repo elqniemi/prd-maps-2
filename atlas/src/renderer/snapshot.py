@@ -49,5 +49,7 @@ if not bad:
             if f"{S}/{d}/{f}" not in keep: os.remove(f"{S}/{d}/{f}")
     import numpy as np; o, n = np.load(S + "/cache/bld_ids.npy"), len(np.load(S + "/derived/bld_items.npy", mmap_mode="r"))
     if n > len(o): np.save(S + "/cache/bld_ids.npy", np.r_[o, np.zeros((n - len(o), o.shape[1]), o.dtype)])   # buildings of the page corners belong to no model
+    subprocess.run([sys.executable, A + "/src/renderer/oldroad.py", S + "/derived", "--go"], check=True)   # old patrol road in the border river
+    subprocess.run([sys.executable, A + "/src/renderer/fixpeople.py", "--apply", S + "/mesh"], check=True)   # figures beside their floor
     print(time.strftime("snapshot complete %F %T"))
 sys.exit(bad)

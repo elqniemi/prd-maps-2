@@ -38,7 +38,7 @@ def draw(c,far=1000.):
             e=p.buffer(-.35,join_style='mitre')
             for q in(e.geoms if hasattr(e,'geoms') else [e]):
                 if q.is_empty: continue
-                v=np.asarray(q.exterior.coords); gate=rn.uniform(0,q.exterior.length); run=0.
+                v=np.asarray(shapely.geometry.polygon.orient(q).exterior.coords); gate=rn.uniform(0,q.exterior.length); run=0.
                 for a,b in zip(v[:-1],v[1:]):
                     L=np.hypot(*(b-a)); k=max(int(round(L/2.4)),1); an=np.arctan2(*(b-a)[::-1]); w=L/k
                     if L<.3: run+=L; continue

@@ -1,5 +1,6 @@
 """sign_check.py <scene dir> [least size in pixels]: does every sign and board in the picture have a hold? From nine points of each sign: a wall within 3 m behind (either side for upright boards),
-or a surface at most 7 m below its lower edge. Prints those with neither: number, picture place, size, height, share of points with a wall."""
+or a surface at most 7 m below its lower edge. A second test looks at the lettering in the atlas: names that touch the rim of their field or the tube of light inside it are printed as well.
+Prints those with neither: number, picture place, size, height, share of points with a wall."""
 import sys,json,numpy as np
 from scipy.spatial import cKDTree
 dt=np.dtype([('c','f4',3),('u','f4',3),('v','f4',3),('n','f4',3),('r','f4',4),('be','f4',3),('fe','f4',3),('bc','f4',3),('fc','f4',3),('fl','u4'),('k','u4')])
@@ -22,5 +23,17 @@ def main(S,mn=14.):
                 p=C[i]+a*s['u'][i]+b*s['v'][i]; hit+=min(cast(t,p+N*1.5,-N),cast(t,p-N*1.5,N) if s['fl'][i]&1 else 1e9)<4.5 or (s['fl'][i]&1 and min(cast(t,p,np.array(s['u'][i])/w[i]*2),cast(t,p,-np.array(s['u'][i])/w[i]*2))<w[i]+1.5)
             dn+=cast(t,C[i]+a*s['u'][i]-s['v'][i]-N*.4+[0,0,.3],np.array([0,0,-1.]))<7.3
         if hit<5 and dn<3: n+=1; print('%5d  at %5d %5d  %5.1f x %4.1f m  z %5.1f  dist %5.0f  wall %d/9  below %d/3  kind %d flags %d  light %.2f'%(i,X[i],Y[i],w[i],h[i],C[i][2],z[i],hit,dn,s['k'][i],s['fl'][i],max(s['fe'][i].max(),s['be'][i].max())))
+    A=np.memmap(S+'/atlas.bin','u1','r').reshape(J['atlas']['h'],J['atlas']['w'],-1)[...,0]; bad=0
+    for i in I:
+        x,y,ww,hh=(int(v) for v in s['r'][i])
+        if ww<12 or hh<8: continue
+        m=np.asarray(A[y:y+hh,x:x+ww])>127; why=[]
+        if m[0].any() or m[-1].any() or m[:,0].any() or m[:,-1].any(): why.append('rim')
+        ro=np.nonzero(m.mean(1)>.62)[0]; co=np.nonzero(m.mean(0)>.62)[0]
+        if len(ro)>1 and len(co)>1 and ro[0]<hh*.25 and ro[-1]>hh*.75 and co[0]<ww*.25 and co[-1]>ww*.75:   # a tube on all four sides: first free line inside it
+            a=next((k for k in range(ro[0],hh) if k not in ro),0); b=next((k for k in range(ro[-1],0,-1) if k not in ro),0); c=next((k for k in range(co[0],ww) if k not in co),0); d_=next((k for k in range(co[-1],0,-1) if k not in co),0)
+            if b>a and d_>c and (m[a,c:d_+1].any() or m[b,c:d_+1].any() or m[a:b+1,c].any() or m[a:b+1,d_].any()): why.append('tube')
+        if why: bad+=1; print('%5d  at %5d %5d  %5.1f x %4.1f m  dist %5.0f  lettering outside its field: %s'%(i,X[i],Y[i],w[i],h[i],z[i],' '.join(why)))
+    print(bad,'signs with lettering outside their field')
     print(len(I),'signs of',mn,'pixels or more;',n,'without a hold')
 if __name__=='__main__': main(*sys.argv[1:3])

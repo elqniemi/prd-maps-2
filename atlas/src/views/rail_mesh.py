@@ -205,7 +205,7 @@ def rails(X):
     cars=[];mats={}
     def M(lid,kind):
         if (lid,kind) not in mats:
-            c=lin(int((col.get(lid) or '#7a8890')[1:],16)); body=lin(0xe3e6e7); f=2 if kind=='subway_hk' else 0; dr=tuple(.65*a+.35*b for a,b in zip(body,c)) if kind!='hs' else body; body=c if kind=='tram_hk' else body; mats[lid,kind]=dict(body=pm(body,m=f),roof=pm(lin(0xb4b8b9)),roof2=pm(lin(0x9da1a1)),dark=pm(lin(0x2e3032)),line=pm(lin(0xdfe3cf) if kind=='tram_hk' else c),plate=pm((.9,.9,.85),(3.2,2.9,2.3)),tail=pm((.4,.02,.02),(9,.35,.15)),door=pm(dr,m=f),win=pm(lin(0x2b3338),(1.25,1.18,1.04),m=1,seed=6) if kind!='tram_hk' else pm(lin(0x2b3338),(.24,.20,.145),m=1),winl=pm(lin(0x23282b),(.06,.05,.036),m=1),wind=pm(lin(0x1d2428),(.10,.09,.08),m=1),mask=pm(lin(0x15181a)),scr=pm(lin(0x20282d),(.012,.011,.010)),dest=pm((.05,.04,.02),(1.6,.95,.25)),head=pm((.9,.9,.85),(14,13,11)))
+            c=lin(int((col.get(lid) or '#7a8890')[1:],16)); body=lin(0xe3e6e7); f=2 if kind=='subway_hk' else 0; dr=tuple(.65*a+.35*b for a,b in zip(body,c)) if kind!='hs' else body; body=c if kind=='tram_hk' else body; mats[lid,kind]=dict(body=pm(body,m=f),roof=pm(lin(0xb4b8b9)),roof2=pm(lin(0x9da1a1)),dark=pm(lin(0x2e3032)),line=pm(lin(0xdfe3cf) if kind=='tram_hk' else c),plate=pm((.9,.9,.85),(3.2,2.9,2.3)),tail=pm((.4,.02,.02),(9,.35,.15)),door=pm(dr,m=f),win=pm(lin(0x2b3338),tuple(k_*V.get('trainglow',1.) for k_ in(1.25,1.18,1.04)),m=1,seed=6) if kind!='tram_hk' else pm(lin(0x2b3338),(.24,.20,.145),m=1),winl=pm(lin(0x23282b),(.06,.05,.036),m=1),wind=pm(lin(0x1d2428),(.10,.09,.08),m=1),mask=pm(lin(0x15181a)),scr=pm(lin(0x20282d),(.012,.011,.010)),dest=pm((.05,.04,.02),(1.6,.95,.25)),head=pm((.9,.9,.85),(14,13,11)))
         return mats[lid,kind]
     LGT=[]; own_=lambda q: bool(q['p']['lines']) and q['p']['kind']=='main'; ok_=lambda q: (own_(q) or q['p']['rail']=='rail' and q['p']['kind'] in('main','siding')) and not q['p'].get('twin') and q['p']['len']>=200 and 'z' in q   # tracks without a line id only get trains asked for in train_at
     TA={(lo,la): min([np.hypot(*(q['w'][:,:2]+0-(np.array(ll2xy(lo,la),float)-O)).T).min() for q in S if ok_(q)] or [1e9]) for lo,la in V.get('train_at',[])}
@@ -254,6 +254,7 @@ def rails(X):
     if LGT: g=np.array(LGT); q=np.zeros(len(g),X['ldtype']); q['p']=g[:,:3]; q['n']=g[:,3:]; q['e']=np.array([1.05,1,.9])*160.; q['k']=1; q['r']=.12; X['lights'].append(q)
     # ---- platforms in the open air (mapped or surveyed outlines); a building in the data hides them by itself
     np_=0; import shapely, mapbox_earcut as earcut
+    PLT=[]
     for s in J['stations']:
         x,y=s['xy'][0]-O[0],s['xy'][1]-O[1]
         if s['status']!='O' or not infr(np.array([x]),np.array([y]),60.,150.)[0] or np.hypot(x-C[0],y-C[1])>5000: continue
@@ -265,6 +266,9 @@ def rails(X):
                 else: continue
                 g=shapely.Polygon(r-O).buffer(0); g=max(g.geoms,key=lambda k:k.area) if hasattr(g,'geoms') else g
                 if g.area<40: continue
+                if l.get('z_rail',0)>s.get('ground',0)+3: # row of lamps along the inner side of the platform
+                    c_=np.asarray(g.exterior.coords); ls=shapely.LineString(e-O+off*1.6) if f.get('type')=='edge' else None
+                    if ls is not None and ls.length>20: q_=[ls.interpolate(k) for k in np.arange(4,ls.length-2,8.)]; PLT.append(np.array([[k.x,k.y,float(f['z'])+3.2] for k in q_]))
                 v=np.array(shapely.geometry.polygon.orient(g).exterior.coords)[:-1]; z=float(f['z']); t=np.asarray(earcut.triangulate_float64(v,np.array([len(v)],'u4'))).reshape(-1,3); up_=lambda h: np.c_[v,np.full(len(v),h)]; nxt=np.roll(np.arange(len(v)),-1); lo=up_(z-1.3); hi=up_(z)
                 T+= [hi[t],lo[t],quads(lo,lo[nxt],hi[nxt],hi)]; K+= [np.full(len(t),m['plat']),np.full(len(t),m['conc']),np.full(2*len(v),m['conc'])]; np_+=1
                 # tactile strip along the outline
@@ -272,5 +276,7 @@ def rails(X):
                 if i_.geom_type=='Polygon' and o_.geom_type=='Polygon' and not o_.is_empty: rr=i_.difference(o_); vv=[np.array(k.coords)[:-1] for k in(rr.exterior,*rr.interiors)] if rr.geom_type=='Polygon' else None
                 else: vv=None
                 if vv: w=np.concatenate(vv); t=np.asarray(earcut.triangulate_float64(w,np.cumsum([len(k) for k in vv]).astype('u4'))).reshape(-1,3); T.append(np.c_[w,np.full(len(w),z+.012)][t]); K.append(np.full(len(t),m['edge']))
+    if PLT: # light under the roofs of stations above ground, by rule (q 2): two rows of lamps, 8 m apart, 3.2 m above the platform
+        g=np.concatenate(PLT); q=np.zeros(len(g),X['ldtype']); q['p']=g; q['n'][:,2]=-1; q['e']=np.array([1.0,.97,.90])*(4200/60./np.pi); q['r']=.25; X['lights'].append(q)
     if T: add(np.concatenate(T),0,np.concatenate(K))
     return f'{len(S)} tracks, {sum(map(len,T))} triangles, {npier} piers, {nmast} masts, {ntrain} trains, {np_} platforms, {ny} yard lights'
