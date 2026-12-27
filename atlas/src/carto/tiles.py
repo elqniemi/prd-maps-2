@@ -1,6 +1,7 @@
 """Reads the renderer's page grids and stacks picture and network layers for one edition (docs/renderer.md, Compositing)."""
-import json, os, math, glob, functools, numpy as np, grade, lift
+import json, os, sys, math, glob, functools, numpy as np, grade, lift
 from PIL import Image, ImageFilter
+sys.path.append('/home/user/prd-atlas/src/renderer'); import farseam
 Image.MAX_IMAGE_PIXELS = None
 A = '/home/user/prd-atlas/'; SRC = json.load(open(os.environ.get('CARTO_LAYERS') or os.path.dirname(os.path.abspath(__file__))+'/products/layers.json'))
 # RX: like R, but without any label and without the direction arrows of the renderer
@@ -40,10 +41,24 @@ def _rims(d, layers, c, r, pl, e):
         if ('planned' in y and not pl) or not os.path.exists(f): continue
         a = _png(f)[..., 3]; q = [a[:e].copy(), a[-e:].copy(), a[:, :e].copy(), a[:, -e:].copy()]; o = q if o is None else [np.maximum(u, v) for u, v in zip(o, q)]
     return o
+@functools.lru_cache(None)
+def _grid(name): return {(c, r) for r, a, b in json.load(open(os.path.dirname(os.path.abspath(__file__))+'/products/tiles.json'))['grids'][name]['runs'] for c in range(a, b+1)}
 class Layers:
     def __init__(s, name, strength=None):
-        s.name, s.strength = name, strength; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.final = q.get('final'); s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.bare = {p: _dir(q[k], 0) for p, k in (('base', 'bare'), ('cut', 'bare_cut')) if q.get(k)}; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
+        s.name, s.strength, s.store = name, strength, True; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.final = q.get('final'); s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.bare = {p: _dir(q[k], 0) for p, k in (('base', 'bare'), ('cut', 'bare_cut')) if q.get(k)}; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.netcd = q.get('net_cut_day') and _dir(q['net_cut_day'], 0) or s.netc; s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
         s.m = m and dict(u0=m['camera']['u0'], v0=m['camera']['v0'], g=m['m_per_px'], n=m['tile'])
+    def small(s, c, r, mode, night, pl, T=None):
+        """wall: every finished tile leaves a copy at an eighth of its size, from which the picture of the whole wall is put together after the tiles of its sections are gone; T: finished tile to store"""
+        f = f"{A}data/tmp_carto/small/{s.name}/{mode}{'n' if night else 'd'}{int(pl)}/{c}_{r}.jpg"
+        if T is None: return np.asarray(Image.open(f)) if os.path.exists(f) else None
+        os.makedirs(os.path.dirname(f), exist_ok=True); Image.fromarray(T).resize((T.shape[1]//8, T.shape[0]//8), Image.BOX).save(f+'.part', 'JPEG', quality=95, subsampling=0); os.replace(f+'.part', f)
+    def shrink(s, mode, night, pl, a, b):
+        """small() of all tiles in columns a to b whose copy is missing or older"""
+        n = 0; J = [(s, c, r) for c, r in sorted(_grid(s.name)) if a <= c <= b]+([(s.far, c, r) for c, r in sorted(_grid(s.far.name)) if a//2 <= c <= b//2] if s.far else [])
+        for q, c, r in J:
+            f = f"{A}data/tmp_carto/small/{q.name}/{mode}{'n' if night else 'd'}{int(pl)}/{c}_{r}.jpg"; e = [v for v in (f"{d}/{p}{'n' if night else ''}_{c}_{r}.jpg" for d, p in ((q.base, 'base'), (q.cut, 'cut')) if d) if os.path.exists(v)]
+            if e and not (os.path.exists(f) and os.path.getmtime(f) > max(map(os.path.getmtime, e))): q.small(c, r, mode, night, pl, q.tile(c, r, mode, night, pl)); n += 1
+        return n
     @functools.lru_cache(12)
     def tile(s, c, r, mode, night, pl):
         """finished tile as RGB, None if not rendered"""
@@ -51,15 +66,15 @@ class Layers:
         for d, p in ([(s.cut, 'cut')] if mode in ('L', 'R', 'RX') else [])+[(s.base, 'base')]:
             f = d and f"{d}/{p}{'n' if night else ''}_{c}_{r}.jpg"
             if f and os.path.exists(f):
-                G = grade.of(s.name) if s.strength != 0 else None; im = s.graded(G, d, p, f, c, r, night) if G else np.array(Image.open(f).convert('RGB'))
-                e = (s.ready(c, r) and s.netc or d if p == 'cut' else s.net if night else s.netd) if s.net and mode[0] == 'L' else d                # the overview has wider ribbons of its own
+                G = grade.of(s.name) if s.strength != 0 else None; im = s.graded(G, d, p, f, c, r, night) if G else np.array(s.border(np.asarray(Image.open(f).convert('RGB')), c, r, night))
+                e = (s.ready(c, r) and (s.netc if night else s.netcd) or d if p == 'cut' else s.net if night else s.netd) if s.net and mode[0] == 'L' else d                # the overview has wider ribbons of its own
                 if s.calm and s.net and mode[0] == 'L' and G: im = grade.calm(im, G.wet(None, c, r, None), s.lights(c, r, mode, pl, im.shape[0], night), night, (c+999)*4000+r+3)
                 if G and night and mode[0] == 'L' and G.k*(1 if s.strength is None else s.strength) > .2: s.edge(im, e, c, r, NET[mode], pl)
                 if s.tracks and mode[0] == 'R': s.real(im, c, r, pl, night); return im
                 for y in NET[mode]:
                     if 'planned' in y and not pl: continue
                     g = f'{e}/{y}_{c}_{r}.png'; q = f'{s.bare[p]}/{y}_{c}_{r}.png' if s.bare.get(p) and mode in ('R0', 'RX') else None      # q: without direction arrows; a missing file is an empty layer
-                    if e == s.netc and not os.path.exists(g) and os.path.exists(f'{s.net}/{y}_{c}_{r}.png'): g = f'{s.net}/{y}_{c}_{r}.png'; print('WARNING no ribbon in net_cut, taken from net:', y, c, r, flush=True)
+                    if e == s.netc and s.name == 'city' and not os.path.exists(g) and os.path.exists(f'{s.net}/{y}_{c}_{r}.png'): g = f'{s.net}/{y}_{c}_{r}.png'; print('WARNING no ribbon in net_cut, taken from net:', y, c, r, flush=True)
                     if not os.path.exists(q or g): continue
                     a = _rib(g) if night and mode[0] == 'L' and lift.ON else _png(g) if not q else _png(q) if s.ready(c, r) else plain(g, q)
                     if y[:5] == 'ghost': a = a.copy(); m = a[..., 3] > 0; (y != 'ghost' and not night and steel(a, m)); a[m, 3] = np.minimum(a[m, 3]*(trace(a[m, :3], night)*2), 255)      # tubes close to the grey of the city a little denser
@@ -84,11 +99,17 @@ class Layers:
             for i in (-1, 0, 1):
                 X, Y = i*256+e, j*256+e; x0, y0, x1, y1 = max(X, 0), max(Y, 0), min(X+256, 256+2*e), min(Y+256, 256+2*e); M[y0:y1, x0:x1] = s._low(c+i, r+j, mode, pl, night)[y0-Y:y1-Y, x0-X:x1-X]
         return grade.up(np.dstack([nd.gaussian_filter(M[..., k], v, truncate=3) for k in range(3)]), e, e, 256, n//2) if M.any() else None
+    def border(s, im, c, r, night):
+        """wall: the fine tiles lose their extra sharpness towards the coarse ones, the coarse ones get the brightness of the fine ones (renderer/farseam.py, there with enlargement; here window() enlarges)"""
+        if s.name == 'wall': return farseam.soften(im, farseam.sides(c, r, _grid('wall'), _grid('wall_far')))
+        if s.name != 'wall_far' or night: return im
+        h, w = im.shape[:2]; a = im.astype('f4').mean(2); a = Image.fromarray(np.abs(np.diff(a, axis=1, prepend=a[:, :1]))).resize((w//32, h//32), Image.BOX); k = 1-farseam.DETAIL*np.minimum(np.asarray(a.resize((w, h), Image.BILINEAR)), 20)
+        return np.clip(im*k[..., None]+.5, 0, 255).astype('u1')
     def graded(s, G, d, p, f, c, r, night):
         """graded picture; those of the overview and of the city sheets at night are kept in data/tmp_carto/graded, because every edition needs them (delete the folder when a sheet is finished)"""
-        k = f"{A}data/tmp_carto/graded/{s.name}/{os.path.basename(f)}" if s.strength is None and (s.name == 'overview' or s.name == 'city' and night) else None; e = f"{d}/{p}_{c}_{r}.jpg"
+        k = f"{A}data/tmp_carto/graded/{s.name}/{os.path.basename(f)}" if s.strength is None and s.store and (s.name == 'overview' or s.name == 'city' and night) else None; e = f"{d}/{p}_{c}_{r}.jpg"
         if k and os.path.exists(k) and os.path.getmtime(k) > max(os.path.getmtime(q) for q in ((f, grade.OUT+'overview/meta.json', grade.H+'products/grade.json') if s.name == 'overview' else (f, grade.H+'products/grade_city.json'))): return np.array(Image.open(k))
-        im = np.array(G(np.asarray(Image.open(f).convert('RGB')), c, r, night, np.asarray(Image.open(e).convert('RGB')) if night and os.path.exists(e) else None, s.strength))
+        im = np.array(G(s.border(np.asarray(Image.open(f).convert('RGB')), c, r, night), c, r, night, s.border(np.asarray(Image.open(e).convert('RGB')), c, r, 0) if night and os.path.exists(e) else None, s.strength))
         if k: os.makedirs(os.path.dirname(k), exist_ok=True); Image.fromarray(im).save(k+'.part', 'JPEG', quality=96, subsampling=0); os.replace(k+'.part', k)
         return im
     def edge(s, im, d, c, r, layers, pl, tone=0, k=.8, e=2):
@@ -136,25 +157,11 @@ class Layers:
     def ready(s, c, r):
         """tile belongs to a sheet of the last drawing (final in layers.json: first and last column, first and last row): bare and net_cut fit it as they are"""
         return s.final is None or any(a <= c <= b and e <= r <= f for a, b, e, f in s.final)
-    def there(s, c, r): return any(d and os.path.exists(f'{d}/{p}_{c}_{r}.jpg') for d, p in ((s.base, 'base'), (s.cut, 'cut')))
     def ribbons(s, u0, v0, w, h, g, mode, pl):
         """does the window hold ribbons or tracks of the network layers"""
         if not s.m: return False
         M = s.m; e = M['n']*M['g']; a = [y for y in NET[mode] if pl or 'planned' not in y]
         return any(d and os.path.exists(f'{d}/{y}_{c}_{r}.png') for c in range(math.floor((u0-M['u0'])/e), math.ceil((u0+w*g-M['u0'])/e)) for r in range(math.floor((M['v0']-v0)/e), math.ceil((M['v0']-v0+h*g)/e)) for d in (s.base, s.cut, s.net, s.tracks) for y in a)
-    def feather(s, out, t, c, r, x0, y0, e=160):
-        """fade the outer e px into the coarser picture where the fine grid ends, so that the change of resolution has no line"""
-        n = t.shape[0]; gap = [(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1) if (i or j) and not s.there(c+i, r+j)]
-        if not gap: return t
-        q = np.arange(n, dtype='f4')+.5; k = np.ones((n, n), 'f4'); d = {-1: q, 0: None, 1: n-q}
-        for i, j in gap:
-            a, b = d[i], d[j]
-            if i and j: m = 1-np.clip((e-np.hypot(a[None, :], b[:, None]))/e, 0, 1)      # corner: distance to it
-            else: m = np.clip(a/e, 0, 1)[None, :] if i else np.clip(b/e, 0, 1)[:, None]
-            k = np.minimum(k, m)
-        k = k*k*(3-2*k); X, Y = c*n-x0, r*n-y0; h, w = out.shape[:2]; a, b, p, z = max(X, 0), max(Y, 0), min(X+n, w), min(Y+n, h)
-        if p <= a or z <= b: return t
-        o = t.copy(); S_ = (slice(b-Y, z-Y), slice(a-X, p-X)); K = k[S_][..., None]; o[S_] = (t[S_]*K+out[b:z, a:p]*(1-K)+.5).astype('u1'); return o
     def window(s, u0, v0, w, h, g, mode, night, pl, void):
         """w × h px of g metres, top left corner at page position u0,v0 (m)"""
         out = np.empty((h, w, 3), 'u1'); out[:] = [int(void[i:i+2], 16) for i in (1, 3, 5)]
@@ -163,16 +170,26 @@ class Layers:
         M = s.m; f = M['g']/g; x0 = (u0-M['u0'])/M['g']; y0 = (M['v0']-v0)/M['g']; n = M['n']; x1 = x0+w/f; y1 = y0+h/f
         for r in range(math.floor(y0/n), math.ceil(y1/n)):
             for c in range(math.floor(x0/n), math.ceil(x1/n)):
-                t = s.tile(c, r, mode, night, pl)
+                t = s.small(c, r, mode, night, pl) if s.name[:4] == 'wall' and f <= .125 else None
+                if t is None:
+                    t = s.tile(c, r, mode, night, pl)
+                    if t is not None and s.name[:4] == 'wall' and s.strength is None: s.small(c, r, mode, night, pl, t)
                 if t is None: continue
-                if s.far and abs(f-1) < 1e-6: t = s.feather(out, t, c, r, round(x0), round(y0))
                 if abs(f-1) < 1e-6:                                 # same resolution: whole pixels, exact joins
                     X, Y = c*n-round(x0), r*n-round(y0); a, b, p, q = max(X, 0), max(Y, 0), min(X+n, w), min(Y+n, h)
                     if p > a and q > b: out[b:q, a:p] = t[b-Y:q-Y, a-X:p-X]
                 else:
-                    X0, Y0 = round((c*n-x0)*f), round((r*n-y0)*f); X1, Y1 = round(((c+1)*n-x0)*f), round(((r+1)*n-y0)*f); q = np.asarray(Image.fromarray(t).resize((max(1, X1-X0), max(1, Y1-Y0)), Image.LANCZOS if f < 1 else Image.BICUBIC)); a, b, p, d = max(X0, 0), max(Y0, 0), min(X1, w), min(Y1, h)
+                    X0, Y0 = round((c*n-x0)*f), round((r*n-y0)*f); X1, Y1 = round(((c+1)*n-x0)*f), round(((r+1)*n-y0)*f); q = np.asarray(Image.fromarray(t).resize((max(1, X1-X0), max(1, Y1-Y0)), Image.LANCZOS if f < 1 or s.name == 'wall_far' else Image.BICUBIC)); a, b, p, d = max(X0, 0), max(Y0, 0), min(X1, w), min(Y1, h)
                     if p > a and d > b: out[b:d, a:p] = q[b-Y0:d-Y0, a-X0:p-X0]
         return out
 def _dir(d, need=1):
     if not d: return None
     d = d if d.startswith('/') else A+d; return d if os.path.exists(d+'/manifest.json') or not need and glob.glob(d+'/*.png') else None
+def keep(s, d=A+'data/tmp_carto/graded/city/'):
+    """clears the graded night tiles of the other city sheets"""
+    g = 2048*.4; a, b, c, e = (math.floor(v/g) for v in (s.u0+157286.4, s.u0+157286.4+s.w*s.S, 104857.6-s.v0, 104857.6-s.v0+s.h*s.S))
+    for f in os.listdir(d) if os.path.isdir(d) else ():
+        q = f.rsplit('.', 1)[0].split('_')[-2:]
+        if not (a <= int(q[0]) <= b and c <= int(q[1]) <= e):
+            try: os.remove(d+f)
+            except OSError: pass

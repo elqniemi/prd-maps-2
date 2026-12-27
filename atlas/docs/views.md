@@ -61,7 +61,7 @@ Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set b
 | `bayrange`, `wallrange` | curved walls (340 m) and flat walls (260 m) nearer than this get whole windows |
 | `photocoarse` | a photographed wall nearer than 900 m whose photo pixels would cover more than this many picture pixels (3, counted for a picture at least 7680 px wide) is drawn as a modelled wall, one colour per house taken from the photo; 0 = off. Landmark models: photographed walls nearer than 600 m, twice the threshold, plain wall without windows. Small coarse pieces beside sharp ones (stair heads, roof boxes) become plain wall too |
 | `works` | building sites on the areas that OpenStreetMap maps as under construction, up to this distance (1000 m; 0 = off) |
-| `sun`, `sun_time`, `air_day` | sun by day (azimuth, height in degrees), the date and time it stands there, sight through the haze in metres |
+| `sun`, `sun_time`, `air_day` | sun by day (azimuth, height in degrees), the date and time it stands there, sight through the haze in metres. 60 km (Tsim Sha Tsui, Peak) is a clear morning after rain, chosen for the picture, not a typical day |
 | `farboards` | boards of shops beyond this many metres keep the size of a shop sign (700) |
 | `bld_lit` | share of lit windows of single buildings {id: share} |
 | `ports`, `portrange` | 1 = containers, moored ships, cargo and small craft from `port_items.npy`; moorings of the camera file then count only if they are `moving` |
@@ -93,13 +93,22 @@ railing. The large screen in `hk_causeway_bay` hangs where the official 3D model
 - Tsing Ma Bridge: tower legs, cross beams and tower heads have one plain light grey concrete instead of the official photograph (teal on almost half of the west tower); see `src/landmarks_hk/tsing_ma_clean.py`. The night light of cable bridges is described in `docs/lumen.md`.
 - Pictures over 1000 px use one slot per view for scene, day and night.
 
+### Fronts from own observation: only in their own view
+Light fronts, boards, names and lamps read from a photo (`src/lumen/fronts.json`, field `cam`) were placed along one line of sight: direction is right, depth is not certain. They are therefore drawn only in the view they were read for; the Braemar pictures share one standpoint. All other views take signs and boards from the mapped table, the official photographs and models, or the documented list of harbour signs. The media wall of M+ stays in all views (`fronts_rule.json`).
+
+Checks before every final:
+- `src/views/board_check.py <view> <scene>`: framed boards must have all posts on a flat roof, or a wall within 2.5 m.
+- `src/views/sign_check.py <scene> [pixels]`: every sign of 14 pixels or more needs a wall within 3 m or a surface at most 7 m below.
+- `src/views/front_check.py <view> <scene>`: light fronts must lie on a wall.
+- The whole picture is looked over at 100 % in strips.
+
 ## Status
-27 December 2026, 02:00 UTC.
+27 December 2026, 07:10 UTC.
 - Finished and accepted: hk_braemar_wide, hk_braemar_hill (dusk and night), sz_st_regis, hk_mongkok (day and night).
-- Finished earlier, to be made again: hk_che_kung_viaduct, hk_tsing_ma (day).
-- Framing accepted, final to come: hk_tst_promenade, hk_peak_front (10,000 px), hk_west_kowloon, hk_kwun_tong_b (turned right, narrower).
-- Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, hk_causeway_bay, sz_lianhuashan, sz_futian_aerial, sz_luohu, sz_north_station, gz_canton_tower, gz_haixinsha, gz_pazhou, gz_tianhe, gz_shamian, mo_peninsula, mo_cotai, fs_dongping.
-- To be decided: sz_houhai, pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
+- Finished, handed over: hk_tst_promenade day. Night of the same scene is being traced.
+- Next, in this order: hk_peak_front (10,000 px, night then day), hk_causeway_bay night, hk_west_kowloon, hk_kwun_tong_b, sz_futian_aerial, sz_houhai, gz_haixinsha and gz_canton_tower night, mo_peninsula and mo_cotai night, hk_tsing_ma (again), hk_che_kung_viaduct night.
+- Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, sz_lianhuashan, sz_luohu, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping.
+- To be decided: pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
 - Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).
 
 ## Known limits

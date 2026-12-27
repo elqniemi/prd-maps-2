@@ -98,7 +98,7 @@ impl<'a> Tile<'a> {
     pub fn in_cut(&self, x: f64, y: f64, z: f64) -> bool { self.w.cuts.iter().any(|c| !c.keep && c.has(x, y)) || self.sc.iter().any(|&i| { let c = &self.w.stcuts[i]; (c.foot.has(x, y) && (c.open || ((!c.sunk || !c.grade.is_empty()) && z > self.ter.z(x, y) as f64 + 3.0))) || (c.c.has(x, y) && z < self.ter.z(x, y) as f64 + 3.0) }) }
     /// road vehicles on mapped lanes
     pub fn gather_vehicles(&mut self, v: &crate::raster::View, cast: [f64; 4], ve: f64) {
-        let w = self.w; let Some(l) = &w.lines else { return }; if self.pm > 1.9 { return } let fine = self.pm < 0.7; let mut ids = vec![]; l.query(cast, |i| if matches!(l.items.u1(i, "cls"), 1..=7 | 14..=17) && l.items.u1(i, "flags") & 2 == 0 { ids.push(i) });
+        let w = self.w; let Some(l) = &w.lines else { return }; if self.sm > 1.9 { return } let fine = self.pm < 0.7; let mut ids = vec![]; l.query(cast, |i| if matches!(l.items.u1(i, "cls"), 1..=7 | 14..=17) && l.items.u1(i, "flags") & 2 == 0 { ids.push(i) });
         let mut out: Vec<(f64, f64, f64, f64, f64, u32, bool, u8)> = vec![];
         for i in ids {
             let c = l.items.u1(i, "cls"); let fl = l.items.u1(i, "flags"); let sn = if fl & 1 != 0 { w.on_bridge(l.pts(i)) } else { None }; let p = sn.as_ref().map_or(l.pts(i), |q| &q.0[..]); let n = p.len(); let wd = l.items.f(i, "width") as f64; if n < 2 || wd < 4.4 { continue } let (one, br) = (fl & 4 != 0, fl & 1 != 0); let left = w.lattr.as_ref().map_or(false, |a| a.u1(i, "drive_left") != 0);

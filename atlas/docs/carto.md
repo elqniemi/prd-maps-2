@@ -16,8 +16,9 @@ src/carto/run.sh missing.py NAME ;  overlaps.py NAME…   # stations without a n
 src/carto/run.sh flat.py PRODUCT.json K MODE NIGHT PLANNED out.png [X Y W H]    # draft on plain ground before the picture exists; where.py gives the window of a station
 src/carto/run.sh frames.py out.jpg NAME MODE NIGHT PLANNED WIDTH                # frame, legend and credits alone
 src/carto/run.sh view.py NAME MODE NIGHT PLANNED X Y W H out.jpg [scale] [nolabels]  # picture with labels for a window in mm
-src/carto/finals.sh names|jpg|sheets|panels NAME ;  finals.sh overview    # all finished products of a sheet, in this order
-src/carto/run.sh merge.py out/final/NAME/panels_… [MB]   # joins single panels into PDFs below 190 MB
+src/carto/finals.sh names|jpg|sheets|panels NAME ["MODES"] ;  finals.sh overview    # all finished products of a sheet, in this order
+src/carto/run.sh merge.py out/final/NAME/panels_… [MB]   # joins single panels into PDFs below that size, 190 without a number; finals.sh takes 5000, one file per edition
+src/carto/wall.sh SECTION small|viewer|set MODE NIGHT     # the wall, one of five sections of three panel columns; its tiles may go afterwards, then sheet.py jpg wall … 8000
 src/carto/make.sh viewer
 ```
 NIGHT and PLANNED are 0 or 1.
@@ -44,10 +45,11 @@ NIGHT and PLANNED are 0 or 1.
 | `lift.py` | dark line colours at night: below a contrast of 3 : 1 to the night ground the colour gets lighter, hue kept; ribbons, badges, tags, legend; every sheet but the overview (white edge) |
 | `tiles.py`: `steel()` | editions without lines, by day: the grey tubes of high-speed lines not yet open take the dark colour of the line, otherwise they vanish on the grey city |
 | `keys.py` | legend samples of open, under construction and planned lines, drawn like the network layers of the same edition; ratios (pieces, gaps, edges, white fields, tubes) taken from `src/renderer/src/symb.rs`, to be changed together with it. Editions without lines: track and border of a direction sign |
-| `merge.py` | joins single panels into one PDF per edition |
+| `wall.sh` | the wall section by section: small copies (`data/tmp_carto/small`) for the picture of the whole wall, viewer levels, panels |
+| `merge.py` | joins single panels into one PDF per edition and sets TrimBox (A0 sheet) and BleedBox (3 mm more) |
 | `quiet.py` | the few names of R0 on city sheets and the wall |
 | `draw.py`, `text.py` | draws the display list with skia; fonts, colours for day and night |
-| `tiles.py` | reads the page grid, stacks network layers, fades the 1.6 m/px grid into the 3.2 m/px grid over 160 px |
+| `tiles.py` | reads the page grid, stacks network layers; on the wall it softens the 1.6 m/px grid towards the 3.2 m/px grid and matches their brightness (constants from `src/renderer/farseam.py`) |
 | `sheet.py` | frame, title, scale bar, north arrow, attribution, panels |
 | `viewer/` | pyramid builder and viewer (plain JavaScript, no libraries); `dummy.py` makes small test grids, used with `CARTO_LAYERS=…/layers.json` |
 | `seam.py` | crop around the change from 1.6 to 3.2 m/px |
@@ -85,7 +87,7 @@ Primitives: `t` text, `g` text along a line, `r` rectangle, `c` circle, `l` line
 
 ## Names
 `clean.py`: straight apostrophes in Latin names, middle dots, control characters; characters missing in the font are taken apart or the name is dropped; known misspellings and outdated names (`SPELL`, `WHOLE`, `WHOLEZ`), one spelling for 啟德, 歌連臣角, Shau Kei Wan; house numbers written twice. Left out: tunnels and underground water, streams with numbers or 左源, 右源, 支, site and sales offices, barbecue sites, portals, toilets, projects under planning, lower-case descriptions, climbing rocks and pillbox codes. A building whose English words all belong to a known name within 20 mm is a second entry of the same thing and is dropped.
-Traditional characters in Hong Kong and Macau, simplified on the mainland, as mapped. English only where a source has it; nothing is translated or transcribed here, so many mainland streets and buildings carry Chinese only. Numbered parts of a complex (`pair()` in gather.py): numbered in both languages = official name kept (太古廣場六座 Six Pacific Place); number in one language only, or one of many towers of an estate = name of the whole in both. Generic parts (二期, 南塔, 教学楼 …, `_PART`) and names already written for a station are left out. Eight railway stations are written in full as on the station plates (`FULL`: 广州南站 Guangzhou South Railway Station …). Lines without a code in rail.json get one in `BADGE`; the lines of Macau show their name, second language in small type. Bare block numbers and descriptions of towers whose name is unknown are left out.
+Traditional characters in Hong Kong and Macau, simplified on the mainland, as mapped. English only where a source has it; nothing is translated or transcribed here, so many mainland streets and buildings carry Chinese only. Numbered parts of a complex (`pair()` in gather.py): numbered in both languages = official name kept (太古廣場六座 Six Pacific Place); number in one language only, or one of many towers of an estate = name of the whole in both. Generic parts (二期, 南塔, 教学楼 …, `_PART`) and names already written for a station are left out. Eight railway stations are written in full as on the station plates (`FULL`: 广州南站 Guangzhou South Railway Station …). `LINE_EN` gives lines one English form for the same Chinese part (穗深城际南延 as 穗深城际: Guangzhou–Shenzhen Intercity South Ext.). Lines without a code in rail.json get one in `BADGE`; the lines of Macau show their name, second language in small type. Bare block numbers and descriptions of towers whose name is unknown are left out.
 Spellings of the sources are corrected in `clean.py` (`SPELL` words, `WHOLE` full names). 湾仔 in Zhuhai is Wanzai in every name (Wanzai Port, Wanzai South Road, Wanzai Seafood Street; one source writes Wanzi); 南湾南路 has no English name, because the source gives it that of 湾仔南路.
 
 ## Sheets

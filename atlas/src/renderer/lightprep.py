@@ -128,4 +128,4 @@ if __name__ == "__main__":
         N = marks(np.load(w[1])); np.save(w[1] + ".tmp.npy", N); os.replace(w[1] + ".tmp.npy", w[1]); sys.exit()
     if "lamps" in w: lamps()
     if "signs" in w: signs()
-import portlight; portlight.run()   # working light of container terminals: lights_r.npy, port_r.npy
+import portlight, apronlight; portlight.run(); apronlight.run()   # working light of container terminals: lights_r.npy, port_r.npy

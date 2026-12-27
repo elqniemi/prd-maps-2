@@ -117,6 +117,16 @@ impl Net {
                 let rank = lat.iter().filter(|z| (val(z.1), z.0) < me).count() as f64; let n_ = lat.len() as f64 + 1.0; let mean = lat.iter().map(|z| z.1).sum::<f64>() / n_; (mean + (rank - (n_ - 1.0) * 0.5) * w) * s }).collect();
             let ease = |o: &mut Vec<f64>, k: usize| for _ in 0..3 { let c = o.clone(); let mut a = vec![0.0; c.len() + 1]; for i in 0..c.len() { a[i + 1] = a[i] + c[i] } for i in 0..o.len() { let (x, y) = (i.saturating_sub(k), (i + k + 1).min(c.len())); o[i] = (a[y] - a[x]) / (y - x) as f64 } }; ease(&mut o, 5); (o.iter().enumerate().map(|(i, f)| { let d = dir(&q.p, i); (-d.1 * f, d.0 * f) }).collect(), wf.iter().map(|&f| f as f32).collect()) }).collect();
         for (q, (o, wf)) in self.rib.iter_mut().zip(off) { for (p, d) in q.p.iter_mut().zip(o) { p.u += d.0; p.v += d.1 } let st = std::mem::take(&mut q.p); let s = std::mem::take(&mut q.s); let jn = q.join; *q = finish(q.line, q.col, q.st, st, s); q.wf = wf; q.join = jn }
+        if std::env::var_os("ATLASR_SWAPS").is_some() { self.swaps(w) }
+    }
+    /// report for ATLASR_SWAPS: every place where two parallel ribbons change sides on the page, with the distance (m) along the first line
+    fn swaps(&self, w: f64) {
+        let c = w * 2.0; let key = |u: f64, v: f64| ((u / c).floor() as i32, (v / c).floor() as i32); let mut h: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::default(); for (r, q) in self.rib.iter().enumerate() { for (i, p) in q.p.iter().enumerate() { h.entry(key(p.u, p.v)).or_default().push((r as u32, i as u32)) } }
+        let dir = |p: &[P], i: usize| { let (a, b) = (p[i.saturating_sub(1)], p[(i + 1).min(p.len() - 1)]); let (x, y) = (b.u - a.u, b.v - a.v); let l = x.hyp(y).max(1e-9); (x / l, y / l) };
+        for (r, q) in self.rib.iter().enumerate() { let mut last: std::collections::BTreeMap<usize, (f64, f64)> = Default::default();
+            for (i, p) in q.p.iter().enumerate() { let d = dir(&q.p, i); let (a, b) = key(p.u, p.v); let mut near: std::collections::BTreeMap<usize, (f64, f64)> = Default::default();
+                for a in a - 1..=a + 1 { for b in b - 1..=b + 1 { if let Some(l) = h.get(&(a, b)) { for &(k, j) in l { let m = &self.rib[k as usize]; if m.line == q.line { continue } let g = m.p[j as usize]; let e = (g.u - p.u).hyp(g.v - p.v); if e > w * 1.6 { continue } let t = dir(&m.p, j as usize); if (t.0 * d.0 + t.1 * d.1).abs() < 0.92 { continue } let y = -(g.u - p.u) * d.1 + (g.v - p.v) * d.0; let z = near.entry(m.line).or_insert((y, e)); if e < z.1 { *z = (y, e) } } } } }
+                for (m, (y, _)) in near { if y.abs() < 0.35 * w { continue } let s = q.acc[i] as f64; if let Some(&(y0, s0)) = last.get(&m) { if y0 * y < 0.0 && q.line < m { eprintln!("SWAP {r} {} {m} {:.0} {:.0} {:.1} {:.1}", q.line, s, s - s0, p.u, p.v) } } last.insert(m, (y, s)); } } }
     }
     /// Two pieces of a line that meet on the ground also meet on the page: beside other lines each piece is moved aside on its own.
     /// The difference is spread over the last stretch of all pieces at the joint.

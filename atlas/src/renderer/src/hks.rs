@@ -30,7 +30,7 @@ impl Hks {
     pub fn has_piers(&self, x: f64, y: f64) -> bool { let (i, j) = pc(x, y); (-1..=1).any(|a| (-1..=1).any(|b| self.pcell.contains(&(i + a, j + b)))) }
     /// paint into the ground overlay
     pub fn paint(&self, t: &Tile, v: &View, c: &mut [[u8; 4]], m: &mut [u8], wb: [f64; 4]) {
-        let pm = t.pm as f32; let near = 1.0 - smooth(0.7, 2.4, pm); let ny = v.ny; let mix = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|k| (a[k] + (b[k] - a[k]) * near) as u8); let mut fl = Filler::new(); let mut l = vec![];
+        let pm = t.pm as f32; let near = 1.0 - smooth(0.7, 2.4, t.sm as f32); let ny = v.ny; let mix = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|k| (a[k] + (b[k] - a[k]) * near) as u8); let mut fl = Filler::new(); let mut l = vec![];
         const ORD: [u8; 13] = [102, 101, 110, 103, 104, 105, 106, 107, 108, 109, 113, 112, 111]; self.ar.query(wb, |i| if let Some(k) = ORD.iter().position(|&q| q == self.ar.items.u1(i, "cls")) { if pm < 1.1 || k < 11 { l.push((k, i)) } }); l.sort_unstable();
         let ring = |r: usize| { let q = self.ar.rings.slice::<[u32; 2]>()[r]; (q[0] as usize, q[1] as usize) }; let kerbs = l.iter().position(|q| q.0 >= 3).unwrap_or(l.len());
         for (n, &(_, i)) in l.iter().enumerate() {

@@ -13,9 +13,10 @@ Image.MAX_IMAGE_PIXELS = None
 A = '/home/user/prd-atlas/'; OUT = os.environ.get('VIEWER_OUT', A+'out/viewer').rstrip('/')+'/'; TMP = A+'data/tmp_carto/viewer/' if 'VIEWER_OUT' not in os.environ else OUT[:-1]+'_tmp/'
 SRC = json.load(open(os.environ.get('CARTO_LAYERS') or H+'../products/layers.json')); D = A+'data/derived/'
 N = 512; G0 = .4; NZ = 9; U0, V0 = -157286.4, 104857.6; EXT = (22.2, 35.4, 272.2, 194.2)   # px of a tile, m/px of level 0, origin of the page grid (m), extent of the map in km from it
-NETS = ('lines', 'uc', 'planned', 'ghost', 'ghost_uc', 'ghost_planned')
+NETS = ('lines', 'uc', 'planned', 'rail', 'ghost', 'ghost_uc', 'ghost_planned'); RIB = NETS[:4]
 ARROW = ('arrow', 'arrow_uc', 'arrow_planned')                                            # direction arrows alone, shown with openings and names
 WIDE = [q+v for q in 'dn' for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real0', 'real1')]     # overview levels: calm picture, wide ribbons, thin tracks
+NET2 = tuple(q+v for q in 'dn' for v in NETS)                                             # the other levels: network layers for day and night
 KPX = {0: 5, 1: 5, 2: 5, 3: 5, 4: 5.6, 5: 6.6, 6: 7.2, 7: 7.2, 8: 7.2}                     # css px per label mm at the level's own scale
 CH = 2048                                                                                # a label file covers CH × CH px of its level
 Q = int(os.environ.get('VIEWER_Q', 80))
@@ -38,22 +39,30 @@ def dirs():
 def ready(n, C, R):
     """tile of the last drawing (final in layers.json)"""
     f = SRC[n].get('final'); return f is None or any(a <= C <= b and c <= R <= d for a, b, c, d in f)
-def nets(n, s):
-    """folder of the wide ribbons of a grid"""
-    d = SRC[n].get('net' if s == 'base' else 'net_cut') if n != 'overview' else None; d = d and (d if d.startswith('/') else A+d); return d if d and os.path.isdir(d) else None
-def tube(g, b, l, ok=False):
+def nets(K, n, s, C, R, q):
+    """folders to look for the ribbons of a tile, as on the sheets (tiles.py): q day or night; the city grid may lack a ribbon in net_cut"""
+    if not K.net: return []
+    if s == 'base': return [K.net if q == 'n' else K.netd]
+    if not (K.ready(C, R) and K.netc): return []
+    return [K.netc if q == 'n' else K.netcd]+([K.net] if n == 'city' else [])
+def tube(g, b, l, ok=False, night=0):
     """tubes of the underground lines without arrows, as dense as on the sheets, or the arrows alone"""
-    from tiles import plain, trace, _png
+    from tiles import plain, trace, steel, _png
     A = _png(g) if os.path.exists(g) else None; P = (_png(b) if ok else plain(g, b)) if b and os.path.exists(b) else np.zeros_like(A) if b and A is not None else A
     if P is None: return None
     if l[:5] == 'arrow':
         if A is None or not b: return None
         O = A.copy(); O[(np.abs(A.astype('i2')-P).max(-1) <= 6) | (A[..., 3] < 60)] = 0; return Image.fromarray(O)
-    P = P.copy(); m = P[..., 3] > 0; P[m, 3] = np.minimum(P[m, 3]*trace(P[m, :3], 0)*2, 255); return Image.fromarray(P)
+    P = P.copy(); m = P[..., 3] > 0; (l != 'ghost' and not night and m.any() and steel(P, m)); P[m, 3] = np.minimum(P[m, 3]*(trace(P[m, :3], night)*2), 255); return Image.fromarray(P)
 def tiles(names):
-    done = collections.defaultdict(set)                                                   # layer, z → rendered tiles
+    from tiles import Layers, lift
+    done = collections.defaultdict(set)                                                   # layer, z → rendered tiles, also those of earlier runs whose sources have been deleted since
+    for f in glob.glob(TMP+'mark/*/*'):
+        v = json.load(open(f)); z = int(os.path.basename(f).split('_')[0]); [done[L, z].update(map(tuple, v['ids'])) for L in v['L']]
+    def mark(f, L, ids): os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(dict(L=L, ids=ids), open(f+'.part', 'w')); os.replace(f+'.part', f)
     for n, s, d, m in sorted(dirs(), key=lambda q: q[3]['m_per_px']):
         if n not in names: continue
+        K = Layers(n); K.store = n == 'overview'; lift.ON = n not in lift.NOT; SLOTS = [('d', f'{s}'), ('n', f'{s}n')]+[(q, q) for q in (NET2+ARROW if n != 'overview' else ())]
         g = m['m_per_px']; z = round(math.log2(g/G0)); c = m['camera']; T = m['tile']; ox, oy = (c['u0']-U0)/g/N, (V0-c['v0'])/g/N
         assert abs(ox-round(ox)) < 1e-4 and abs(oy-round(oy)) < 1e-4 and T % N == 0, 'grid origin must be a multiple of 512 px'
         ox, oy, k = round(ox), round(oy), T//N; b = 'b' if s == 'base' else 'c'; t0 = 0; low = have(b+'d', z-1) if n.endswith('far') else set()
@@ -62,42 +71,40 @@ def tiles(names):
             if not r: continue
             C, R = int(r[1]), int(r[2]); ids = [(i, j) for j in range(k) for i in range(k)]
             if low: ids = [(i, j) for i, j in ids if not all((2*(ox+C*k+i)+e, 2*(oy+R*k+j)+h) in low for e in (0, 1) for h in (0, 1))]      # a finer picture exists
-            for l, e in [('d', f'{s}_{C}_{R}.jpg'), ('n', f'{s}n_{C}_{R}.jpg')]+[(q, f"{q.replace('arrow', 'ghost')}_{C}_{R}.png") for q in NETS+ARROW if n != 'overview']:
-                w = nets(n, s) if l in NETS[:3] and (s == 'base' or ready(n, C, R)) else None; e = (w or d)+'/'+e; L = b+l
-                bd = l in NETS[3:]+ARROW and SRC[n].get('bare' if s == 'base' else 'bare_cut'); bd = bd and (bd if bd.startswith('/') else A+bd); bd = f'{bd}/{os.path.basename(e)}' if bd and os.path.isdir(bd) else None
+            for l, e in SLOTS:
+                L = b+l; y = l[1:] if l in NET2 else l; night = l[0] == 'n'; rib = l in NET2 and y in RIB
+                if l in ('d', 'n'): e = f'{d}/{e}_{C}_{R}.jpg'
+                elif rib: e = next((v for v in (f'{w}/{y}_{C}_{R}.png' for w in nets(K, n, s, C, R, l[0]) or [d]) if os.path.exists(v)), '')
+                else: e = f"{d}/{y.replace('arrow', 'ghost')}_{C}_{R}.png"
+                bd = not rib and l not in ('d', 'n') and K.bare.get(s); bd = bd and f'{bd}/{os.path.basename(e)}'
                 if not os.path.exists(e) and not (bd and os.path.exists(bd)): continue
-                for i, j in ids: done[L, z].add((ox+C*k+i, oy+R*k+j))
-                mk = TMP+f'mark/{L}/{z}_{C}_{R}_{n}'
-                G = grade.of(n) if l in 'dn' else None; new = max([os.path.getmtime(v) for v in (e, bd) if v and os.path.exists(v)]+([os.path.getmtime(grade.OUT+'overview/meta.json'), os.path.getmtime(H+'../products/grade.json')] if G else []))
+                P = [(ox+C*k+i, oy+R*k+j) for i, j in ids]; done[L, z].update(P); mk = TMP+f'mark/{L}/{z}_{C}_{R}_{n}'
+                G = grade.of(n) if l in ('d', 'n') else None; new = max([os.path.getmtime(v) for v in (e, bd) if v and os.path.exists(v)]+([os.path.getmtime(grade.OUT+'overview/meta.json'), os.path.getmtime(H+'../products/grade.json')] if G else []))
                 if os.path.exists(mk) and os.path.getmtime(mk) >= new: continue
-                im = tube(e, bd, l, ready(n, C, R)) if l in NETS[3:]+ARROW else Image.open(e)
-                if im is None: im = Image.new('RGBA', (T, T))
-                im = im.convert('RGBA' if e.endswith('png') else 'RGB')
-                if G: im = Image.fromarray(G(np.asarray(im), C, R, l == 'n', np.asarray(Image.open(f).convert('RGB')) if l == 'n' else None))      # same picture as on the sheets: full on the overview levels, a third on the wall levels, none on the city levels
+                if l in ('d', 'n'): im = Image.fromarray(K.graded(G, d, s, e, C, R, night)) if G else Image.fromarray(np.asarray(K.border(np.asarray(Image.open(e).convert('RGB')), C, R, night)))      # same picture as on the sheets
+                elif rib: im = Image.open(e).convert('RGBA'); im = Image.fromarray(lift.ribbon(np.asarray(im))) if night and lift.ON else im
+                else: im = tube(e, bd, y, ready(n, C, R), night) or Image.new('RGBA', (T, T))
                 for i, j in ids:
                     p = path(L, z, ox+C*k+i, oy+R*k+j)
                     if not save(im.crop((i*N, j*N, i*N+N, j*N+N)), p, Q if im.mode == 'RGB' else 86) and os.path.exists(p): os.remove(p)
-                os.makedirs(os.path.dirname(mk), exist_ok=True); open(mk, 'w').close(); t0 += 1
+                mark(mk, [L], P); t0 += 1
             if n == 'overview':
-                from tiles import Layers
-                K = tiles.K = getattr(tiles, 'K', None) or Layers(n)
                 for q in 'dn':
                     e = K.net if q == 'n' else K.netd; mk = TMP+f'mark/wide{q}/{z}_{C}_{R}'; new = max(os.path.getmtime(v) for v in [f, H+'../products/grade_lines.json', K.tracks, *[f'{e}/{y}_{C}_{R}.png' for y in NETS[:3]+('rail',) if os.path.exists(f'{e}/{y}_{C}_{R}.png')]])
-                    for i, j in ids:
-                        for v in WIDE[:7] if q == 'd' else WIDE[7:]: done['b'+v, z].add((ox+C*k+i, oy+R*k+j))
+                    P_ = [(ox+C*k+i, oy+R*k+j) for i, j in ids]; W_ = ['b'+v for v in (WIDE[:7] if q == 'd' else WIDE[7:])]; [done[v, z].update(P_) for v in W_]
                     if os.path.exists(mk) and os.path.getmtime(mk) >= new: continue
                     P = K.split(C, R, q == 'n')
                     for v in ('l', 'rail', 'planned', 'uc', 'lines', 'real0', 'real1'):
                         for i, j in ids:
                             p = path('b'+q+v, z, ox+C*k+i, oy+R*k+j); ok = v in P and save(Image.fromarray(P[v][j*N:j*N+N, i*N:i*N+N]), p, Q if v == 'l' else 86)
                             if not ok and os.path.exists(p): os.remove(p)
-                    os.makedirs(os.path.dirname(mk), exist_ok=True); open(mk, 'w').close(); t0 += 1
+                    mark(mk, W_, P_); t0 += 1
         print(n, s, 'level', z, 'new files', t0, flush=True)
     # coarser levels from finer ones where nothing was rendered; an opened tile takes missing quarters from the plain picture
     for z in range(1, NZ):
         for b in 'bc' if z < 4 else 'b':                                                   # openings are too small for the overview levels
             pics = {(x//2, y//2) for x, y in have(b+'d', z-1)}-done[b+'d', z]
-            for l in ('d', 'n')+NETS+ARROW+tuple(WIDE if b == 'b' and z > 4 else ()):
+            for l in ('d', 'n')+NET2+ARROW+tuple(v for v in WIDE if b == 'b' and z > 4 and v not in NET2):
                 L = b+l
                 for x, y in sorted(pics):
                     p = path(L, z, x, y); mt = 0; k4 = []
@@ -110,7 +117,7 @@ def tiles(names):
                     im = Image.new('RGBA', (2*N, 2*N))
                     for i, j, q in k4: im.paste(Image.open(q).convert('RGBA'), (i*N, j*N))
                     save(im.resize((N, N), Image.LANCZOS if l in ('d', 'n', 'dl', 'nl') else Image.BOX), p, Q if l in ('d', 'n', 'dl', 'nl') else 86)
-        print('level', z, {L: len(have(L, z)) for L in ('bd', 'cd', 'blines')}, flush=True)
+        print('level', z, {L: len(have(L, z)) for L in ('bd', 'cd', 'bdlines')}, flush=True)
 def windows(z):
     """label windows of a level, page m from the grid origin: whole region from level 2, blocks with pictures below"""
     if z >= 2:

@@ -1,11 +1,12 @@
 """check.py NAME… : tests the placed names of finished sheets, one line per fault.
-Every station in the frame has its name in each edition; every character is in the font and no Latin mark is as wide as a Chinese one; no name stands twice within 650 m on the large sheets; large names stand on no landmark."""
+Every station in the frame has its name in each edition; every character is in the font and no Latin mark is as wide as a Chinese one; no name stands twice within 650 m on the large sheets; large names stand on no landmark; every text and arrow in a box has a contrast of at least 4.5 : 1 to it, by day and at night, legend included."""
 import json, sys, collections, math, re
 from sheet import Sheet
 from proj import Camera
 from place import rail
 from clean import key
-from text import _f100, adv
+from text import _f100, adv, col, lum
+import lift
 T = rail(); LN = {l['id']: l for l in T['lines']}; bad = 0
 for n in sys.argv[1:]:
     s = Sheet(n); c = Camera(12, 55, s.S, 1, s.u0, s.v0); L = [json.loads(l) for l in open(s.lab+'/labels.jsonl')]; got = collections.defaultdict(int)
@@ -27,6 +28,27 @@ for n in sys.argv[1:]:
                 for u, w in zip(t, adv(t, r, 'M')):
                     if _f100(r, 'M').unicharToGlyph(ord(u)) == 0 or ord(u) > 126 and w > .9 and not re.match('[·“”‘’\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f\U00020000-\U0003ffff—…WM@%]', u): ch[u, t] += 1
     print(n, 'characters missing or too wide', len(ch), *(f'{u!r} in {t}' for u, t in list(ch)[:30])); bad += len(ch)
+    ct = collections.Counter(); worst = {}
+    def boxes(ps, k, night):
+        R = []
+        for p in ps:
+            if p[0] == 'r':
+                if p[6]: R.append(p)
+                continue
+            if p[0] == 't' and not p[8]: x, y, c, t = p[1]+p[3]*.2, p[2]-p[3]*.35, p[7], p[6]
+            elif p[0] == 'p' and p[1]: x, y, c, t = sum(q[0] for q in p[4])/len(p[4]), sum(q[1] for q in p[4])/len(p[4]), p[1], 'arrow'
+            else: continue
+            b = next((r for r in reversed(R) if r[1] <= x <= r[1]+r[3] and r[2] <= y <= r[2]+r[4]), None)
+            if not b: continue
+            h = [lift.hexa(col(v, night)) if night else col(v, night) for v in (c, b[6])]; h = [dict(white='#ffffff', black='#000000').get(v, v) for v in h]; h = ['#'+(v[1:7] if len(v) > 6 else ''.join(w*2 for w in v[1:4])) for v in h]; a, e = sorted(lum(v) for v in h); q = (e+.05)/(a+.05)
+            if q < 4.5: i = (k, 'night' if night else 'day', h[0], h[1]); ct[i] += 1; worst[i] = (round(q, 1), t)
+    for ni in (0, 1):
+        for o in L: boxes(o['p'], o['k'], ni)
+        for m in ('L', 'R'): boxes(s.frame(ni, m, 1), 'legend '+m, ni)
+    own = {(l['colour'] if len(l['colour']) == 7 else '#'+''.join(x*2 for x in l['colour'][1:])).lower() for l in T['lines']}      # white on the operator's own line colour, as on the real signs: listed, no fault
+    A = {k: v for k, v in ct.items() if k[2] == '#ffffff' and k[3].lower() in own}; B = {k: v for k, v in ct.items() if k not in A}
+    print(n, 'texts below 4.5 : 1', sum(B.values())); [print('   ', *k, *worst[k], v, 'times') for k, v in B.items()]; bad += sum(B.values())
+    print(n, 'white on a line colour below 4.5 : 1', sum(A.values()), *sorted({f'{k[3]} {worst[k][0]}' for k in A}))
     if s.S < 12:
         P = collections.defaultdict(list); W = []
         for o in L:

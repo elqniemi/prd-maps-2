@@ -77,6 +77,8 @@ def lines(T):
     return out
 FULL = {'广州南': ('广州南站', 'Guangzhou South Railway Station'), '广州东': ('广州东站', 'Guangzhou East Railway Station'), '广州北': ('广州北站', 'Guangzhou North Railway Station'), '广州白云': ('广州白云站', 'Guangzhou Baiyun Railway Station'), '佛山西': ('佛山西站', 'Foshan West Railway Station'),
     '佛山': ('佛山火车站', 'Foshan Railway Station'), '东莞西': ('东莞西站', 'Dongguan West Railway Station'), '深圳北': ('深圳北站', 'Shenzhen North Station')}      # written in full, as on the station plates (src/stations/equip.py)
+# English names of lines, where the source has two forms for the same Chinese part
+LINE_EN = {'PLF': 'Pazhou–Lianhuashan · Foshan–Dongguan Intercity', 'SS': 'Guangzhou–Shenzhen Intercity South Ext.', 'SHD': 'Shenzhen–Huizhou Intercity Dapeng Branch', 'GFW': 'Guangfo West Ring Intercity', 'GZ28': 'Line 28 · Foshan–Guangzhou–Dongguan Intercity', 'FS3E': 'Foshan Line 3 East Ext.'}
 BADGE = dict(MOT='氹仔線|Taipa Line', MOH='橫琴線|Hengqin Line', MOSP='石排灣線|Seac Pai Van Line', MOE='東線|East Line', MOS='南線|South Line', MOW='西線|West Line', GZ24='24', GZ8E='8', FS13='F13', FS3E='F3')      # lines without a code in rail.json; in Macau the lines are known by name, second language after |
 def stations(T):
     for x in T['stations']: x['zh'], x['en'] = chars(x['zh'], 0) or x['zh'], re.sub(r' \((Metro|Railway)\)$', '', chars(x['en'], 0) or '') or None

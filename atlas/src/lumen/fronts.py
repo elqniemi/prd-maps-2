@@ -82,14 +82,13 @@ def image(r,pxm):
     a=draw(1.35*s)
     if r.get('soft'): from PIL import ImageFilter; b=np.asarray(a.resize((w,h),Image.BOX)).astype(float); q=np.asarray(Image.fromarray(b.astype('u1')).filter(ImageFilter.GaussianBlur(float(max(1.5,r['soft']*pxm))))).astype(float); return np.maximum(b,np.minimum(q*.5,60)).astype('u1'),1.     # slight glow around thin tubes
     m=np.asarray(a.resize((w,h),Image.BOX)); big=(np.asarray(a)>127).mean(); thin=(np.asarray(draw(1.))>127).mean(); return m,float(np.clip(thin/max(big,1e-6),.12,1))
+def own(name): return 'hk_braemar' if name.startswith('hk_braemar') else name     # the Braemar pictures share one standpoint
 def load(name,C,O,far=11000.):
     if not os.path.exists(P): return [],[]
     F,L=[],[]
     for r in json.load(open(P))+json.load(open(os.path.join(os.path.dirname(P),'fronts_rule.json'))):   # second file: real light walls whose picture is by rule
         if ('views' in r and name not in r['views']) or name in r.get('not',()): continue
-        if not name.startswith('hk_braemar') and r.get('cam')=='hk_braemar_wide':   # brightness was read in one long exposure: elsewhere crowns are white by their own floodlight, and lit roof panels stay a calm field
-            if r['id'] in('ifc1 crown','ifc2 crown'): continue
-            if not r.get('free') and r.get('pat') and r['pat'][0][0]=='field' and max(r['be'])>.085: f_=max(r['be']); g_=max(r['fe']); r=dict(r,be=[v*.085/f_ for v in r['be']],fe=[v*min(1,.12/max(g_,1e-6)) for v in r['fe']])
+        if r.get('cam') and own(r['cam'])!=own(name): continue      # own observation holds only for the view it was made from: place across the line of sight is sure, depth is not
         if 'lamps' in r: L.append(r); continue
         d=np.array(r['c'],float)-[C[0]+O[0],C[1]+O[1],0]
         if np.hypot(d[0],d[1])>far or (not r.get('flat') and d[0]*r['n'][0]+d[1]*r['n'][1]>0): continue        # behind the wall

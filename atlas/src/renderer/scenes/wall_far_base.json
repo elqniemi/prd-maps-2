@@ -36,7 +36,9 @@
   "light": [
    "day",
    "night"
-  ]
+  ],
+  "city": 1.0,
+  "style_mpp": 1.6
  },
  "data": {
   "dir": "/home/user/prd-atlas/data/tmp_renderer/snap/derived",

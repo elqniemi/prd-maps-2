@@ -124,6 +124,10 @@ def paint(res,n,ox,oy,detail):
     for j_ in range(0,hh_,512):
         bs_=base[j_:j_+512]; a=al8[j_:j_+512].astype('f4'); m=(a.sum(2)>0)&(bs_[...,3]!=1); q=bs_[...,:3].astype('f4'); fo=(bs_[...,3]==6)[...,None]; k=np.where(fo,q*(.55+.45*(a.mean(2,keepdims=True)/mm_)),q*.55+(a*(128/np.maximum(mean,1)).astype('f4')*.45)); ba_=(lc[j_:j_+512]==6)[...,None]; k=np.where(ba_,q*.50+a*np.float32(128/mm_*.36),k); # bare ground keeps the hue of the satellite picture (the mean of a tile with much water is blue and would turn it pink)
         q[m]=k[m]; bs_[...,:3]=np.clip(q,0,255)
+    if lr<=12: # grassland of the land cover on hillsides: rough grass (12); grey in the satellite image, steep and beside buildings: a cut slope (13) in the colour of that image
+        from scipy.ndimage import maximum_filter,uniform_filter
+        gr_=lc==3; re_=max(lr,10.); we_,he_=int(ww_*lr/re_)+1,int(hh_*lr/re_)+1; sl_=np.hypot(*np.gradient(grid('dem_10.tif',x0,y1,re_,we_,he_).astype('f4'),re_)); js_,is_=((np.arange(hh_)+.5)*lr/re_).astype(int).clip(0,he_-1),((np.arange(ww_)+.5)*lr/re_).astype(int).clip(0,we_-1); sl_=sl_[js_][:,is_]
+        a=al8.astype('f4'); gn_=uniform_filter(a[...,1]-a[...,0],3); k=int(150/lr); by_=maximum_filter(np.asarray(lc==6),2*k+1); ct_=gr_&(sl_>.42)&(gn_<13)&(a.mean(2)>80)&by_; rg_=gr_&~ct_&(sl_>.17); base[rg_,3]=12; base[ct_,3]=13; base[ct_,:3]=np.clip(a[ct_]*1.12,0,255); del a
     del al8
     if res<3.5: # borders of the 10 m land cover are bent by noise and frayed, as in the maps, so that no cells show
         def ax_(t):   # lattice cell and smooth weight along one axis
@@ -219,7 +223,9 @@ def paint(res,n,ox,oy,detail):
     grn=np.zeros(256,bool); grn[[c for c,(h,k) in AC.items() if k==3]]=True   # woods inside parks keep the colour of woods
     # but only where the canopy raster shows crowns: tree cells of the 10 m land cover without any height are lawn there
     from scipy.ndimage import maximum_filter,uniform_filter
-    cr_=max(4.,res); cw_=int(n*res/cr_); cv_=grid('canopy_4.tif',x0,y1,cr_,cw_,cw_,rs=Resampling.average).astype('f4'); cv_=uniform_filter(maximum_filter(cv_,3),3); xc_=(((np.arange(n)+.5)*res/cr_-.5).clip(0,cw_-1.001)).astype('f4'); ic_=xc_.astype('i4'); fc_=xc_-ic_
+    cr_=max(4.,res); cw_=int(n*res/cr_); cv_=grid('canopy_4.tif',x0,y1,cr_,cw_,cw_,rs=Resampling.average).astype('f4'); cv_=uniform_filter(maximum_filter(cv_,3),3)
+    rd_=max(30.,res); rw_=int(n*res/rd_)+1; ze_=grid('dem_10.tif',x0,y1,rd_,rw_,rw_,rs=Resampling.average).astype('f4'); sl_=np.hypot(*np.gradient(ze_,rd_)); st_=(uniform_filter(sl_,3)>.17)&(uniform_filter(sl_,3)<3); jr_=((np.arange(cw_)+.5)*cr_/rd_).astype(int).clip(0,rw_-1); cv_[st_[jr_][:,jr_]]=9.    # a hillside that the land cover calls wood is wood or closed shrub, however low; lawns with single trees lie on flat ground
+    xc_=(((np.arange(n)+.5)*res/cr_-.5).clip(0,cw_-1.001)).astype('f4'); ic_=xc_.astype('i4'); fc_=xc_-ic_
     for a in range(0,n,1024):
         q=idx[a:a+1024]; w6=grn[q]&(out[a:a+1024,:,3]==6)
         if w6.any(): j_=ic_[a:a+1024]; g_=fc_[a:a+1024][:,None]; top=cv_[j_][:,ic_]*(1-fc_)+cv_[j_][:,ic_+1]*fc_; bot=cv_[j_+1][:,ic_]*(1-fc_)+cv_[j_+1][:,ic_+1]*fc_; w6&=(top*(1-g_)+bot*g_)>3.
@@ -1050,22 +1056,31 @@ def intr(x,y):
     return o
 from scipy.spatial import cKDTree
 q_=np.isin(PTI['cls'],(3,22))&(np.hypot(PTI['x']-O[0]-C[0],PTI['y']-O[1]-C[1])<2000); MT=cKDTree(np.c_[PTI['x'][q_]-O[0],PTI['y'][q_]-O[1]]) if q_.any() else None   # raster trees give way to mapped ones
-for r0,r1,sp in V.get('trees',[[0,1500,5.5],[1500,min(4000,V.get('treefar',4000)),9.]]+([[4000,9000,16.]] if 'treefar' not in V else [])):
+for r0,r1,sp in V.get('trees',[[0,1500,5.5],[1500,min(4000,V.get('treefar',4000)),7.]]+([[4000,9000,10.]] if 'treefar' not in V else [])):
     if r0>R: break
     n=int(2*r1/sp); gx,gy=np.meshgrid(np.arange(-n//2,n//2),np.arange(-n//2,n//2)); gx=(gx.ravel()+rn.random(gx.size)*.9)*sp+C[0]; gy=(gy.ravel()+rn.random(gy.size)*.9)*sp+C[1]; d=np.hypot(gx-C[0],gy-C[1]); k=(d>=max(r0,6))&(d<r1)&infr(gx,gy,40.); gx,gy=gx[k],gy[k]
     ch=np.zeros(len(gx),'f4'); 
     with rasterio.open(D+'canopy_4.tif') as d_:
         xa,ya=gx.min()+O[0]-8,gy.max()+O[1]+8; nx_,ny_=int((gx.max()-gx.min())/4)+6,int((gy.max()-gy.min())/4)+6; a=d_.read(1,window=Window(int((xa-X0)//4),int((Y1-ya)//4),nx_,ny_),boundless=True,fill_value=0); ch=a[((ya-gy-O[1])/4).astype(int).clip(0,ny_-1),((gx+O[0]-xa)/4).astype(int).clip(0,nx_-1)].astype('f4')
-    g=gcls(gx,gy); k=(ch>=(3.5 if sp<8 else 5))&(g!=1)&~((g==2)&(ch<7)); bu_=(g==6)&~k&(ch<5)&(sp<12); bu_[bu_]&=~bldmask(gx[bu_],gy[bu_])&~intr(gx[bu_],gy[bu_])&(np.hypot(gx[bu_]-C[0],gy[bu_]-C[1])>9); BU=np.c_[gx[bu_],gy[bu_]]; k&=~bldmask(gx,gy); k&=~intr(gx,gy); k&=(MT.query(np.c_[gx,gy],distance_upper_bound=4.5)[0]>4.5) if MT is not None and len(gx) else True; gx,gy,ch=gx[k],gy[k],ch[k]*rn.uniform(.8,1.2,k.sum()); ch=np.clip(ch,3.5,28); wd=np.maximum(sp*1.35,ch*.95)/.62*.62; r=rn.random(len(gx)); hill=zat(gx,gy)>60; me=np.where(r<.62,rn.integers(0,3,len(gx)),np.where(r<.86,3+rn.integers(0,2,len(gx)),np.where(r<.955,5,np.where(hill,6,7)))); wd=np.where(me==7,ch*1.0,np.where(me==5,ch*1.1,np.maximum(ch*1.05,sp*1.5)))
+    g=gcls(gx,gy); gx0_,gy0_=gx,gy; lw_=(g==6)&(ch<5.5) if sp>6 else np.zeros(len(gx),bool); ch[lw_]=rn.uniform(5.2,8.5,int(lw_.sum()))     # far wood whose measured canopy is low: closed low forest as in the satellite image, not single bushes on soil
+    k=(ch>=(3.5 if sp<8 else 5))&(g!=1)&~((g==2)&(ch<7)); bu_=(g==6)&~k&(ch<5); bu_[bu_]&=~bldmask(gx[bu_],gy[bu_])&~intr(gx[bu_],gy[bu_])&(np.hypot(gx[bu_]-C[0],gy[bu_]-C[1])>9); fi_=(g==6)&~bu_&(sp>6); fi_[fi_]&=~bldmask(gx[fi_]+sp*.5,gy[fi_]+sp*.4)&~intr(gx[fi_]+sp*.5,gy[fi_]+sp*.4); BU=np.r_[np.c_[gx[bu_],gy[bu_]],np.c_[gx[fi_]+sp*.5,gy[fi_]+sp*.4]]     # undergrowth between far crowns: seen from below, a steep slope shows the gaps
+    k&=~bldmask(gx,gy); k&=~intr(gx,gy); k&=(MT.query(np.c_[gx,gy],distance_upper_bound=4.5)[0]>4.5) if MT is not None and len(gx) else True; gx,gy,ch=gx[k],gy[k],ch[k]*rn.uniform(.8,1.2,k.sum()); ch=np.clip(ch,3.5,28); wd=np.maximum(sp*1.35,ch*.95)/.62*.62; r=rn.random(len(gx)); hill=zat(gx,gy)>60; me=np.where(r<.62,rn.integers(0,3,len(gx)),np.where(r<.86,3+rn.integers(0,2,len(gx)),np.where(r<.955,5,np.where(hill,6,7)))); wd=np.where(me==7,ch*1.0,np.where(me==5,ch*1.1,np.maximum(ch*1.05,sp*(1.5 if sp<6 else 1.3))))
     if len(BU): # wood in the land cover without a measured crown: scrub in clumps of all sizes, crowns that stand half in the ground
         q_=np.hypot(BU[:,0]-C[0],BU[:,1]-C[1]); m_=np.where(q_<900,7,np.where(q_<2200,3,1)); BU=np.repeat(BU,m_,0); nr_=np.repeat(m_,m_); BU=BU+np.where(nr_>1,1,0)[:,None]*rn.normal(0,sp*.55,BU.shape)
-        cl_=np.sin((BU[:,0]+O[0])/17.+2*np.sin((BU[:,1]+O[1])/29.))*np.sin((BU[:,1]+O[1])/13.+2*np.sin((BU[:,0]+O[0])/37.)); k=(rn.random(len(BU))<np.clip(.55+.75*cl_,.08,1)); k[k]&=(gcls(BU[k][:,0],BU[k][:,1])==6)&~bldmask(BU[k][:,0],BU[k][:,1])&~intr(BU[k][:,0],BU[k][:,1])&(np.hypot(BU[k][:,0]-C[0],BU[k][:,1]-C[1])>9); BU,nr_,cl_=BU[k],nr_[k],cl_[k]
-        bw_=np.where(nr_>1,(.9+3.6*rn.random(len(BU))**2.2)*(1+.35*np.clip(cl_,0,1)),rn.uniform(.6,1.,len(BU))*(4.2 if sp<8 else 6.5)); me_=rn.integers(0,3,len(BU)); me_=np.where(np.hypot(BU[:,0]-C[0],BU[:,1]-C[1])<V.get('neartrees',420.),16+me_%2,me_)
-        inst(np.c_[BU,zat(BU[:,0],BU[:,1])-bw_*.62],rn.random(len(BU))*6.28,bw_*rn.uniform(1.0,1.3,len(BU)),bw_*rn.uniform(.85,1.1,len(BU)),me_,rn.integers(0,2**31,len(BU))); log('bushes',len(BU))
+        cl_=np.sin((BU[:,0]+O[0])/17.+2*np.sin((BU[:,1]+O[1])/29.))*np.sin((BU[:,1]+O[1])/13.+2*np.sin((BU[:,0]+O[0])/37.)); k=(rn.random(len(BU))<np.where(nr_>1,np.clip(.70+.60*cl_,.35,1),.94));   # the satellite image shows closed cover on these slopes
+        k[k]&=(gcls(BU[k][:,0],BU[k][:,1])==6)&~bldmask(BU[k][:,0],BU[k][:,1])&~intr(BU[k][:,0],BU[k][:,1])&(np.hypot(BU[k][:,0]-C[0],BU[k][:,1]-C[1])>9); BU,nr_,cl_=BU[k],nr_[k],cl_[k]
+        bw_=np.where(nr_>1,(.9+3.6*rn.random(len(BU))**2.2)*(1+.35*np.clip(cl_,0,1)),rn.uniform(1.1,1.7,len(BU))*sp); me_=rn.integers(0,3,len(BU)); me_=np.where(np.hypot(BU[:,0]-C[0],BU[:,1]-C[1])<V.get('neartrees',420.),16+me_%2,me_)
+        lo_=np.where(nr_>1,1.,.55); inst(np.c_[BU,zat(BU[:,0],BU[:,1])-bw_*.62*lo_],rn.random(len(BU))*6.28,bw_*rn.uniform(1.0,1.3,len(BU)),bw_*rn.uniform(.85,1.1,len(BU))*lo_,me_,rn.integers(0,2**31,len(BU))); log('bushes',len(BU))
+    # scrub on rough grass, a little on cut slopes, denser towards the wood
+    gw_=np.zeros(len(g),bool)
+    for a_,b_ in((9,0),(-9,0),(0,9),(0,-9)): gw_|=gcls(gx0_+a_,gy0_+b_)==6
+    qs_=.5+.5*np.sin((gx0_+O[0])/11.+2*np.sin((gy0_+O[1])/23.))*np.sin((gy0_+O[1])/9.+2*np.sin((gx0_+O[0])/31.)); sk_=(rn.random(len(g))<np.where(g==12,.16+.5*qs_**2+.35*gw_,np.where(g==13,.05+.22*gw_,0.)))&(np.hypot(gx0_-C[0],gy0_-C[1])>30); sx_,sy_=gx0_[sk_],gy0_[sk_]; q_=~bldmask(sx_,sy_)&~intr(sx_,sy_); sx_,sy_=sx_[q_],sy_[q_]
+    if len(sx_): w_=1.6+4.2*rn.random(len(sx_))**1.8; inst(np.c_[sx_,sy_,zat(sx_,sy_)-w_*.38],rn.random(len(sx_))*6.28,w_*rn.uniform(1.,1.4,len(sx_)),w_*rn.uniform(.7,1.05,len(sx_)),rn.integers(0,3,len(sx_)),rn.integers(0,2**31,len(sx_))); log('scrub on grass',len(sx_))
     if r0<200: # no crown around the camera and none that fills the first metres of the view
         q=np.stack([gx-C[0],gy-C[1]],1); al,ac=q@hv,np.abs(q@rv); zt=zat(gx,gy)+ch*1.05; k=(np.hypot(*q.T)>wd*.5+4)&~((al>0)&(al<V.get('clear',70.))&(ac<al*T*1.15+wd*.5)&(zt>cz-al*.25)); gx,gy,ch,wd,me=gx[k],gy[k],ch[k],wd[k],me[k]
     if r0<200: q=np.hypot(gx-C[0],gy-C[1])<V.get('neartrees',420.); me=np.where(q&(me<3),16+(me%2),np.where(q&(me<5),18,np.where(q&(me==5),names.index('near_tall'),np.where(q&(me==6),names.index('near_cone'),me))))
-    inst(np.c_[gx,gy,zat(gx,gy)-.15-(ch*.18 if sp>8 else 0)],rn.random(len(gx))*6.28,wd,ch*1.12,me,rn.integers(0,2**31,len(gx))); log('trees',r0,r1,len(gx))
+    hh_=np.maximum(ch,10.5) if sp>6 else ch      # far low wood: the crown reaches the ground (top stays at the measured height), else a steep slope shows soil under every crown
+    inst(np.c_[gx,gy,zat(gx,gy)-.15-(hh_-ch)*1.12-(ch*.18 if sp>8 else 0)],rn.random(len(gx))*6.28,wd,hh_*1.12,me,rn.integers(0,2**31,len(gx))); log('trees',r0,r1,len(gx))
 if V.get('trees_at'): # trees right beside the camera, set by hand: place of the top in the picture (shares of width and height), depth, height, crown width, kind
     for n_,a in enumerate(V['trees_at']): f_,r_,u_=(np.array(CAMJ[k_]) for k_ in 'fru'); q=f_+r_*((a[0]-.5)*2*T)+u_*((cyy-a[1])*2*T*H_/W_); q=q*(a[2]/(q@f_)); k_=a[5] if len(a)>5 else 'broad0'; top_=float(np.percentile(np.asarray(MM[names.index(k_)][0]).reshape(-1,3,3)[...,2],99.7))*1.05; inst(np.array([[C[0]+q[0],C[1]+q[1],cz+q[2]-a[3]*top_]]),n_*1.7,a[4]/.74,a[3]*1.05,names.index(k_),n_+71)
 TR=V.get('traffic',2200.); dens={1:26,2:22,3:19,4:14,5:9,6:4,14:14,15:14,16:12,17:4,7:2}; tr=[]
@@ -1136,7 +1151,7 @@ if V.get('shore',1):
         for sd_ in(-1.2,1.2): p_=shapely.points(mid_[:,0]-t_[:,1]*sd_+O[0],mid_[:,1]+t_[:,0]*sd_+O[1]); w_=np.zeros(len(q),bool); w_[tw_.query(p_,predicate='within')[0]]=True; in_.append(w_)
         w_=in_[0]&in_[1]; log('water seams without a wall',int(w_.sum())); qs=[q[~w_]] if (~w_).any() else []
     if qs:
-        q=np.concatenate(qs); mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tp=np.max([zat(mid_[:,0]-t_[:,1]*o_,mid_[:,1]+t_[:,0]*o_) for o_ in(-6,0,6)],0); k=tp<6; q,tp=q[k],tp[k]; lo_=np.full(len(q),-1.5); P=lambda xy,z_: np.c_[xy,z_]; A0,B0,B1_,A1_=P(q[:,:2],lo_),P(q[:,2:],lo_),P(q[:,2:],tp),P(q[:,:2],tp); nat_=np.min([np.isin(gcls(mid_[k][:,0]-t_[k][:,1]*o_,mid_[k][:,1]+t_[k][:,0]*o_),(1,3,6)).astype(int) for o_ in(-7,7)],0)>0; T_=np.stack([np.stack([A0,B0,B1_],1),np.stack([A0,B1_,A1_],1)],1)
+        q=np.concatenate(qs); mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tp=np.max([zat(mid_[:,0]-t_[:,1]*o_,mid_[:,1]+t_[:,0]*o_) for o_ in(-6,0,6)],0); k=tp<6; q,tp=q[k],tp[k]; lo_=np.full(len(q),-1.5); P=lambda xy,z_: np.c_[xy,z_]; A0,B0,B1_,A1_=P(q[:,:2],lo_),P(q[:,2:],lo_),P(q[:,2:],tp),P(q[:,:2],tp); nat_=np.max([np.isin(gcls(mid_[k][:,0]-t_[k][:,1]*o_,mid_[k][:,1]+t_[k][:,0]*o_),(3,6))&(zat(mid_[k][:,0]-t_[k][:,1]*o_*4,mid_[k][:,1]+t_[k][:,0]*o_*4)>tp+4.) for o_ in(-9,9)],0)>0; T_=np.stack([np.stack([A0,B0,B1_],1),np.stack([A0,B1_,A1_],1)],1)
         for w_,mt_ in((~nat_,pm(hx(0xa39d90),m=11)),(nat_,pm(hx(0x857d6e)))): add(T_[w_].reshape(-1,3,3),0,mt_) if w_.any() else None     # built shore: block wall with a wet foot (surface by rule); wooded or green shore: plain rock tone
         log('quay walls',len(q),'of green shore',int(nat_.sum()))
         if region==0 and len(q): # lit promenade of the mainland river fronts (rule): posts behind the quay, 24 m apart with some play, only where the district is bright and the ground is paved

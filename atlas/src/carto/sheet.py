@@ -1,5 +1,6 @@
 """Printed sheets: frame, title, scale bar, north arrow, attribution; A0 panels that join exactly.
   sheet.py info                                     sizes of all sheets, windows and tile ranges for the renderer
+  sheet.py small wall MODE NIGHT PLANNED FIRST LAST  copies of a section of the wall at an eighth of the size, for the picture of the whole wall
   sheet.py tiles                                    tile lists of all grids for the renderer → products/tiles.json
   sheet.py place NAME                               labels for a sheet (place.py)
   sheet.py panel NAME MODE NIGHT PLANNED B3|all [dpi]     PDF per panel: trim size + 10 mm paper, crop marks, 3 mm bleed
@@ -15,7 +16,7 @@ from draw import draw, raster, c4
 from text import width, font
 from compose import sel
 import clean, lift, keys
-from tiles import Layers
+from tiles import Layers, keep
 A = '/home/user/prd-atlas/'; H_ = os.path.dirname(os.path.abspath(__file__))+'/'; C = json.load(open(H_+'products/sheets.json')); T = A+'data/tmp_carto/'
 MARK = 10.; BLEED = 3.
 PAPER = ('#ffffff', '#0c1015'); VOID = ('#8fb0c0', '#0b141c')
@@ -40,7 +41,8 @@ class Sheet:
         import subprocess; f = s.product(); run = lambda f: subprocess.run([H_+'run.sh', 'place.py', f], check=True)
         if ('lines' not in s.c or s.S > 15) and s.name not in ('wall', 'overview'): return run(f)
         P = json.load(open(f)); O = []
-        for n, q in (('A', dict(modes=7)), ('Q', dict(modes=8, quiet=1))) if s.name == 'wall' else (('L', dict(modes=3)), ('R', dict(modes=12, thin=1))) if s.name == 'overview' else (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=4, station=(1.25, 1.25, 1.))), ('Q', dict(modes=8, quiet=1))):
+        if s.name == 'wall': P['heights'] = [A+f'out/tiles/{d}/base' for d in ('city', 'overview')]; P['layers']['cut'] = A+'out/tiles/wall/cut'
+        for n, q in (('L', dict(modes=3)), ('R', dict(modes=4)), ('Q', dict(modes=8, quiet=1))) if s.name == 'wall' else (('L', dict(modes=3)), ('R', dict(modes=12, thin=1))) if s.name == 'overview' else (('L', dict(s.c['lines'], modes=3)), ('R', dict(modes=4, station=(1.25, 1.25, 1.))), ('Q', dict(modes=8, quiet=1))):
             q['layers'] = P['layers'] | ({k: v for k, v in (('net', s.layers().net), ('net_cut', s.layers().netc)) if v and os.path.exists(v+'/anchors.json')} if n == 'L' else {}); o = f'{s.lab}/{n}'; os.makedirs(o, exist_ok=True); json.dump(P | q | {'out': o}, open(o+'/product.json', 'w')); (not only or n in only) and run(o+'/product.json'); O += [json.dumps(r | {'m': r['m'] & q['modes']}, ensure_ascii=False, separators=(',', ':'))+'\n' for r in map(json.loads, open(o+'/labels.jsonl')) if r['m'] & q['modes']]
         open(s.lab+'/labels.jsonl.t', 'w').write(''.join(O)); os.replace(s.lab+'/labels.jsonl.t', s.lab+'/labels.jsonl')
     def layers(s): return Layers(s.c['layers'])
@@ -98,7 +100,7 @@ class Sheet:
             if l['cls'] == 'hsr': continue
             l = dict(l, badge=l['badge'] or clean.BADGE.get(l['id'], '')); l['badge'] = '' if '|' in l['badge'] else l['badge']
             k = (l['badge'], l['zh'].split(' ')[0], l['colour'])
-            if k not in seen: seen.add(k); G.setdefault(l['system'], []).append((l['badge'], l['colour'], l['zh'].split(' ')[0], l['en'], q, hk(l)))
+            if k not in seen: seen.add(k); G.setdefault(l['system'], []).append((l['badge'], l['colour'], l['zh'].split(' ')[0], clean.LINE_EN.get(l['id'], l['en']), q, hk(l)))
         HD = dict(HK=('香港', 'Hong Kong'), MO=('澳門', 'Macau'), SZ=('深圳', 'Shenzhen'), GZ=('广州', 'Guangzhou'), FS=('佛山', 'Foshan'), DG=('东莞', 'Dongguan'), IC=('城际铁路', 'Intercity')); E = [e for k in ('HK', 'MO', 'SZ', 'GZ', 'FS', 'DG', 'HZ', 'ZH', 'ZS', 'QY', 'IC') for e in ([HD[k]] if len(G.get(k, [])) > 1 and len(G) > 1 and k in HD else [])+G.get(k, [])+([None] if k not in ('HZ', 'ZH', 'ZS') else [])]; E = E[:-1]+([None, ('', '#737A80' if s.name == 'overview' else '#3C4650', '高速鐵路' if s.name.startswith(('hk', 'macau', 'proof')) else '高速铁路', 'High-speed rail', 'O' if 'O' in hsr else 'U', s.name.startswith(('hk', 'macau', 'proof')))] if hsr else [])
         states = {e[4] for e in E if e and len(e) == 6}; reg = 1 if s.name.startswith(('hk', 'macau', 'proof')) else 0
         key = [('O', ('營運中', '运营'), 'Open')]*('U' in states or 'P' in states)+[('U', ('興建中', '在建'), 'Under construction')]*('U' in states)+[('P', ('規劃中', '规划'), 'Planned')]*('P' in states)
@@ -222,6 +224,7 @@ if __name__ == '__main__':
     elif a[0] == 'tiles': tilelists()
     else:
         s = Sheet(a[1])
+        if s.c['layers'] == 'city' and a[0] in ('panel', 'whole', 'jpg') and a[3] == '1': keep(s)      # graded night tiles of other sheets go
         if a[0] == 'place': s.place(*a[2:3])
         else:
             m, n, p = a[2], int(a[3]), int(a[4])
@@ -229,5 +232,6 @@ if __name__ == '__main__':
             if a[0] in ('panel', 'parts'): panel(s, m, n, p, a[5], float(a[6]) if len(a) > 6 else None)
             elif a[0] == 'overlay': overlay(s, m, n, p)
             elif a[0] == 'png': png(s, m, n, p)
+            elif a[0] == 'small': print('small copies', s.layers().shrink(m, n, p, int(a[5]), int(a[6])))      # wall, columns first to last of the fine grid
             elif a[0] == 'whole': whole(s, m, n, p, float(a[5]) if len(a) > 5 else None)
             else: jpg(s, m, n, p, int(a[5]))

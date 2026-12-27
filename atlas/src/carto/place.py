@@ -153,7 +153,7 @@ class Placer:
     def __init__(s, cfg):
         s.c = cfg; c = cfg['camera']; s.S = c['S']; s.cam = Camera(c.get('heading', 12), c.get('phi', 55), s.S, c.get('ve', 1.), c['u0'], c['v0']); s.W, s.H = cfg['size_mm']; s.g = cfg.get('grid_mm', .3); s.k = 1/s.g; s.tx = cfg.get('text', 1.); s.mask = cfg.get('modes', ALL); s.rs = max(1., cfg.get('ribbon_mm', 2.4)/2.4) if s.S < 50 else 1.; s.up = cfg.get('station', (1., 1.))      # station names of the lines editions are larger, interchanges most
         os.makedirs(cfg['out'], exist_ok=True); s.o = np.zeros((int(s.H*s.k)+2, int(s.W*s.k)+2), 'u1')      # only touched parts take memory
-        s.G = Ground(); s.words = []; s.out = []; s.names = Names(list); y_ = cfg.get('layers', {}); s.zb = ZMap([y_.get('base')], s.to_layer); s.zc = ZMap([y_.get('cut'), y_.get('base')], s.to_layer)
+        s.G = Ground(); s.words = []; s.out = []; s.names = Names(list); y_ = cfg.get('layers', {}); z_ = cfg.get('heights') or []; s.zb = ZMap([y_.get('base')]+z_, s.to_layer); s.zc = ZMap([y_.get('cut'), y_.get('base')]+z_, s.to_layer)      # heights: folders of other sheets that help where this one has no tiles yet
         cs = [(0, 0), (s.W, 0), (0, s.H), (s.W, s.H)]; e = [s.cam.ground(s.cam.u0+x*s.S, s.cam.v0-y*s.S, z) for x, y in cs for z in (0, 900)]; s.bb = min(a[0] for a in e), min(a[1] for a in e), max(a[0] for a in e), max(a[1] for a in e)
         T = rail(); s.rail = T; s.lines = {l['id']: l for l in T['lines']}; s.st = {x['id']: x for x in T['stations']}
     def to_layer(s, m, x, y): c = m['camera']; p = m['m_per_px']; return (s.cam.u0+x*s.S-c['u0'])/p, (c['v0']-s.cam.v0+y*s.S)/p
@@ -213,9 +213,9 @@ class Placer:
             if any(t) and t not in s.term[key]: s.term[key].append(t)
         s.acut = {}; y_ = s.c.get('layers', {})                  # cut-aways move arrows to the edge of the opening
         for d, cut in [(d, u) for d, u in ((y_.get('net') or y_.get('base'), 0), (y_.get('net_cut') or y_.get('cut'), 1)) if d]:
-            fa = sorted(glob.glob(d+'/anchors*.json'))
+            q = f'{os.path.dirname(d)}/anchors_{os.path.basename(d)}.json'; fa = [q] if os.path.exists(q) else sorted(glob.glob(d+'/anchors*.json'))      # one list for the whole wall beside its folders
             if not fa: continue
-            m = json.load(open(d+'/manifest.json')); c = m['camera']; p = m['m_per_px']; f = lambda q: (((q[0]*p+c['u0'])-s.cam.u0)/s.S, (s.cam.v0-(c['v0']-q[1]*p))/s.S)
+            m = json.load(open((d if os.path.exists(d+'/manifest.json') else y_['base'])+'/manifest.json')); c = m['camera']; p = m['m_per_px']; f = lambda q: (((q[0]*p+c['u0'])-s.cam.u0)/s.S, (s.cam.v0-(c['v0']-q[1]*p))/s.S)
             for a in (q for g in fa for q in json.load(open(g))):
                 if a['type'] == 'marker':
                     if cut: continue
@@ -376,6 +376,13 @@ class Placer:
         return cov
     def incut(s, p):
         d = s.c.get('layers', {}).get('cut')
+        if d and os.path.exists(f'{os.path.dirname(d)}/anchors_cut.json'):      # wall: its sections are drawn one after the other; a tile has a cut picture when an opening touches it
+            m = json.load(open(s.c['layers']['base']+'/manifest.json')); n = m['tile']; t = lambda x, y: [np.floor(v/n).astype(int) for v in s.to_layer(m, np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float)))]; c, r = (int(v[0]) for v in t(p[0], p[1]))
+            for v in s.cuts.values():
+                for q in v['pol']:
+                    a, b = t(q[:, 0], q[:, 1])
+                    if a.min() <= c <= a.max() and b.min() <= r <= b.max(): return True
+            return False
         if not d or not os.path.exists(d+'/manifest.json'): return False
         m = json.load(open(d+'/manifest.json')); x, y = s.to_layer(m, np.array([p[0]]), np.array([p[1]])); return os.path.exists(f"{d}/cut_{int(x[0]//m['tile'])}_{int(y[0]//m['tile'])}_z.png")
     def unlab(s, i):
@@ -437,7 +444,7 @@ class Placer:
                     e = [p0[0]+(q[0]-p0[0])*2.6/d0, p0[1]+(q[1]-p0[1])*2.6/d0]
                     if sum(s.probe(*((np.array(e)+(np.array(q)-e)*u)*s.k), 1)[0] > 0 for u in np.linspace(.1, .9, 12)) < 2: _line(s.o, np.array([e, q])*s.k, .6*s.k, SC[s.sc][0]); s.put('leader', [['l', 'white', .8, [e, q]], ['c', *e, .75, 'white', None, 0], ['l', c, .45, [e, q]], ['c', *e, .55, c, None, 0]], b, m=R0, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30); md = R | R0
                 if md != R: shared.add(a['key'])
-            if a['status'] != 'O': B0 = next(v for v in pr if v[0] == 'r'); B0[6:8] = ['plate', c]; B0[8] = .4; B0[9] = [1.2, .7] if a['status'] == 'P' else None; [v.__setitem__(7, 'ink') for v in pr if v[0] == 't' and v[7] == fg]; pr[-1][1] = 'ink' if pr[-1][0] == 'p' else pr[-1][1]
+            if a['status'] != 'O': B0 = next(v for v in pr if v[0] == 'r'); B0[6:8] = ['plate', c]; B0[8] = .4; B0[9] = [1.2, .7] if a['status'] == 'P' else None; [v.__setitem__(7, 'ink') for v in [v for v in pr if v[0] == 't'][2 if b2 else 1 if bt else 0:]]; pr[-1][1] = 'ink' if pr[-1][0] == 'p' else pr[-1][1]
             s.mark(b, .2); s.put('tag', pr, b, m=md, pl=1 if a['status'] == 'P' else 0, id=a['station'], rank=30)
         s.sc = 0
     def reg(s, x):

@@ -67,6 +67,13 @@ src/renderer/run.sh bake overview_edge    # prepares what changed
 ```
 THREADS=4 src/renderer/run.sh wall_s4_base wall_s4_cut
 ```
+`wall_far` (3.2 m/px, open country and sea) is drawn section by section too, with the coarse columns that lie under the section. No metro or rail line passes through it, so it has no ribbon set.
+
+The border between 1.6 and 3.2 m/px must not show. Three things take care of it:
+- `look.style_mpp` = 1.6 in `wall_far_base`: road colours, cars and headlights, slope of the crowns, containers, signs and soft edges follow the print scale and not the resolution. Without it motorways turn from grey to orange at the border and lose their traffic.
+- `farseam.soften()`: the sharpness of a fine tile fades over 900 px (72 mm in print) towards a side with coarse tiles.
+- `farseam.far()`: enlarges a coarse tile to the fine grid and takes back up to 2 % of brightness by day where there is fine detail (0.00105 per grey level of mean step between neighbouring pixels, measured on ten tiles drawn in both sizes; calm water needs none; by night the difference is 0.3 grey levels and stays).
+Both functions are applied when the wall is put together, before the colour grading, and not to ribbons. Checked at borders with forest, motorway, town and open sea.
 
 ### Drawing single tiles again
 Never start a finished product as a whole after a change of the inputs: the file dates would redraw everything. Take a list of tiles instead.
@@ -95,6 +102,8 @@ python3 src/renderer/swap.py macau --go
 `python3 src/renderer/decks.py` makes `dk_items`, `dk_rings` and `dk_verts` in the same place: decks of piers and crowns of breakwaters that the area table does not hold. It prints how many lie on each city sheet and writes the tiles to `data/tmp_renderer/deck_tiles.json`. Run it again after a change of `ar_*`, `ln_*`, `hks_ln_*` or the land masks.
 
 `python3 src/renderer/portlight.py` (called at the end of `lightprep.py`) adds the working light of container terminals: `lights_r.npy` gets lamps of kind 10 (`power` as usual, `dirx` = height that sets the width of the pool in m, `diry` = strength of the visible lamp) in place of the old yard lamps, and `port_r.npy` is `port_items.npy` with the masts of these lamps. The renderer reads `port_r.npy` if it is there.
+
+`python3 src/renderer/apronlight.py` (called at the end of `lightprep.py`) sets the masts of airport aprons. No mast positions are mapped at the airports of the region (one lighting mast near Foshan excepted), and the lamp table has them on a grid of 95 m, also in the middle of the stands. The script puts masts of 24 m along the apron edge, about 85 m apart and at least 62 m from the centre line of taxiways and runways, each with a visible lamp and four pools of light towards the stands (rule, q 2). Yard masts within 400 m of an apron keep their place and get a visible lamp. Added on 27 December 2026 for the wall and later sheets; the edges of aprons on the Macau, harbour, Guangzhou and Shenzhen sheets (11 tiles) still show the old lamps.
 
 Sea marks: buoys, beacons and small harbour lights keep place, height (3.5 m) and strength (60 cd) of `lights.npy`, which are rules, and take the colour mapped in OpenStreetMap from `seamarks.parquet` (module lumen). A minor light without a colour takes that of its body, else white; other marks without a mapped light stay dark. `lightprep.py marks FILE` applies this to a finished `lights_r.npy`. By day no body is drawn. At 6.4 m per pixel these lamps do not show.
 
@@ -128,6 +137,7 @@ EDGE_MM="0.3,0.2" src/renderer/lines.sh hk-harbour,shenzhen,guangzhou 4.4 out/ti
 CUT=1 EDGE_MM="0.3,0.2" src/renderer/lines.sh hk-harbour,shenzhen,guangzhou 4.4 out/tiles/city/net_cut "" dark   # the same for tiles with openings
 ```
 - Bold style (`out.bold`), layers from below: `rail` (open high-speed and mainline rail), `planned`, `uc`, `lines`. Opaque line colour with a thin light edge. Metro and light rail full width, all rail and other systems 0.56 of it. Two lines side by side get 7/8 of the width, three and more 0.72. High-speed rail is one mid grey; other lines keep their own colour.
+- Order of parallel lines: the bold style decides it once per shared stretch (mean side of the true tracks), so ribbons keep their side. The ribbons inside the base tiles (`lines`, `uc`, `planned`) decide it point by point and can look braided where two tracks lie above each other; products use the separate sets instead: `out/tiles/wall/net_day` (dark edge), `net_night` (light edge), `net_cut_*` for tiles with openings, `out/tiles/wall_far/net_*`. `ATLASR_SWAPS=1` prints every change of sides as `SWAP ribbon line line distance gap u v`. The wall has 58 entries. The eight places where two lines change back within 2 km were looked at: one real double crossing (Shenzhen lines 1 and 11 at Chegongmiao), one false alarm, the others a terminus, a flat crossing or two tracks that run around another line.
 - `real` (`out.plain`): colour only, nothing hides it. `ghost*` holds the stretches below ground, `track*` the others; each pixel belongs to one of them. Width for tram and rail 0.69 of the metro.
 - `slim` (`out.slim`, with `plain`): below ground and planned plain colour without edge; the others a light deck (#e9e6df) with dark edges (#2e3438) and a coloured core of 0.8 of the width. A bundle shares its deck.
 - `dark` (`out.dark`): the edge is the darkened colour of the line. The coloured band is as wide as with the light edge, the dark edge lies outside it (0.18 mm of 1.6, main line 0.1). With `out.edge_mm` = [metro, main line] the edges have that width and lie inside `ribbon_mm`; the main line then gets 0.61 of the metro. Surface lines crossing an opening are drawn at 34 %.
@@ -163,7 +173,7 @@ JSON; every field is optional, unknown fields are an error.
 | `sun` | `az` 232, `alt` 42, `soft_deg` 1.3, `strength`, `sky`, `warm`, `cool`, `bounce` |
 | `layers` | switches: terrain, water, buildings, trees, areas, lines, decks, meshes, rooftop, facades, outline, contours, shadows, ao, points, containers, rail, vehicles, signs (all on); `stations` (off) opens the ground |
 | `data` | `dir`, `dem` list (first has priority), rasters, `models`, `stations`, `rail_status` "O", `style`, cache sizes |
-| `look` | `light` ["day"], `night_exposure` 3.0, `exposure`, `contrast`, `saturation`, `ao`, `outline`, `haze`, `far_haze_m`, `facade`, `relief`, `water_relief`, `contour`, `tree_cell_px`, `albedo_mix`, `reflect`, `seed`; `city` 0: brighter signs and shop fronts at night, 1 on the city sheets and the wall (full strength in Hong Kong, half on the mainland, none in Macau); `adapt` 0 shades every sample, `ao_block` 0 looks for the horizon at every sample instead of every pixel, `geo_ss` decides sizes of drawn objects as if `ss` had that value (all three only for reference pictures) |
+| `look` | `light` ["day"], `night_exposure` 3.0, `exposure`, `contrast`, `saturation`, `ao`, `outline`, `haze`, `far_haze_m`, `facade`, `relief`, `water_relief`, `contour`, `tree_cell_px`, `albedo_mix`, `reflect`, `seed`; `city` 0: brighter signs and shop fronts at night, 1 on the city sheets and the wall (full strength in Hong Kong, half on the mainland, none in Macau); `style_mpp` 0: road colours, traffic and similar switches as on a sheet of this many m/px, 0 = its own; `adapt` 0 shades every sample, `ao_block` 0 looks for the horizon at every sample instead of every pixel, `geo_ss` decides sizes of drawn objects as if `ss` had that value (all three only for reference pictures) |
 | `closed` | names of station meshes whose opening stays closed (none) |
 | `cuts` | own openings: `poly` or `box`, bottom `z`; `keep` true makes a block diagram |
 | `xray`, `meshes`, `background`, `transparent`, `near_m`, `far_m`, `studio` | transparency of buildings, extra meshes, sky colour, alpha output, clip distances for skylines, neutral floor for single models |
@@ -205,10 +215,14 @@ JSON; every field is optional, unknown fields are an error.
 | Foshan cut | 14 | 147 s | 10.5 s | - | 2.0 GB |
 | preparing all inputs | - | 143 s | - | 8.9 GB | - |
 | overview, partial redraw with 2 threads | 119 | 1,837 s | 15.4 s | - | - |
+| Shenzhen base and cut, last program | 465 + 156 | 2,529 s | 4.1 s | - | - |
+| wall_far, sample of 12 tiles, 1 thread (processor time) | 12 | 113 s | 9.4 s | 2.5 MB per tile | - |
 | ribbon set of the overview, layers only | 280 | 75 s | 0.3 s | - | - |
 | arrow-free layers of five city sheets, layers only | 1,477 | 302 s | 0.2 s | - | - |
 
 The overview takes longest per tile because one tile covers 13 x 16 km with every building in it.
+
+Areas with soft borders (grass, soil, water edges) are filled only in a window of their outline plus 24 cells of 2 m; before, each area went over the whole tile. This made wall tiles of Hong Kong and Shenzhen about 1.9 times faster (122 to 64 processor seconds for three tiles) and Guangzhou 1.25 times; 37 files compared are byte-identical.
 
 ### Limits
 - Only a parallel projection; no perspective. Pictures from eye level come from module views.

@@ -14,7 +14,7 @@ pub fn prepared(d: &Path, n: &str) -> Option<Pts> { let (a, b) = (d.join(format!
 #[derive(Clone, Copy)] pub struct Sign { pub p: [[f64; 3]; 4], pub w: f32, pub h: f32, pub mean: V3, pub bg: V3, pub fg: V3, pub lb: f32, pub lf: f32, pub seed: u32, pub tid: i32, pub fl: u8, pub n: V3, /* extra light of the place */ pub ct: f32 }
 impl<'a> Tile<'a> {
     pub fn gather_signs(&mut self, v: &View, cast: [f64; 4], ve: f64) {
-        let w = self.w; let Some(s) = &w.signs else { return }; if self.pm > 2.0 { return } let i4 = &s.it; let mut out = vec![];
+        let w = self.w; let Some(s) = &w.signs else { return }; if self.sm > 2.0 { return } let i4 = &s.it; let mut out = vec![];
         s.query(cast, |i| {
             let (x, y, z) = (i4.f(i, "x") as f64, i4.f(i, "y") as f64, i4.f(i, "z") as f64 * ve); if self.clipped(x, y) || self.in_cut(x, y, z) || self.at_glass(x, y) { return }
             let (nx, ny) = (i4.f(i, "nx") as f64, i4.f(i, "ny") as f64); let (wd, ht) = (i4.f(i, "w") as f64, i4.f(i, "h") as f64); let fl = i4.u1(i, "flags"); let off = { let (a, b) = (x - nx * 0.6, y - ny * 0.6); let mut r = 0.3; if let Some(q) = &w.bld { q.query([a, b, a, b], |k| if w.skip.contains(&(k as u32)) { r = 0.45 }) } r }; let near = if off > 0.4 { 1.5 } else { 0.0 }; let pj = &v.p; let (ox, oy, z) = (x + nx * off - pj.n * near, y + ny * off - pj.c * near, z + near * pj.sp / pj.cp.max(0.2)); /* along the line of sight: same place in the picture, in front of the wall */ let (tx, ty) = (-ny * wd * 0.5, nx * wd * 0.5); let hz = ht * 0.5 * ve;
