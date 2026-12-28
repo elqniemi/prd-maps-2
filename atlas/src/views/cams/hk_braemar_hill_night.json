@@ -209,9 +209,5 @@
  "soft_night": 5,
  "city_night": 0.9,
  "ports": 0,
- "lwall_plain": [
-  1.1,
-  0.66,
-  0.38
- ]
+ "accentcol": 1
 }

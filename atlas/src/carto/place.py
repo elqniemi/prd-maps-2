@@ -630,6 +630,9 @@ class Placer:
         return [r for r in t if (r['zh'] or r['en']) and not any(c in (r['zh'] or '')+(r['en'] or '') for c in '?？')]
     def points(s):
         x0, y0, x1, y1 = s.bb; F = pc.field; T = []; t = [r for f in ('pts', 'isl') for r in pq.read_table(D+f'carto_{f}.parquet', filters=(F('x') > x0) & (F('x') < x1) & (F('y') > y0) & (F('y') < y1)).to_pylist()]
+        C = seats(); t = [r for r in t if not (r['src'] == 'place=county' and r['zh'] in C)]
+        for r in t:
+            if r['src'] == 'place=city' and r['zh'] in C: r['rank'] = max(r['rank'], C[r['zh']][1]['rank'])
         for r in s.tidy(t):
             if r['zh'] in SEAS and r['kind'] in ('bay', 'strait', 'island'): r['rank'] = SEAS[r['zh']][0]; r['en'] = r['en'] or SEAS[r['zh']][1]
             if r['kind'] == 'quarter' and r['zh'] in ISLES: r['kind'], r['rank'] = 'island', 74.      # inhabited islands and groups listed as suburbs
@@ -1260,6 +1263,14 @@ def thin(r):
     if r['zh'] == '平洲' and not r['reg']: return False      # a quarter of Foshan, not the island
     return k in ('city', 'district', 'airport', 'strait') or k == 'town' and r['zh'] in TOWNS or k == 'island' and v >= 74 or k == 'bay' and v >= 76 or k == 'bridge' and v >= 78 or k == 'water' and (r['r'] >= 800 and not re.search('[围圍水道]$', r['zh'] or '') or r['reg'] and (r['zh'] or '').endswith('海'))
 MUST = set('文澜 会展中 比亚迪北 自然博物馆西 黄埔图书馆 中山公园西 玉泉路'.split())      # tram, light-rail and future stations that take room like an open metro station
+def seats(km=40):
+    """{name: (record of the town centre, record of the area point)}: counties and districts stand twice in OpenStreetMap, as place=city and as place=county; the map names them once, at the centre"""
+    F = pc.field; O = collections.defaultdict(lambda: ([], [])); out = {}
+    for r in pq.read_table(D+'carto_pts.parquet', columns=['kind', 'zh', 'x', 'y', 'rank', 'src'], filters=F('src').isin(['place=city', 'place=county'])).to_pylist(): r['zh'] and O[r['zh']][r['src'] == 'place=county'].append(r)
+    for z, (c, a) in O.items():
+        q = min(((math.hypot(p['x']-r['x'], p['y']-r['y']), i, k) for i, p in enumerate(c) for k, r in enumerate(a)), default=None)
+        if q and q[0] < km*1000: out[z] = c[q[1]], a[q[2]]
+    return out
 def nl(x): return len({l['line'] for l in x['lines']})+(x['zh'] in PIN and x['status'] == 'O')
 def _tree(p):
     """shortest links between the stops of one interchange, as the renderer draws them"""

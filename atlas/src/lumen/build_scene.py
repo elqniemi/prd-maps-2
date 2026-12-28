@@ -76,6 +76,7 @@ def infr(x,y,mar=30.,rad=0.,extra=.10,mx=None):
     """inside the horizontal view wedge (plus margin) or near the camera"""
     dx,dy=x-C[0],y-C[1]; z=dx*hv[0]+dy*hv[1]; s=np.abs(dx*rv[0]+dy*rv[1]); k=T*(1+extra); return ((z>-mar)&(s<z*k+(mar+rad)*np.sqrt(1+k*k))&(z<(mx or R)+rad))|(dx*dx+dy*dy<(NR+rad)**2)
 pix=2*T/W_; log(V.get('title',sys.argv[2]),'camera',(float(cx),float(cy),float(cz)),'heading',np.degrees(hd)%360,'px',W_,H_)
+WALLTONE=[(114.17421,22.29345,95.,(.46,.43,.39))]   # Regent Hong Kong: pale stone
 pm=PM(); FT=open(OUT+'/tri.bin','wb'); FI_=open(OUT+'/tinfo.bin','wb'); NTRI=0; 
 def add(t,kind,ids):
     if len(t)==0: return
@@ -123,6 +124,8 @@ def water(x0,y0,x1,y1):
         g=g if b.contains(g) else shapely.intersection(g,b)
         for q in shapely.get_parts(shapely.get_parts(g)):
             if q.geom_type=='Polygon' and q.area>1: o.append((q,2 if wpk[j]==3 and tidal(j) else int(wpk[j])))
+    for g in V.get('addwater',[]): # mouths of creeks that are open to the river, missing in the shoreline data: [[lon,lat],...]
+        q=shapely.intersection(shapely.Polygon(np.stack(ll2xy(*np.array(g).T),1)),b); o+=[(q_,2) for q_ in shapely.get_parts(q) if q_.geom_type=='Polygon' and q_.area>1]
     return o
 def srgb(h): return (h>>16&255,h>>8&255,h&255)
 def lattice(x0,y1,res,n,cell,sd):
@@ -141,7 +144,12 @@ def paint(res,n,ox,oy,detail):
         from scipy.ndimage import maximum_filter,uniform_filter
         gr_=lc==3; re_=max(lr,10.); we_,he_=int(ww_*lr/re_)+1,int(hh_*lr/re_)+1; sl_=np.hypot(*np.gradient(grid('dem_10.tif',x0,y1,re_,we_,he_).astype('f4'),re_)); js_,is_=((np.arange(hh_)+.5)*lr/re_).astype(int).clip(0,he_-1),((np.arange(ww_)+.5)*lr/re_).astype(int).clip(0,we_-1); sl_=sl_[js_][:,is_]
         a=al8.astype('f4'); gn_=uniform_filter(a[...,1]-a[...,0],3); k=int(150/lr); by_=maximum_filter(np.asarray(lc==6),2*k+1); ct_=gr_&(sl_>.42)&(gn_<13)&(a.mean(2)>80)&by_; rg_=gr_&~ct_&(sl_>.17); base[rg_,3]=12; base[ct_,3]=13; base[ct_,:3]=np.clip(a[ct_]*1.12,0,255); del a
-    del al8
+    del al8; wp=water(x0,y1-n*res,x0+n*res,y1) if V.get('shore',1) and res<=8 else []
+    if res<3.5 and any(k_ in(1,2) for _,k_ in wp): # strip behind a built-up quay: 10 m cells mix water, grass and bare ground there; it is paved in one tone (mapped lawns and paths are drawn over it)
+        from scipy.ndimage import distance_transform_edt,maximum_filter
+        w_=rasterize([(g_,1) for g_,k_ in wp if k_ in(1,2)],(hh_,ww_),transform=from_origin(x0,y1,lr,lr),dtype='u1')>0
+        if w_.any(): k_=(~w_)&(distance_transform_edt(~w_)*lr<24)&(lc!=2)&(lc!=6)&maximum_filter(np.asarray(lc==6),2*int(45/lr)+1); base[k_]=(168,163,153,0); del k_
+        del w_
     if res<3.5: # borders of the 10 m land cover are bent by noise and frayed, as in the maps, so that no cells show
         def ax_(t):   # lattice cell and smooth weight along one axis
             i_=np.floor(t).astype('i4'); f_=(t-i_).astype('f4'); return i_,f_*f_*(3-2*f_)
@@ -166,7 +174,6 @@ def paint(res,n,ox,oy,detail):
         c=int(aic[i])
         if c in AC and AI['area'][i]>res*res*6 and (AI['layer'][i]>=0) and c!=11: sh.append((aring(i),c))
     idx=np.zeros((n,n),'u1')
-    wp=water(x0,y1-n*res,x0+n*res,y1) if V.get('shore',1) else []
     if wp: rasterize([(g_,{0:165,1:164,2:164}.get(k_,166)) for g_,k_ in wp],out=idx,transform=tr); del wp
     m=(idx==0)&(out[...,3]==1) if V.get('shore',1) else None
     if m is not None: out[m]=(168,163,153,0); del m
@@ -477,15 +484,26 @@ for ip in sorted(glob.glob(MD+'index*.json')):
                 em[q_]=np.array([1.,.86,.66])*.11; v_=ce_[:,:2]@np.array([np.cos(np.radians(-86)),np.sin(np.radians(-86))]); q_=w_&(z_>27.)&(z_<29.4)&(v_>22)&(v_<37.5); em[q_]=np.array([1.,.88,.70])*.045
             WJ=json.load(open(A+'/data/tex/hk_m_plus_wall.json')); i_=Image.open(A+'/data/tex/hk_m_plus_wall.png').convert('RGB'); i_=i_.resize((i_.width//2,i_.height//2),Image.BOX); pl_=V.get('lwall_plain'); i_=Image.new('RGB',(8,8),tuple(int(round(255*(1.055*(c_/max(pl_))**(1/2.4)-.055))) for c_ in pl_)) if pl_ else i_; open(OUT+'/lwall.bin','wb').write(i_.tobytes()); a_=np.array(WJ['p0'][:2]); b_=np.array(WJ['p1'][:2]); u_=b_-a_; k_=u_/np.linalg.norm(u_)
             LWALL.update(file='lwall.bin',w=i_.width,hh=i_.height,p=[float(a_[0]+x),float(a_[1]+y),float(WJ['p0'][2]+zb)],u=[float(q) for q in u_],n=[float(k_[1]),float(-k_[0])],h=float(WJ['top']-WJ['p0'][2]),e=float(max(pl_) if pl_ else WJ['nits']/60.),day=float(V.get('lwall_day',.36)),pitch=float(WJ['pitch'])); log('light wall in the louvres of M+')     # drawn on the faces of the model itself
-        if e['slug']=='gz_haixinsha' and em.any(): # sails: floodlight from the foot and from one side in place of an even glow, so that curve and seams show; grandstand roof dimmer (levels by rule)
-            n_=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); n_=n_/np.maximum(np.linalg.norm(n_,axis=1),1e-9)[:,None]; w_=np.abs(n_@np.array([.55,-.83,0.])); z_=np.maximum(t.mean(1)[:,2]-zb,0); em=np.array(em); s_=(np.abs(np.asarray(c).astype(int)-[238,241,241]).max(1)<2)&(em.max(1)>0); q_=(em.max(1)>.8)&~s_; em[q_]*=.07
-            em[s_]=np.array([1.,.93,.80])*(((.010+.125*w_[s_]**2)*(.35+1.1*np.exp(-z_[s_]/24.))*np.where((z_[s_]/5.25).astype(int)%2,1.,.78))[:,None])
+        if V.get('plantdark') and em.any(): # no light on roof plant and on the arches of the Children's Palace, library brighter at the foot (view key plantdark)
+            z_=t.mean(1)[:,2]-zb; c_=np.asarray(c).astype(int); em=np.array(em)
+            if e['slug']=='gz_gtland_summer': em[(z_>160.)&(c_.max(1)<230)]=0
+            if e['slug']=='gz_childrens_palace': q_=em.max(1)>.2; em[q_]=0
+            if e['slug']=='gz_library': em*=(.55+.75*np.exp(-np.maximum(z_,0)/14.))[:,None]
+        if e['slug']=='gz_haixinsha' and em.any(): # sails: floodlight from the foot and from one side in place of an even glow, so that curve and seams show (finer division: src/views/haixinsha_fine.py); grandstand roof dimmer (levels by rule)
+            n_=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); n_=n_/np.maximum(np.linalg.norm(n_,axis=1),1e-9)[:,None]; w_=np.abs(n_@np.array([.55,-.83,0.])); z_=np.maximum(t.mean(1)[:,2]-zb,0); em=np.array(em); s_=np.abs(np.asarray(c).astype(int)-[238,241,241]).max(1)<2; q_=(em.max(1)>.8)&~s_; em[q_]*=.07; q_=np.abs(np.asarray(c).astype(int)-[223,227,228]).max(1)<2; em[q_]=np.array([1.,.96,.90])*(.055*(.25+1.1*np.exp(-z_[q_]/20.)))[:,None]*(em[q_].max(1)>0)[:,None]
+            em[s_]=np.array([1.,.96,.90])*(.55*(.010+.125*w_[s_]**2)*(.35+1.1*np.exp(-z_[s_]/24.)))[:,None]     # weak and neutral, no source
+            q_=np.zeros(len(em),bool)
+            for h_ in([69,121,166],[79,134,181],[217,220,220],[230,230,226]): q_|=np.abs(np.asarray(c).astype(int)-h_).max(1)<3
+            em[q_]=0     # seats and gangways carry no light of their own
+            q_=np.abs(np.asarray(c).astype(int)-[236,238,237]).max(1)<2; em[q_]=np.array([1.,.95,.87])*(.014+.012*np.abs(n_[q_][:,2:])); q_=np.abs(np.asarray(c).astype(int)-[201,207,209]).max(1)<2; em[q_]=np.array([1.,.93,.80])*.062     # the light sits under the roof: its top stays dim, its underside lights the seats
         if e['slug'] in landmark_walls.W: n_=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); em=np.where((np.abs(n_[:,2])<.3*np.maximum(np.linalg.norm(n_,axis=1),1e-9))[:,None],np.array([.0125,.0113,.0098]),0).astype('f4')     # walls in the stray light of the street: even, no steps between triangles
         if e['slug']=='hk_standard_chartered': em=np.asarray(em).astype('f4').copy(); em[t[...,2].min(1)>177.]=np.array([.25,.23,.21])*.12     # roof box: one even, dim light over the whole panel
         if tile and (m==7).any(): # dark walls of the official meshes are glass only where no homes stand: in homes the wall gets windows of flats and the paint of its building
             q_=np.nonzero(m==7)[0]; h_o=homes_at(t[q_]); k_=h_o>=0; m=np.asarray(m).copy(); m[q_[k_]]=6; cl=cl.copy(); cl[q_[k_]]=HWC[h_o[k_]%len(HWC)]*np.where((h_o[k_]*7919%97)/97.<.50,.70+.30*((h_o[k_]*104729%89)/89.),.20+.25*((h_o[k_]*104729%89)/89.))[:,None]; NHOME[0]+=int(k_.sum())
         for a_ in V.get('dark_at',()): # buildings seen without light: plain dark walls
             if tile: q_=np.hypot(*(t.mean(1)[:,:2]+O[:2]-np.array(ll2xy(*a_[:2]))).T)<a_[2]; m=np.where(q_&((m==6)|(m==7)),0,m); cl=np.where(q_[:,None],np.minimum(cl,.10),cl); em=np.where(q_[:,None],0,em).astype('f4')
+        if tile: # wall tone of single buildings whose official photographs were taken in blue shade: only the bluish faces, middle, reach in metres, paint (q 3)
+            for lo_,la_,r_,rg_ in WALLTONE: q_=(np.hypot(*(t.mean(1)[:,:2]+O[:2]-np.array(ll2xy(lo_,la_))).T)<r_)&(m==6)&(cl[:,2]>1.2*cl[:,:2].max(1)); cl=np.where(q_[:,None],np.array(rg_),cl)
         if tile and V.get('onewall') and d<V['onewall']+200: # one house, one paint from the pavement to the roof
             q_=np.nonzero((m==6)&(np.hypot(*(t.mean(1)[:,:2]-C).T)<V['onewall']))[0]
             if len(q_):
@@ -846,7 +864,7 @@ for k_,f_ in zip('rgb',V.get('lampcol',(1,1,1))): L[k_]=L[k_]*f_
 CGL=None
 if 'lamptone' in V and len(L): # newer lamps than the mapped sodium light: neutral white in the streets, sodium stays under the closed trees of parks, where only some of the path lamps burn
     lt_=V['lamptone']; from scipy.ndimage import uniform_filter; n_=3000; cp_=grid('canopy_4.tif',C[0]+O[0]-6000,C[1]+O[1]+6000,4.,n_,n_,rs=Resampling.average); w_=uniform_filter((cp_>3).astype('f4'),23); i_=((L['x']-(C[0]+O[0]-6000))/4).astype(int); j_=((C[1]+O[1]+6000-L['y'])/4).astype(int); in_=(i_>=0)&(i_<n_)&(j_>=0)&(j_<n_); wd_=np.zeros(len(L)); wd_[in_]=w_[j_[in_],i_[in_]]; ch_=np.zeros(len(L)); ch_[in_]=cp_[j_[in_],i_[in_]]; pk_=(wd_>.62)&(L['power']<6000)
-    r_=np.random.default_rng(12); u_=r_.random(len(L)); col=np.array(lt_['col'],float); col=col/(col@[.2126,.7152,.0722]); c_=np.repeat(col[None],len(L),0); sm_=L['power']<5000; c_[sm_&(u_<.10)]=[1.10,.86,1.15]; c_[sm_&(u_>.84)]=[.80,1.02,1.28]; 
+    r_=np.random.default_rng(12); u_=r_.random(len(L)); col=np.array(lt_['col'],float); col=col/(col@[.2126,.7152,.0722]); c_=np.repeat(col[None],len(L),0); sm_=L['power']<5000; c_[sm_&(u_<.10)]=[1.10,.86,1.15] if V.get('accentcol') else [1.04,.99,.95]; c_[sm_&(u_>.84)]=[.80,1.02,1.28] if V.get('accentcol') else [.93,1.01,1.12]; 
     if 'woodpoly' in V: import shapely; pk_=pk_|shapely.contains_xy(shapely.Polygon([ll2xy(*q_) for q_ in V['woodpoly']]),L['x'],L['y'])&(L['kind']==0); L['power'][shapely.contains_xy(shapely.Polygon([ll2xy(*q_) for q_ in V['woodpoly']]),L['x'],L['y'])&(L['kind']!=0)]=0
     for a_ in V.get('lampdim',()): L['power']=np.where(np.hypot(*(np.c_[L['x'],L['y']]-np.array(ll2xy(*a_[:2]))).T)<a_[2],L['power']*a_[3],L['power'])
     m_=(L['kind']==0)&~pk_&~(sm_&(u_>.10)&(u_<.16)); l_=L['r']*.2126+L['g']*.7152+L['b']*.0722
@@ -892,17 +910,19 @@ if V.get('streetglow') and len(L): # light of the streets on the walls: lamps, s
     from scipy.signal import fftconvolve; r_,n_=24.,int(min(LR,9000.)*2/24.); m_=C[0]+hv[0]*n_*r_*.42,C[1]+hv[1]*n_*r_*.42; x0_,y1_=m_[0]-n_*r_/2,m_[1]+n_*r_/2; i_,j_=((q['p'][:,0]-x0_)/r_).astype(int),((y1_-q['p'][:,1])/r_).astype(int); k_=(i_>=0)&(i_<n_)&(j_>=0)&(j_<n_); a_=np.arange(-12,13)*r_; K_=1/(a_[None]**2+a_[:,None]**2+30.**2)/np.pi*np.exp(-np.hypot(a_[None],a_[:,None])/160.); G_=np.zeros((n_,n_,3),'f4')
     for a in range(3): h_=np.zeros((n_,n_)); np.add.at(h_,(j_[k_],i_[k_]),q['e'][k_,a]); G_[...,a]=np.maximum(fftconvolve(h_,K_,'same'),0)
     l_=G_@np.array([.2126,.7152,.0722]); md_=np.percentile(l_[l_>1e-4],60); G_=G_/md_*np.minimum(1,2.2*md_/np.maximum(l_,1e-9))[...,None]; GLW=(x0_,y1_,r_,n_,l_/md_); gy_,gx_=np.mgrid[0:n_,0:n_]; gd_=np.hypot(x0_+(gx_+.5)*r_-C[0],y1_-(gy_+.5)*r_-C[1]); G_=(G_*.25+.75*(G_@np.array([.2126,.7152,.0722]))[...,None])*np.array(V.get('streetglow_col',[1,1,1]),float)*np.interp(gd_,[1100,1900],[V.get('streetglow_near',1.),1.])[...,None]; np.r_[np.array([n_,n_,x0_,y1_,r_],'f4'),G_.ravel()].astype('f4').tofile(OUT+'/glow.bin'); log('street light on walls, cell of the 60th percentile',float(md_))
-    if V.get('accents'): # small coloured shop and roof lights of the built-up quarters, places by rule: at a corner towards the camera, where the streets are bright
+    if V.get('accents'): # small shop and roof lights, warm and neutral white (coloured only in the pictures finished before 28 Dec 2026: key accentcol); of the built-up quarters, places by rule: at a corner towards the camera, where the streets are bright
         ac_=V['accents']; r_=np.random.default_rng(19); cx_,cy_=(B['x0']+B['x1'])/2-O[0],(B['y0']+B['y1'])/2-O[1]; d_=np.hypot(cx_-C[0],cy_-C[1]); i_,j_=((cx_-GLW[0])/GLW[2]).astype(int).clip(0,n_-1),((GLW[1]-cy_)/GLW[2]).astype(int).clip(0,n_-1); s_=np.nonzero((d_>ac_.get('min',500))&(d_<ac_.get('range',5000))&(GLW[4][j_,i_]>.55)&(r_.random(len(d_))<ac_['share'])&(B['h']>8))[0]
         if 'woodpoly' in V: s_=s_[~shapely.contains_xy(shapely.Polygon([np.array(ll2xy(*q_),float)-O[:2] for q_ in V['woodpoly']]),cx_[s_],cy_[s_])]
-        cs_=[hx(v_) for v_ in(0xe8f0ff,0xff6fb4,0xff3ad0,0xff2a24,0x36f0d8,0x4a6cff,0xffb050)]; pr_=ac_.get('mix',[.24,.17,.12,.19,.10,.12,.06]); s_=s_[np.hypot(cx_[s_]+O[0]-ll2xy(*ac_['at'][:2])[0],cy_[s_]+O[1]-ll2xy(*ac_['at'][:2])[1])<ac_['at'][2]] if 'at' in ac_ else s_; Q_=np.zeros(len(s_),q.dtype); Q_['n'][:,2]=-1; Q_['k']=2; Q_['r']=.5
+        cs_=[hx(v_) for v_ in((0xe8f0ff,0xff6fb4,0xff3ad0,0xff2a24,0x36f0d8,0x4a6cff,0xffb050) if V.get('accentcol') else (0xe8f0ff,0xffdcae,0xfff0dc,0xffd8a0,0xf4f6ff,0xffe8c8,0xffc88a))]; pr_=ac_.get('mix',[.24,.17,.12,.19,.10,.12,.06]); s_=s_[np.hypot(cx_[s_]+O[0]-ll2xy(*ac_['at'][:2])[0],cy_[s_]+O[1]-ll2xy(*ac_['at'][:2])[1])<ac_['at'][2]] if 'at' in ac_ else s_; Q_=np.zeros(len(s_),q.dtype); Q_['n'][:,2]=-1; Q_['k']=2; Q_['r']=.5
         for t_,b_ in enumerate(s_): e_=B[b_]; g_=BR[e_['ring0']]; v_=np.asarray(BV[g_[0]:g_[0]+g_[1]]).astype('f8')-O[:2]; w_=v_[np.hypot(*(v_-C[:2]).T).argmin()]; u_=np.array(C[:2])-w_; w_=w_+u_/np.hypot(*u_)*1.6; ro_=r_.random()<.22 and e_['h']<90; Q_['p'][t_]=[*w_,float(zat(w_[:1],w_[1:2])[0])+(e_['h']+1.5 if ro_ else r_.uniform(4,11))]; c_=cs_[r_.choice(7,p=pr_)]; Q_['e'][t_]=np.array(c_)/max(np.max(c_),.01)*r_.lognormal(0,.6)*ac_.get('level',7.)*min(1.,(d_[b_]/1100)**1.5)
-        LG.append(Q_); log('small coloured lights',len(s_))
+        if 'from' in ac_: Q_=Q_[np.hypot(Q_['p'][:,0]-C[0],Q_['p'][:,1]-C[1])>ac_['from']]     # none near the camera; the others stay as they are
+        LG.append(Q_); log('small coloured lights',len(Q_))
 log('lamps',len(q),'on bridges',sum(len(k_) for k_ in BRL))
 # ---------------------------------------------------------------- signs
 txt=pq.read_table(D+'signs.parquet').to_pydict(); import re
 SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师|^.{2,4}(中醫|中医|牙科|跌打|骨傷|醫務所|診所)',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
 ins_=np.load(D+'signs_inside.npy'); k_=(SG['tid']>=0)&(ins_[np.maximum(SG['tid'],0)]>0); a_=k_&(SG['q']==1); a_&=~((np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<V.get('boardnear',400))&(SG['w']*SG['h']>.8)&(SG['kind']<4)); SG['tid'][a_]=-1; log('names of shops inside buildings: left out',int((k_&~a_).sum()),'surveyed panels without the name',int(a_.sum())); SG=SG[~(k_&~a_)]
+if V.get('noscreens'): SG=SG[~((SG['kind']==3)&(SG['tid']<0))]   # display surfaces without a known content, placed by rule
 if V.get('nosign'): SG=SG[[t<0 or not re.search('|'.join(V['nosign']),(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # names left out in this view
 MN_=[]   # names that the official model itself shows on its walls: plain letters in their place and size
 for sl_,x_,y_,zb_,ro_ in LMW:
@@ -1271,18 +1291,20 @@ if float(V.get('works',1000)):
     import works; log('building sites',works.draw(dict(O=O,C=C,zat=zat,pm=pm,obox=obox,add=add,LG=LG,ldtype=LG[0].dtype,bldmask=bldmask),min(R,float(V.get('works',1000)))))
 if V.get('shore',1):
     QR=float(min(V.get('shorerange',12000.),3.5/pix,R*1.2)); qs=[]     # as long as a wall of 3.5 m is one pixel high, and no farther than the tracer opens the land over water (ground levels up to 3 m)
+    def cut_(a,b): # long straight shores in pieces of 60 m, else a piece whose middle lies outside the picture would be lost as a whole
+        n=np.ceil(np.hypot(*(b-a).T)/60.).astype(int).clip(1,2000); i=np.repeat(np.arange(len(a)),n); k=np.arange(len(i))-np.repeat(np.cumsum(n)-n,n); d=((b-a)/n[:,None])[i]; return a[i]+d*k[:,None],a[i]+d*(k+1)[:,None],np.ones(len(i),bool)
     wq_=water(O[0]+C[0]-QR,O[1]+C[1]-QR,O[0]+C[0]+QR,O[1]+C[1]+QR); wet_=[g_ for g_,k_ in wq_ if k_!=0]
     for g_,k_ in wq_:
         if k_ not in(1,2): continue
         for rg in(g_.exterior,*g_.interiors):
-            v=np.asarray(rg.coords)-O; a_,b_=v[:-1],v[1:]; e_=np.abs(v-C).max(1)>QR-1; m_=~(e_[:-1]&e_[1:])&(np.hypot(*(b_-a_).T)>.05); mid_=(a_+b_)/2; m_&=infr(mid_[:,0],mid_[:,1],40.,mx=QR)
+            v=np.asarray(rg.coords)-O; a_,b_=v[:-1],v[1:]; e_=np.abs(v-C).max(1)>QR-1; m_=~(e_[:-1]&e_[1:])&(np.hypot(*(b_-a_).T)>.05); a_,b_,m_=cut_(a_[m_],b_[m_]); mid_=(a_+b_)/2; m_&=infr(mid_[:,0],mid_[:,1],40.,mx=QR)
             if m_.any(): qs.append(np.c_[a_[m_],b_[m_]])
     if qs: # no wall where two water polygons meet in the middle of the water
         q=np.concatenate(qs); mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tw_=shapely.STRtree(wet_); in_=[]
         for sd_ in(-1.2,1.2): p_=shapely.points(mid_[:,0]-t_[:,1]*sd_+O[0],mid_[:,1]+t_[:,0]*sd_+O[1]); w_=np.zeros(len(q),bool); w_[tw_.query(p_,predicate='within')[0]]=True; in_.append(w_)
         w_=in_[0]&in_[1]; log('water seams without a wall',int(w_.sum())); qs=[q[~w_]] if (~w_).any() else []
     if qs: # short pieces, so that the top follows the land
-        q=np.concatenate(qs); l_=np.hypot(*(q[:,2:]-q[:,:2]).T); dq_=np.hypot(*((q[:,:2]+q[:,2:])/2-C).T); n_=np.ceil(l_/np.clip(dq_*pix*20,6.,40.)).astype(int).clip(1,400); i_=np.repeat(np.arange(len(q)),n_); k_=np.arange(len(i_))-np.repeat(np.cumsum(n_)-n_,n_); d_=(q[:,2:]-q[:,:2])[i_]/n_[i_][:,None]; q=np.c_[q[i_][:,:2]+d_*k_[:,None],q[i_][:,:2]+d_*(k_+1)[:,None]]; mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tp=np.max([zat(mid_[:,0]-t_[:,1]*o_,mid_[:,1]+t_[:,0]*o_) for o_ in(-6,0,6)],0); tA,tB=(np.max([zmesh(q[:,c_]-t_[:,1]*o_,q[:,c_+1]+t_[:,0]*o_) for o_ in(-.8,0,.8)],0) for c_ in(0,2)); tA,tB=np.where(tA>.6,tA,tp),np.where(tB>.6,tB,tp); k=np.maximum(tA,tB)<14.; q,tp,tA,tB=q[k],tp[k],tA[k],tB[k]; lo_=np.full(len(q),-1.5); P=lambda xy,z_: np.c_[xy,z_]; A0,B0,B1_,A1_=P(q[:,:2],lo_),P(q[:,2:],lo_),P(q[:,2:],tB),P(q[:,:2],tA); nat_=np.max([np.isin(gcls(mid_[k][:,0]-t_[k][:,1]*o_,mid_[k][:,1]+t_[k][:,0]*o_),(3,6))&(zat(mid_[k][:,0]-t_[k][:,1]*o_*4,mid_[k][:,1]+t_[k][:,0]*o_*4)>tp+4.) for o_ in(-9,9)],0)>0; T_=np.stack([np.stack([A0,B0,B1_],1),np.stack([A0,B1_,A1_],1)],1)
+        q=np.concatenate(qs); l_=np.hypot(*(q[:,2:]-q[:,:2]).T); dq_=np.hypot(*((q[:,:2]+q[:,2:])/2-C).T); n_=np.ceil(l_/np.clip(dq_*pix*20,6.,40.)).astype(int).clip(1,400); i_=np.repeat(np.arange(len(q)),n_); k_=np.arange(len(i_))-np.repeat(np.cumsum(n_)-n_,n_); d_=(q[:,2:]-q[:,:2])[i_]/n_[i_][:,None]; q=np.c_[q[i_][:,:2]+d_*k_[:,None],q[i_][:,:2]+d_*(k_+1)[:,None]]; mid_=(q[:,:2]+q[:,2:])/2; t_=q[:,2:]-q[:,:2]; t_/=np.hypot(*t_.T)[:,None]; tp=np.max([zat(mid_[:,0]-t_[:,1]*o_,mid_[:,1]+t_[:,0]*o_) for o_ in(-6,0,6)],0); tA,tB=(np.max([zmesh(q[:,c_]-t_[:,1]*o_,q[:,c_+1]+t_[:,0]*o_) for o_ in(-.8,0,.8)],0) for c_ in(0,2)); wet_=(tA<.3)&(tB<.3)&(tA>-50)&(tB>-50); tA,tB=np.where(tA>.6,tA,tp),np.where(tB>.6,tB,tp); k=(np.maximum(tA,tB)<45.)&~wet_; q,tp,tA,tB=q[k],tp[k],tA[k],tB[k]; lo_=np.full(len(q),-1.5); P=lambda xy,z_: np.c_[xy,z_]; A0,B0,B1_,A1_=P(q[:,:2],lo_),P(q[:,2:],lo_),P(q[:,2:],tB),P(q[:,:2],tA); nat_=np.max([np.isin(gcls(mid_[k][:,0]-t_[k][:,1]*o_,mid_[k][:,1]+t_[k][:,0]*o_),(3,6))&(zat(mid_[k][:,0]-t_[k][:,1]*o_*4,mid_[k][:,1]+t_[k][:,0]*o_*4)>tp+4.) for o_ in(-9,9)],0)>0; nat_|=np.maximum(tA,tB)>=14.; T_=np.stack([np.stack([A0,B0,B1_],1),np.stack([A0,B1_,A1_],1)],1)
         for w_,mt_ in((~nat_,pm(hx(0xa39d90),m=11)),(nat_,pm(hx(0x857d6e)))): add(T_[w_].reshape(-1,3,3),0,mt_) if w_.any() else None     # built shore: block wall with a wet foot (surface by rule); wooded or green shore: plain rock tone
         log('quay walls',len(q),'of green shore',int(nat_.sum()))
         if region==0 and len(q): # lit promenade of the mainland river fronts (rule): posts behind the quay, 24 m apart with some play, only where the district is bright and the ground is paved

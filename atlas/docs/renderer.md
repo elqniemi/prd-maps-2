@@ -19,7 +19,7 @@ src/renderer/atlasr.sh render scene.json [--out file.png] [--threads 2] [--force
 src/renderer/atlasr.sh project scene.json lon lat z      # page position in m, then PRDTM x y
 python3 src/renderer/prep.py       # after every change of bld_*.npy: building ids for models and stations
 python3 src/renderer/mkstyle.py    # after a palette change: writes style.json
-python3 src/renderer/tests/test_renderer.py [map|wall|city|hills|inset|cut|port|stack|bridge|stadium|wheel|harbour|portal|portal_wall|cutting|fill]
+python3 src/renderer/tests/test_renderer.py [map|wall|city|hills|inset|cut|port|stack|bridge|stadium|wheel|harbour|portal|portal_wall|cutting|fill|depth|depth_step|solar|ponds|ponds_far|reservoir]
 ```
 Build: `src/renderer/build_fast.sh /home/user/prd-atlas/data/tmp_renderer/atlasr_final` (link-time optimisation; the scripts use this file). For development: `cd src/renderer && cargo build --release -j2`, then start scripts with `BIN=` the new program. Both give the same pictures.
 
@@ -46,6 +46,8 @@ Each finished tile stores three hashes: `code` (renderer sources, style, scene s
 - Interrupted runs continue where they stopped; `--force` renders everything.
 
 After an exchange of input files do not start a finished product again as a whole: longer rasters begin at another corner, which changes the last digits of all heights and so every `content` hash. Render the tiles that show the change with their own tile list and `--force`, then mark the rest as current with `python3 src/renderer/stamp.py FRESH.sig DIR...` (`FRESH.sig` is the fingerprint of any tile rendered with the present inputs). `python3 src/renderer/affected.py ROWS PRODUCT OUT.json` writes that tile list for given rows of the building table, with their shadows.
+
+The delivered tiles were drawn over three days with several states of the program and of the tile lists; every correction was drawn again only where it shows. Their fingerprints therefore carry different `code` values, and the times of input files change when the package is unpacked. A run over a whole product would draw all of it again. To change something, draw single tiles (see below); to keep all others, leave them as they are.
 
 ### Frozen inputs
 `python3 src/renderer/snapshot.py` copies all inputs to `data/tmp_renderer/snap` (later runs copy only changed files; station meshes and the Hong Kong and Macau models are hard links). The proof scenes read from there. Do this before every render that takes longer than a few minutes: if another module writes a file during a run, neighbouring tiles see different data, or the run crashes on a half-written file. `bld_ids.npy` is refreshed in the same step.
@@ -99,7 +101,7 @@ python3 src/renderer/swap.py macau --go
 `part.py` keeps all sheets of the folder in the tile table, so `anchors.json` and `manifest.json` stay complete. Run without `--force` on a finished tile it writes only these two files.
 
 ### Prepared lamps and signs
-`python3 src/renderer/lightprep.py [lamps] [signs]` reads `lights.npy` and `signs.npy` of the frozen inputs and writes `lights_r.npy` and `signs_r.npy` beside them. The renderer takes the prepared file as long as it is not older than its source, so run it again after every new copy. The tables of module lumen are not changed. The rules are in the table below.
+`python3 src/renderer/lightprep.py [lamps] [signs]` reads `lights.npy` and `signs.npy` of the frozen inputs and writes `lights_r.npy` and `signs_r.npy` beside them. The renderer takes the prepared file as long as it is not older than its source, so run it again when these tables change. `snapshot.py` leaves the prepared tables in place; for the delivered state they come with the package (see "Files a rebuild needs"). The tables of module lumen are not changed. The rules are in the table below.
 
 `python3 src/renderer/decks.py` makes `dk_items`, `dk_rings` and `dk_verts` in the same place: decks of piers and crowns of breakwaters that the area table does not hold. It prints how many lie on each city sheet and writes the tiles to `data/tmp_renderer/deck_tiles.json`. Run it again after a change of `ar_*`, `ln_*`, `hks_ln_*` or the land masks.
 
@@ -117,6 +119,8 @@ Nothing may float where a street, a deck or a building was taken away. `tile.rs`
 | Object | Rule |
 |---|---|
 | road and rail decks | cut sample by sample at the edge of the opening (`DeckCut`), the cut face is closed (`deck_ends`); a piece that lies nearly all in openings is left out; piers inside an opening are left out |
+| raised tracks under a hall whose roof is opened | the window in the roof goes through them as well: what lies in the picture of the pit is left out (Foshan West, Guangzhou South) |
+| railway viaducts over a pit in the open air | cut over the station floor; for the stations in `window` of the scene (Fuhai West, Tanwei) the deck ends at the edge of the pit in the picture. The viaduct at Laojie crosses the pit whole |
 | cars, buses, trams | gone if the centre or a corner stands in the opening |
 | trains | each car, tested along its middle line |
 | masts, lamps, cranes | parts that touch each other are one object; it goes if its foot stands in the opening. What only leans over the edge stays |
@@ -138,9 +142,22 @@ They are not in `data/derived`; `snapshot.py` applies them at its end, so a rebu
 - River levels and forest gaps: `dem_10.tif` and `canopy_4.tif` in `data/derived` are the corrected files (straight level step in rivers, filled holes in the tree heights). The tiles concerned are listed per sheet in `data/derived/tiles_rivers_forest.json`.
 - Older versions of two models: `data/models_map/` holds `hk_hsbc.npz`, `hk_sogo.npz` and `index_hk.json` of 26 December 2026. All map tiles are drawn with them; the newer versions in `data/models` have finer signs, screens and façade parts for the close views. `snapshot.py` takes a file from `data/models_map/` instead of the one with the same name in `data/models`. All 1,661 files were compared by content on 27 December: no other differs.
 - Second forest patch (27 December, 18:24 UTC): `data/derived/canopy_patch_2.pkl`, ten holes, 430 ha, written into `canopy_4.tif` in `data/derived` and `data/staging_edge` with `python3 src/ground/canopy_gaps.py write NEW OLD PATCH` at the same moment as into the frozen inputs. The cells before it are in `canopy_patch_2_undo.npz` (`at_N` column and row on the 4 m grid from x -158520, y 120000; `old_N` heights). Tiles with patched ground are in `canopy_patch_2_tiles.json`: the 10 overview tiles were drawn again after it, the 14 wall tiles and `wall_far` 4_27 are drawn after it for the first time. All city sheets and wall section 4 hold no patched cell, so it does not matter that most of them were drawn before.
+- Platforms of underground stations (27 December, 21:07 UTC): 1,143 rows of `ar_items.npy` have class 0 instead of 51 and are not drawn, 13,304 platform lamps are out of `lights.npy` (module ground, `platforms.py`). The prepared lamps follow with `python3 src/renderer/lightprep.py drop data/derived/lights_platform_dropped_rows.npy OLD_lights.npy lights_r.npy`; the command takes out exactly the listed lamps, for street lamps by place, for others also by height and kind. Tiles concerned: `data/derived/platform_tiles.json`. The overview (47 tiles, a platform is about 2 pixels wide) and five wall tiles with railway slopes that change by fewer than about 100 pixels were not drawn again.
 - Prepared tables: `lights_r.npy` and `port_r.npy` of the final maps were made in two steps, a full run of `lightprep.py` and later an exact removal of single lamps with `lightprep.py drop`. A fresh run of `lightprep.py lamps` gives the same rules but other random places for yard masts, so for an exact rebuild these two files are taken from the package, not made again.
 
-Checked on 27 December: the frozen inputs differ from `data/derived`, `data/staging_edge` and `data/stations/mesh` only by these scripts (land of the old road, driving side, 36 stations with figures) and by the six prepared tables `dk_*`, `lights_r`, `port_r`, `signs_r`.
+Checked on 28 December, all 3,233 files by content: the frozen inputs differ from `data/derived`, `data/staging_edge`, `data/stations/mesh` and `data/models` in 50 files. 41 come out of these scripts: `hks_ar_items`, `_rings`, `_verts`, `_seam` (old road), `ln_attr` (driving side) and 36 station meshes (figures). Three are the older models from `data/models_map/`. Six are the prepared tables `lights_r`, `port_r`, `signs_r`, `dk_items`, `dk_rings`, `dk_verts`. Two more, the light wall of the M+ tower, are copies from `data/tex`. In no file is the frozen state one that should go back into `data/derived` or `data/stations`.
+
+- Gaps in viaducts beside stations: above-ground Hong Kong stations with their own model bring a piece of their track; until 27 December, 09:16 to 16:42 UTC, the drawn viaduct could end some metres before it. Tiles drawn earlier were compared with new drawings; where a gap showed at 100 % they were exchanged (harbour 4 tiles, Sha Tin 6, Tuen Mun 8 with neighbours, Lok Ma Chau in Shenzhen). At 1.6 m/px no gap is visible.
+- Corrected landmark models taken over after the first snapshot: sports centre and culture halls at Shenzhen Bay (27 December, 22:43 UTC), seven stadiums and gymnasiums in Guangzhou, Zhaoqing, Jiangmen, Qingyuan and Zhongshan (22:55 UTC). All tiles that show them are drawn with the new ones.
+
+### Checks of exchanged tiles
+A tile drawn again must meet its neighbours. `src/renderer/checks/` holds the small programs used: `edge3.py NEW OLD` lists neighbours that see a change in their edge strip, `seamcheck.py NEW OLD` measures the step across every border and reports places where it grew against the old pictures, `edgelay.py DIR TILE...` follows lines and arrows across borders. No border got worse in the harbour, Sha Tin, Tuen Mun, Shenzhen extension, Guangzhou, Foshan and Dongguan sheets; Guangzhou has 600 compared borders, one report there (127_111) was looked at and is no fault. Where the exchange ends, at Dongguan 201_112 / 202_112, about 25 pixels of the border differ by at most 8 of 255. `nontint.py` lists all changes larger than 14 of 255, `mplace.py` and `dkplace.py` compare and put the new files in place.
+
+**Arrow layers of the base.** `ghost_`, `ghost_uc_`, `ghost_planned_` and the files in `bare/` are dimmed where something stands on the ground above the tunnel, so they depend on the picture below. When the false platforms were taken out, these layers had to follow: `ghostrun.py KEY SHEET TILE...` draws only the layers, `ghostcmp.py NEW OLD [--go]` lists the changed files, `ghostput.py KEY` puts them in place. Done for Shenzhen, wall section 4, harbour, extension, Guangzhou, Foshan and Dongguan.
+
+`cutview.py` and `cutspot.py` make contact sheets of the station openings, by day and by night; every opening is looked at before a sheet or section counts as complete. `chain.sh SCENE...` draws scenes one after the other, waits while the disk is too full and goes on by itself.
+
+**What covers an opening.** `ATLASR_HOLELOG=1 atlasr render SCENE --force` counts for each station the pixels of its opening and what hides them, by kind (tracks under a hall, tracks over the pit, tracks in front, road decks, models, buildings, other). The tiles it writes are empty, so the scene must point to a folder of its own (`holescan.py`, `holesum.py`). Run over all sheets and wall sections on 28 December: only Foshan West (25 % covered) and Guangzhou South (0.7 %) had tracks under an opened hall; both are corrected. `ATLASR_NOWINDOW=1` switches the correction off for comparison.
 
 ### Files of rules
 - `night.json`: own light of single models. `edge` colour of lit roof edges, `slot` of dark openings in a roof photo, `wash` even light on the roof, `face` even light on the walls, `low` height above the base in m where these start (14), `zone` outline in model metres to which they are limited, `gain` more light from the windows (split evenly into more lit rooms and brighter rooms).
@@ -148,8 +165,37 @@ Checked on 27 December: the frozen inputs differ from `data/derived`, `data/stag
 - Light walls: `data/tex/<slug>_wall.png` with `<slug>_wall.json` beside it gives one facade of a model an emissive picture, at present the M+ tower (`hk_m_plus`, file made by `src/views/mplus_wall.py`, the same for maps and close views). The picture holds only what shines, black is off. The json has the lower corners `p0` and `p1` and the upper edge `top` in model metres; optional `night` (strength by night, default 0.5) and `day` (default 0.11, so that it just reads in sunlight). Each map pixel takes the exact mean of the picture over its own footprint. `snapshot.py` puts the two files beside the model in the frozen copy. A model with a light wall gets no drawn windows and no other glow of its own: its walls stay as in its texture. The code is `ledwall.rs`.
 - `glass.json`: models in front of an opened station of which only parts become glass, see the head of the file. Outlines are in map metres.
 
-### Fixed numbers of models and stations
-The pattern of lit windows on a landmark and the tint of its glass start from the number of the model. `src/renderer/model_numbers.json` holds these numbers: the position of a slug in the list, 1,569 entries, in the order used for all tiles drawn up to 26 December 2026, 11:31 UTC. It is copied to `snap/models/order.json`. **Do not reorder it or insert into it.** A model or station that is not in the list gets a number computed from its name, so nothing else changes when models are added. Without the file the running number counts and finished night tiles no longer match new ones at their borders.
+### Numbers of models and stations
+The pattern of lit windows on a landmark and the tint of its glass start from the number of the model. The number is its position in the lists `index_gz.json`, `index_hk.json`, `index_sz.json` of the frozen inputs, then the stations by name. Adding a model in the middle of a list therefore changes the night pattern of the models after it.
+`src/renderer/model_numbers.json` holds the numbers used up to 26 December 2026, 11:31 UTC (1,569 entries). Copied by hand to `snap/models/order.json` it replaces the running number. **Leave it out to draw tiles that match the delivered wall.** The list was in use only on 26 December from 12:21 to 18:18 UTC; the snapshot of 18:18 took it out, and all later tiles have the running number. Checked with wall tile 49_53 by night (Cotai): without the list 83 pixels differ from the delivered tile by more than 14 of 255, with it 24,645. The first 297 numbers (Guangzhou) are the same both ways.
+
+### Files a rebuild needs
+From an unpacked package, after `python3 configure.py` and `./atlas.sh build`, one command makes the input folder `data/tmp_renderer/snap` as it was for the delivered tiles:
+```
+SNAP_LINK=1 bash src/renderer/unpacked.sh     # about 20 s and 0.3 GB; without SNAP_LINK=1 copies, about 6 GB
+./atlas.sh tile wall_s3_base 48_28            # a wall tile, by day and by night, into out/tiles/city/base; other folder: OUT=...
+./atlas.sh tile hk-shatin_base 268_171        # a tile of a city sheet
+```
+The package brings the six prepared tables in their place, `snapshot.py` adds everything else and applies the corrections, `snapcheck.py` compares the 52 files that are not plain copies with `src/renderer/snap_sums.txt` and stops with a message if one is missing or different. Keep the file times (`configure.py` sets them): a prepared table older than its source is not used. **Do not run `lightprep.py` or `decks.py` for the delivered state**, they write new tables over the ones of the package. They are needed after a change of the data: `snapshot.py`, then `lightprep.py`, then `decks.py`.
+
+| File | Why |
+|---|---|
+| `data/derived`, `data/staging_edge`, `data/stations/mesh`, `data/models` | the plain inputs; a file in `data/staging_edge` is taken instead of the one with the same name in `data/derived` |
+| `data/tmp_renderer/snap/derived/lights_r.npy` (163.4 MB), `port_r.npy` (21.7 MB) | prepared lamps and port masts; a new run would place yard masts elsewhere |
+| `data/tmp_renderer/snap/derived/signs_r.npy` (8.3 MB) | prepared signs |
+| `data/tmp_renderer/snap/derived/dk_items.npy`, `dk_rings.npy`, `dk_verts.npy` (0.3 MB) | piers and breakwaters |
+| `data/models_map/` | older HSBC and SOGO models of the maps with their index |
+| `data/tex/hk_m_plus_wall.png`, `.json` | light wall of the M+ tower |
+| `src/renderer/figures.json`, `oldroad.py`, `fixpeople.py`, `drivesides.py` | the corrections that `snapshot.py` applies |
+| `src/renderer/scenes/`, `src/carto/products/tiles.json`, `tiles_core.json` and `tiles_edge.json` in `data/tmp_renderer` | scenes with the switches used for each sheet, tile lists |
+
+Only records, not read by a rebuild: `data/derived/canopy_patch_2*`, `lights_platform_dropped_rows.npy`, `platform_tiles.json`, `tiles_rivers_forest.json`. Not needed: the rest of `data/tmp_renderer`, also `snap/cache`, which fills itself.
+
+Tested on 28 December with a ZIP made by `src/pack/pack.py` (programs, documents, `data/tex`, `data/models_map`, the six tables), unpacked in an empty folder; the four folders of plain inputs were linked in, and the finished renderer was used instead of a new build. All files of the new input folder have the same content as the original one. The wall tiles 48_28 (Dongguan) and 49_53 (Cotai) and the Sha Tin tile 268_171, day and night, are the same byte for byte as drawn from the original folder with the same program. Against the delivered tiles 31 to 311 of 4.2 million pixels per picture differ by more than 14 of 255, on average less than 0.12. The delivered ones were drawn earlier; the reason for the small rest was not looked for. Not tested: the way without `SNAP_LINK=1`, and tiles with openings.
+
+The wall was finished section by section (4, 2, 3, 5, 1). After that 144 day tiles with depth lines on flat seabed (98 near, 43 far, 3 openings) were drawn again with `look.soft_depth`; the other tiles do not change with it by more than 3 grey levels.
+
+Four tiles were drawn with the newer slope rule (`slope_cls` 8) although their sheet has 5: 266_180 and 264_176 (harbour), 235_150 and 236_150 (northern Shenzhen).
 
 ### Unpacked rasters
 Terrain, canopy and colour rasters are unpacked once into `snap/cache/bake/*.ras`. `grid.sh` does this at the start (`atlasr bake SCENE --rasters`) and removes the unpacked files of older versions. Without them a tile reads the packed files, which halves the speed.
@@ -161,7 +207,7 @@ Terrain, canopy and colour rasters are unpacked once into `snap/cache/bake/*.ras
 `openwalls.py test [SLUG...]` measures which share of a station the earth walls of its own opening hide in the view of the map (`MESH=folder` for other meshes). `openwalls.py trim FOLDER [SLUG...]` lowers walls that stand between the camera and a storey behind them: such a wall ends at the sight line to the lowest storey behind it. Of 740 stations 83 lost more than 2 % before, 4 after it (at most 2.7 %). `src/stations/ground.py` builds new meshes with the same rule; older ones need `trim`. The earth walls the renderer itself adds have the same light at night as those of the models.
 
 ### Ribbons alone
-`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES] [real|dark|slim]` draws only network layers, without pictures. The style exists in `atlasr_lines`, built from the present source; `atlasr_final` is the frozen program of all pictures (its sources: `data/tmp_renderer/src_final`). A fingerprint contains the sources, so pictures have to be continued with `atlasr_final`. 280 overview tiles take about 110 s with 2 threads.
+`src/renderer/lines.sh PRODUCT WIDTH_MM OUTDIR [TILES] [real|dark|slim]` draws only network layers, without pictures. It uses `atlasr_final`; another program can be given with `BIN=`. 280 overview tiles take about 110 s with 2 threads.
 ```
 src/renderer/lines.sh overview 1.6 out/tiles/overview/lines2            # editions with lines
 src/renderer/lines.sh overview 0.8 out/tiles/overview/real "" real      # editions without lines
@@ -207,7 +253,8 @@ JSON; every field is optional, unknown fields are an error.
 | `sun` | `az` 232, `alt` 42, `soft_deg` 1.3, `strength`, `sky`, `warm`, `cool`, `bounce` |
 | `layers` | switches: terrain, water, buildings, trees, areas, lines, decks, meshes, rooftop, facades, outline, contours, shadows, ao, points, containers, rail, vehicles, signs (all on); `stations` (off) opens the ground |
 | `data` | `dir`, `dem` list (first has priority), rasters, `models`, `stations`, `rail_status` "O", `style`, cache sizes |
-| `look` | `light` ["day"], `night_exposure` 3.0, `exposure`, `contrast`, `saturation`, `ao`, `outline`, `haze`, `far_haze_m`, `facade`, `relief`, `water_relief`, `contour`, `tree_cell_px`, `albedo_mix`, `reflect`, `seed`; `city` 0: brighter signs and shop fronts at night, 1 on the city sheets and the wall (full strength in Hong Kong, half on the mainland, none in Macau); `style_mpp` 0: road colours, traffic and similar switches as on a sheet of this many m/px, 0 = its own; `adapt` 0 shades every sample, `ao_block` 0 looks for the horizon at every sample instead of every pixel, `geo_ss` decides sizes of drawn objects as if `ss` had that value (all three only for reference pictures) |
+| `look` | `light` ["day"], `night_exposure` 3.0, `exposure`, `contrast`, `saturation`, `ao`, `outline`, `haze`, `far_haze_m`, `facade`, `relief`, `water_relief`, `contour`, `tree_cell_px`, `albedo_mix`, `pitch` false: masts of running tracks light the whole pitch evenly, three aims per mast (true in wall sections 3, 5 and 1; the other sheets show a darker stripe between the masts), `slope_cls` 8: a railway slope ends at roads up to this class (5 in the city sheets and wall section 4, see below), `soft_depth` true: thin depth lines on almost flat seabed (false on the overview), `untint` true: takes the tint of roofs that the building data do not have out of the satellite colour of ground and trees (false on the overview), `reflect`, `seed`; `city` 0: brighter signs and shop fronts at night, 1 on the city sheets and the wall (full strength in Hong Kong, half on the mainland, none in Macau); `style_mpp` 0: road colours, traffic and similar switches as on a sheet of this many m/px, 0 = its own; `adapt` 0 shades every sample, `ao_block` 0 looks for the horizon at every sample instead of every pixel, `geo_ss` decides sizes of drawn objects as if `ss` had that value (all three only for reference pictures) |
+| `window` | names of station meshes over which a viaduct ends at the edge of the pit as seen in the picture (none; `fuhai-west`, `tanwei` in the wall, `tanwei` in Guangzhou) |
 | `closed` | names of station meshes whose opening stays closed (none) |
 | `cuts` | own openings: `poly` or `box`, bottom `z`; `keep` true makes a block diagram |
 | `xray`, `meshes`, `background`, `transparent`, `near_m`, `far_m`, `studio` | transparency of buildings, extra meshes, sky colour, alpha output, clip distances for skylines, neutral floor for single models |
@@ -223,9 +270,10 @@ JSON; every field is optional, unknown fields are an error.
 - The converged pictures were checked against the old renderer with sky visibility for every sample (city and hills, 0.4 and 1.6 m/px, day and night): mean colour equal within 0.1 grey level.
 - `python3 src/renderer/scale.py BIN 1 4` measures threads, `python3 src/renderer/budget.py BIN` samples tiles over every page grid and prints CPU hours per product.
 
-- `python3 src/renderer/tests/test_renderer.py [window ...]` renders 20 windows with tiles of 700 and 190 px and compares day, night, height, ids and (for windows with stations and earthworks) the network layers. At most 1 in 10,000 pixels may differ by more than 2 grey levels. `cargo test` checks that a pool on a podium mirrors nothing below its own level.
+- `python3 src/renderer/tests/test_renderer.py [window ...]` renders 22 windows with tiles of 700 and 190 px and compares day, night, height, ids and (for windows with stations and earthworks) the network layers. At most 1 in 10,000 pixels may differ by more than 2 grey levels. `cargo test` checks that a pool on a podium mirrors nothing below its own level.
+- Last run with the delivered program, 28 December 2026: 21 of the 22 windows pass. By day at most 3 pixels of a window differ by more than 2 grey levels (largest difference 6, in `wall`), by night 4 pixels (largest difference 8, in `ponds`); heights, ids and network layers are identical, and so are both windows with depth lines. The window `map` (6.4 m/px over Hong Kong) was not run to the end: it prepares almost all Hong Kong models, and the test was stopped at 3 GB of them to protect the disk. Leave 8 GB free for it.
 - Feature `nstat` (`cargo build --features nstat`) with `ATLASR_NSTAT=FILE` writes the night light per building, model and roof as JSON lines at the end of a run. It is for measuring only and changes no picture.
-- Anything that reaches over a tile border must be gathered with a margin at least as wide as its reach: street lamps 60 m, signs 112 m, headlights 28 m (32 m gathered), glare 24 px, seabed line fade 160 m. A tile with water at night renders 298 m of page above it and 16 m below it and cuts them off.
+- Anything that reaches over a tile border must be gathered with a margin at least as wide as its reach: street lamps 60 m, signs 112 m, headlights 28 m (32 m gathered), glare 24 px, seabed line fade 160 m, mean depth beside a line 96 m. A tile with water at night renders 298 m of page above it and 16 m below it and cuts them off.
 
 ### Measured on this machine
 4 cores without GPU, 4 threads, other jobs running beside it. One tile is 2048 x 2048 px, day and night together, with water mask, height and network layers.
@@ -275,6 +323,24 @@ JSON; every field is optional, unknown fields are an error.
 | Dongguan, base tiles with rivers, 2 threads | 11 | 115 s | 10.5 s | - | 1.0 GB |
 | Foshan, openings with the final rules, 2 threads | 49 | 617 s | 12.6 s | - | 1.3 GB |
 | wall section 4, base tiles with slopes, 2 threads | 12 | 191 s | 15.9 s | - | 1.1 GB |
+| Guangzhou, base tiles without false platforms, limited tint, day and night, 2 threads | 193 | 2,385 s | 12.4 s | - | 1.2 GB |
+| harbour, the same, 2 threads | 21 | 284 s | 13.5 s | - | 1.1 GB |
+| Shenzhen extension, the same, 2 threads | 14 | 215 s | 15.4 s | - | 1.1 GB |
+| Guangzhou, openings, the same, 2 threads | 163 | 2,262 s | 13.9 s | - | 1.4 GB |
+| Foshan, base tiles, the same, 2 threads | 76 | 585 s | 7.7 s | - | 1.1 GB |
+| Foshan, openings, the same, 2 threads | 44 | 625 s | 14.2 s | - | 1.3 GB |
+| Dongguan, base tiles, the same, 2 threads | 23 | 197 s | 8.6 s | - | 1.1 GB |
+| wall section 2, base, northern part, 2 threads | 330 | 2,987 s | 9.1 s | - | - |
+| wall section 2, base, southern part, 2 threads | 349 | 2,574 s | 7.4 s | - | - |
+| wall section 3, last run, base, 2 threads | 36 | 286 s | 7.9 s | - | 1.1 GB |
+| wall section 3, last run, openings, 2 threads | 36 | 310 s | 8.6 s | - | 1.1 GB |
+| wall section 3, far, 2 threads | 5 | 46 s | 9.2 s | - | 1.0 GB |
+| wall section 5, base, 2 threads | 186 | 1,549 s | 8.3 s | - | 1.2 GB |
+| wall section 5, far, 2 threads | 104 | 708 s | 6.8 s | - | 1.2 GB |
+| wall section 1, base, 2 threads | 381 | 3,352 s | 8.8 s | - | 1.4 GB |
+| wall section 1, far, last run, 2 threads | 55 | 638 s | 11.6 s | - | 1.2 GB |
+| arrow layers of the base, Guangzhou, 2 threads | 153 | 400 s | 2.6 s | - | 0.6 GB |
+| arrow layers of the base, wall section 4, 2 threads | 39 | 184 s | 4.7 s | - | 0.8 GB |
 | ribbon set of the overview, layers only | 280 | 75 s | 0.3 s | - | - |
 | arrow-free layers of five city sheets, layers only | 1,477 | 302 s | 0.2 s | - | - |
 
@@ -314,8 +380,9 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | light of well-known models | the mean wall light of every model was measured against ordinary buildings of the same sheet (`nstat`, see below). Models clearly darker than their neighbours have a `gain` in `night.json`: 29 in Hong Kong up to 2.6, 545 in Shenzhen up to 2.4, 130 in Guangzhou, Foshan and Dongguan up to 2.2, none in Macau. Rim and roof light of Hong Kong Stadium, the Coliseum, the cruise terminal and the Kai Tak venues is an assumption |
 | casino hotels of Macau | own light 1.4 to 1.9 times that of the models, faint warm light on their roofs, and warm lamps along the foot of each house (`houselight.py`: 7 m in front of the wall, about 15 m apart). Strength, number and place of these lamps are assumptions, also the orange pattern on the dome of the Grand Lisboa. Lisboeta, Broadway, Andaz and Raffles have no own model and get only the forecourt lamps |
 | tone beside photographic models (`look.tone`) | generic walls 10 to 34 % and roofs 12 to 38 % darker up to 50 m from a model with photographs, fading to nothing at 150 m, so that both kinds stand side by side quietly. On for all city sheets from 26 December 2026, off on overview and wall |
+| tint of missing roofs (`look.untint`) | where the satellite picture shows blue, violet or clearly pink cells on dry ground or in trees, the colour turns grey and keeps its brightness. These cells are roofs that the building data do not have; without the rule open ground looked violet. Laterite and dry soil keep their red (20,100 cells on building sites and quarries checked, none changes). On for all city sheets and the wall from 27 December 2026, 21:45 UTC. The overview, at 6.4 m/px, was drawn before it; the night tiles of the Shenzhen sheet too, where the difference is at most 16 of 255 on 0.2 % of the pixels |
 | borders of natural ground on detailed pictures (below 3 m/px) | between grass, scrub, wood and the like bent and softened, following the 10 m land cover; built and sports areas keep their sharp outline |
-| depth lines | only on pictures coarser than 1 m/px |
+| depth lines | only on pictures coarser than 1 m/px. Depths are stored in steps of 1/64 m, so on an almost flat seabed a whole terrace, 40 to 80 m wide, has exactly the depth of a line. `look.soft_depth` (on by default): within 0.08 m of a line and where the bed is a plane apart from these steps, the line follows the mean depth over about 200 m and fades out where even that is flat (slope below 1:10,000). The overview was drawn before this rule (`soft_depth` false in its scene). `src/renderer/checks/depthflat.py` lists the tiles where it can matter |
 | pitch and court lines | regulation size, placed by mapped sport, surface and shape |
 | solar farms | mapped areas; rows of panels 6.5 m apart facing south, in blocks of 96 x 65 m with service lanes, are a drawn texture |
 | tubes of `ghost` on the overview | above 2.4 m/px they get wider (about 0.3 mm in print at 1:110,000) and firmer than their true width, otherwise they cannot be followed |
@@ -341,7 +408,7 @@ Positions, outlines, heights, tracks, station levels and named landmarks come fr
 | lettering of signs | names from `signs.parquet` in plain Noto Sans CJK (`python3 src/renderer/signtext.py`, again after every run of signs.py); from 3 px of letter height on (they can be read from about 6 px), smaller signs and names over 14 characters are plain boards. LED screens show abstract colour |
 | tunnel mouths | headwall, opening and wing walls where a mapped road or track changes from open to tunnel. Tracks use the level in the data. A road uses the level of the way outside if it has one; otherwise in a hillside (ground rises 5 m or more within 60 m) the lowest ground of the last 50 m, and in flat ground a ramp of 8 % down to 6 m. No mouth where less than 55 m of ramp lies before the first junction, where the tunnel is tagged at street level (`layer` 0 or more) or inside a building |
 | slopes of embankments and cuttings | line flag 64: ground rises to the road, sides 1:1.2; flag 128 on motorways, trunk and primary roads: ground falls to the road, sides 1:1.5, upright in front of buildings and other roads. No cutting is deeper than 20 m: where the table goes further down, the road is drawn 20 m below the terrain model. Other road decks may lie up to 3 m below it (hillside roads) |
-| slopes of railway embankments | on fill of 2 m and more the ground falls from the track bed at 1:1.5. Where a surface road of class 1 to 5 (no bridge, no tunnel) lies inside the slope, the slope ends upright at the road edge (never less than 0.3 m wide); each cross-section also looks 3.75 and 7.5 m along the track, so that no green wedge remains where a road comes near. 14 places in the region are longer than 25 m, the longest at Tai Shui Hang and Shek Mun in Sha Tin. That a wall stands there is an assumption |
+| slopes of railway embankments | on fill of 2 m and more the ground falls from the track bed at 1:1.5. Where a surface road (no bridge, no tunnel) lies inside the slope, the slope ends upright at the road edge (never less than 0.3 m wide); each cross-section also looks 3.75 and 7.5 m along the track, so that no green wedge remains where a road comes near. 14 places in the region are longer than 25 m, the longest at Tai Shui Hang and Shek Mun in Sha Tin. That a wall stands there is an assumption. This holds for roads of class 1 to 8. Until 27 December 2026, 23:27 UTC, it held only for class 1 to 5, so that a slope could cover side and service roads, nearly all of them inside track yards or under depot roofs. Drawn with the wider rule: harbour 264_176 and 266_180, Shenzhen extension 235_150 and 236_150, and the wall sections 2, 3, 5 and 1. All other tiles keep the narrower one: Shenzhen 1,792 m2 of covered road in 10 tiles, wall section 4 12,651 m2 in 37 tiles, Guangzhou 346 m2, Sha Tin 54 m2, Tuen Mun 58 m2, by calculation and before subtracting what roofs hide |
 | width of a road deck at a join | runs over within 30 m to the edges of a bridge model if they differ by less than 4 m, and to the width of a narrower road that follows |
 | trees beside roads | no trunk within the carriageway and 2 m beside it; crowns overhang motorways and trunk roads by 2 m at most; single mapped trees are removed only from motorway and trunk carriageways |
 | trees beside long thin models | bridges, cable cars and quay cranes keep trees off only where a part of them is less than 15 m above the ground; around other models an oval of their extent stays free |

@@ -48,7 +48,7 @@ def age(f):
     q = os.stat(f); return max(q.st_mtime, q.st_ctime)
 class Layers:
     def __init__(s, name, strength=None):
-        s.name, s.strength, s.store = name, strength, True; q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.final = q.get('final'); s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.bare = {p: _dir(q[k], 0) for p, k in (('base', 'bare'), ('cut', 'bare_cut')) if q.get(k)}; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.netcd = q.get('net_cut_day') and _dir(q['net_cut_day'], 0) or s.netc; s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
+        s.name, s.strength, s.store = name, strength, not os.environ.get('CARTO_LEAN'); q = SRC[name]; s.hold = {tuple(t) for t in q.get('hold', ())}; s.final = q.get('final'); s.net = q.get('net') and _dir(q['net'], 0); s.netd = q.get('net_day') and _dir(q['net_day'], 0) or s.net; s.bare = {p: _dir(q[k], 0) for p, k in (('base', 'bare'), ('cut', 'bare_cut')) if q.get(k)}; s.netc = q.get('net_cut') and _dir(q['net_cut'], 0); s.netcd = q.get('net_cut_day') and _dir(q['net_cut_day'], 0) or s.netc; s.calm = 'grade_lines' if name == 'overview' else None; s.tracks = q.get('tracks') and _dir(q['tracks'], 0); s.far = Layers(q['far']) if q.get('far') else None; s.base = _dir(q.get('base')); s.cut = _dir(q.get('cut')); m = json.load(open((s.base or s.cut)+'/manifest.json')) if s.base or s.cut else None
         s.m = m and dict(u0=m['camera']['u0'], v0=m['camera']['v0'], g=m['m_per_px'], n=m['tile'])
     def small(s, c, r, mode, night, pl, T=None):
         """wall: every finished tile leaves a copy at an eighth of its size, from which the picture of the whole wall is put together after the tiles of its sections are gone; T: finished tile to store"""
@@ -139,7 +139,7 @@ class Layers:
         k = f"{A}data/tmp_carto/graded/{s.name}/{os.path.basename(f)}" if s.strength is None and s.store and (s.name == 'overview' or s.name == 'city' and night) else None; e = f"{d}/{p}_{c}_{r}.jpg"
         if k and os.path.exists(k) and os.path.getmtime(k) > max(age(q) for q in ((f, grade.OUT+'overview/meta.json', grade.H+'products/grade.json') if s.name == 'overview' else (f, grade.H+'products/grade_city.json'))): return np.array(Image.open(k))
         im = np.array(G(s.border(np.asarray(Image.open(f).convert('RGB')), c, r, night), c, r, night, s.border(np.asarray(Image.open(e).convert('RGB')), c, r, 0) if night and os.path.exists(e) else None, s.strength))
-        if k: os.makedirs(os.path.dirname(k), exist_ok=True); Image.fromarray(im).save(k+'.part', 'JPEG', quality=96, subsampling=0); os.replace(k+'.part', k)
+        if k: os.makedirs(os.path.dirname(k), exist_ok=True); Image.fromarray(im).save(k+'.part', 'JPEG', quality=90, subsampling=0); os.replace(k+'.part', k)
         return im
     def edge(s, im, d, c, r, layers, pl, tone=0, k=.8, e=2):
         """thin edge around ribbons, dark on the night picture, light on the day picture; the rim of the neighbours takes part"""

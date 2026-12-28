@@ -199,7 +199,7 @@ def labels(zs):
                 got = TMP+f'blocks/{z}_{n}_{i}.jsonl'                                          # a placed block stays valid until a height map in it changes; NAMES_NEW=1 places all again
                 if os.path.exists(got) and os.path.getmtime(got) > new_ and not os.environ.get('NAMES_NEW'): J += [l for l in open(got)]; continue
                 json.dump(dict(camera=dict(heading=12, phi=55, S=S, ve=1., u0=U0+x0, v0=V0-y0), size_mm=[(x1-x0)/S, (y1-y0)/S], ribbon_mm=2.4 if z < 5 else 1., grid_mm=.3, layers=layer_dirs(z), heights=far, screen=1, out=w, **e), open(w+'/p.json', 'w'))
-                subprocess.run([H+'../run.sh', 'place.py', w+'/p.json'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); J += [l for l in open(w+'/labels.jsonl')]; os.makedirs(TMP+'blocks', exist_ok=True); shutil.copy(w+'/labels.jsonl', got+'.t'); os.replace(got+'.t', got); print('block', z, n, i, flush=True)
+                subprocess.run([H+'../run.sh', 'place.py', w+'/p.json'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); z < 2 and not i and subprocess.run([H+'../run.sh', 'free.py', 'block', w], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); J += [l for l in open(w+'/labels.jsonl')]; os.makedirs(TMP+'blocks', exist_ok=True); shutil.copy(w+'/labels.jsonl', got+'.t'); os.replace(got+'.t', got); print('block', z, n, i, flush=True)
             for l in J:
                 q = json.loads(l)
                 if z >= 4 and (q['k'] == 'tag' or q['k'] == 'leader' and q['m'] == 4): continue                                      # direction signs only where the openings show

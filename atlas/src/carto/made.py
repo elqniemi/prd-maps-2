@@ -1,4 +1,5 @@
 """Which tiles went into a finished file, and what has changed since (docs/carto.md).
+made.py equal WORD TILE …     the exchanged tile (file name) was compared and looks the same: the products with WORD in their name count as made from it
 made.py [WORD …]      lists the products whose tiles were exchanged after they were drawn, page by page; WORD: only names that contain it"""
 import json, os, sys, zlib
 from sheet import *
@@ -25,6 +26,14 @@ def note(name, pages, M):
 def stale(name):
     d = json.load(open(O+name+'.json')); bad = {i: f for i, (f, *v) in enumerate(d['files']) if not same(A+f, v)}; return {p: sorted({os.path.basename(bad[i]) for i in v if i in bad}) for p, v in d['pages'].items() if any(i in bad for i in v)}
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['equal']:
+        for q in sorted(os.listdir(O)):
+            if sys.argv[2] not in q or not q.endswith('.json'): continue
+            d = json.load(open(O+q)); n = 0
+            for e in d['files']:
+                if os.path.basename(e[0]) in sys.argv[3:] and os.path.exists(A+e[0]) and not same(A+e[0], e[1:]): e[1:] = mark(A+e[0]); n += 1
+            if n: json.dump(d, open(O+q+'.t', 'w')); os.replace(O+q+'.t', O+q); print(q[:-5], n)
+        sys.exit()
     for f in sorted(os.listdir(O) if os.path.isdir(O) else []):
         n = f[:-5]
         if not f.endswith('.json') or sys.argv[1:] and not any(w in n for w in sys.argv[1:]): continue

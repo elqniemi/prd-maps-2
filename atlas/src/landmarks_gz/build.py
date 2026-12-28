@@ -9,6 +9,7 @@ def build(e):
     M=Mesh(int(hashlib.md5(e['slug'].encode()).hexdigest()[:6],16)); c=Ctx(e); e['fn'](M,c); a=M.arrays()
     x=dict(v=a[0],f=a[1],c=a[2],m=a[3])
     import night; M.e,nn=night.apply(e['slug'],a[0],a[1],a[2],a[3],M.e); M.night=getattr(M,'night',None) or nn
+    M.e=np.maximum(M.e,0)                       # -1 marks roof surfaces of shell_fine
     if e['slug'] in nightdoc.R: M.e=nightdoc.faces(e['slug'],a[0],a[1],a[2],a[3],M.e); M.night=nightdoc.note(e['slug'])   # lighting described in a source
     if M.e.any(): x['e']=M.e.astype('f2')
     np.savez_compressed(OUT+e['slug']+'.new.npz',**x); os.replace(OUT+e['slug']+'.new.npz',OUT+e['slug']+'.npz');   # new file: snapshots share the old one by hard link

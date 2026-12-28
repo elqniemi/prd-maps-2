@@ -28,6 +28,8 @@ Procedural 3D models of real buildings. Code `src/landmarks_gz`, output `data/mo
 1 = position, outline and height mapped or published. 2 = outline mapped, height from floor count (4.2 m per office floor) or details estimated. 3 = main dimension estimated without source.
 
 ## Known inaccuracies
+- University Town stadium: the mapped edge is a saw with teeth of 4 to 8 m; the model follows the smooth line through their middle (two crescents, enclosed area within 1 %). Pitch axis from the mapped pitch.
+- Smooth halls (Zhaoqing, Asian Games Town, Jiangmen halls, Qingyuan gymnasium and natatorium): the outline is a curve through the mapped points, up to 2.5 m outside the straight mapped edges; roof shape is estimated, its crease over the middle line is rounded. Triangles stay within 0.15 m of that surface, apart from a few at sharp corners.
 - Table-driven towers (m_03, m_08, m_09): outline and height are real, but facade grid, colour family, mechanical bands and crown shape are generic choices, not taken from drawings or photographs.
 - Rooftop units, port cranes and stands are placed by rule.
 - Unnamed towers carry neutral names (place + floors or height); names are not verified.

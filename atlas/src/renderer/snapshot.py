@@ -7,7 +7,7 @@ python3 snapshot.py --list     prints every input file with size and time (UTC) 
 import glob, os, shutil, subprocess, sys, time
 A = "/home/user/prd-atlas"; LIST = "--list" in sys.argv; S = sys.argv[1] if len(sys.argv) > 1 and not LIST else A + "/data/tmp_renderer/snap"
 D, M, H = A + "/data/derived/", A + "/data/models/", A + "/data/stations/mesh/"; X = A + "/data/models_map/"; W = A + "/data/tex/"   # W: light walls of models, stand beside their model in the copy
-GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "port_items.npy"], [D + "rail*"], [D + "lights*", D + "seamarks.parquet"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
+GROUPS = [[D + "bld_*.npy", D + "bld_lm.json"], [D + "bridge_nopier.json"], [D + "docks.json"], [D + "ln_*.npy"], [D + "ar_*.npy"], [D + "pt_*.npy"], [D + "hks_*.npy"], [D + "port_items.npy"], [D + "rail*"], [D + "lights*", D + "seamarks.parquet"], [D + "signs*"], [D + "dem_hk5.tif", D + "dem_10.tif", D + "dem_q_30.tif"],
     [D + "landcover_10.tif", D + "land_mask_10.tif"], [D + "canopy_4.tif"], [D + "albedo_10.tif"], [D + "night_30.tif"], [M + "*"], [W + "*_wall.*"], [H + "*"]]
 def key(f): s = os.stat(f); return s.st_size, s.st_mtime_ns
 def longer(f):
@@ -25,6 +25,14 @@ def copy(f, t):
         try: os.link(f, t + ".new"); os.replace(t + ".new", t); return
         except OSError: pass
     shutil.copy2(f, t + ".new"); os.replace(t + ".new", t)
+def prepared(f):
+    """Tables that lightprep.py and decks.py write into the copy. They stay as long as they are not older than their source: the ones in the package belong
+    to the delivered tiles, and a new run would not give the same lamps."""
+    b = os.path.basename(f)
+    if b.startswith("dk_"): return True
+    q = {"lights_r.npy": "lights.npy", "port_r.npy": "port_items.npy", "signs_r.npy": "signs.npy"}.get(b)
+    if q and os.stat(f).st_mtime_ns < os.stat(f"{S}/derived/{q}").st_mtime_ns: print(b, "is older than", q, "and is removed: run src/renderer/lightprep.py"); return False
+    return bool(q)
 if LIST:
     tot = 0
     for g in GROUPS:
@@ -32,7 +40,6 @@ if LIST:
         for f, (n, t) in a.items(): print(f"{n:>12} {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t / 1e9))} {os.path.relpath(f, A)}")
     print(f"# total {tot / 1e9:.2f} GB"); sys.exit()
 for d in ("derived", "models", "mesh", "cache"): os.makedirs(f"{S}/{d}", exist_ok=True)
-copy(A + "/src/renderer/model_numbers.json", f"{S}/models/order.json")   # fixed numbers of models and stations, see docs/renderer.md
 keep = set(); bad = 0
 for g in GROUPS:
     for k in range(20):
@@ -50,7 +57,7 @@ for g in GROUPS:
 if not bad:
     for d in ("derived", "models", "mesh"):
         for f in os.listdir(f"{S}/{d}"):
-            if f"{S}/{d}/{f}" not in keep: os.remove(f"{S}/{d}/{f}")
+            if f"{S}/{d}/{f}" not in keep and not prepared(f"{S}/{d}/{f}"): os.remove(f"{S}/{d}/{f}")
     import numpy as np; o, n = np.load(S + "/cache/bld_ids.npy"), len(np.load(S + "/derived/bld_items.npy", mmap_mode="r"))
     if n > len(o): np.save(S + "/cache/bld_ids.npy", np.r_[o, np.zeros((n - len(o), o.shape[1]), o.dtype)])   # buildings of the page corners belong to no model
     subprocess.run([sys.executable, A + "/src/renderer/oldroad.py", S + "/derived", "--go"], check=True)   # old patrol road in the border river

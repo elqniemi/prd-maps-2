@@ -49,5 +49,9 @@
   "stations": "/home/user/prd-atlas/data/tmp_renderer/snap/mesh",
   "cache": "/home/user/prd-atlas/data/tmp_renderer/snap/cache",
   "mesh_cache_mb": 600
- }
+ },
+ "window": [
+  "fuhai-west",
+  "tanwei"
+ ]
 }

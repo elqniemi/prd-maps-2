@@ -46,7 +46,7 @@ impl Tree {
     pub fn ray<'a>(&'a self, p: V3, n: V3, kd: f32, lb: Option<Lobe>) -> Pick<'a> { Pick { t: self, p, n, kd, lb, c: [(u32::MAX, [0.0; 8]); 10] } }
 }
 /// choices for one receiver; estimates of nodes already visited are kept, so further picks cost little
-#[derive(Clone)] pub struct Pick<'a> { t: &'a Tree, pub p: V3, n: V3, kd: f32, lb: Option<Lobe>, c: [(u32, [f32; 8]); 10] }
+#[derive(Clone)] pub struct Pick<'a> { pub t: &'a Tree, pub p: V3, n: V3, kd: f32, lb: Option<Lobe>, c: [(u32, [f32; 8]); 10] }
 impl<'a> Pick<'a> {
     /// probability with which pick() would return light number i of the tree
     pub fn prob(&mut self, i: u32) -> f32 {

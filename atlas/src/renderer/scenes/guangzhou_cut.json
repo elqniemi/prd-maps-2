@@ -41,7 +41,8 @@
    "day",
    "night"
   ],
-  "city": 1.0
+  "city": 1.0,
+  "slope_cls": 5
  },
  "data": {
   "dir": "/home/user/prd-atlas/data/tmp_renderer/snap/derived",
@@ -49,5 +50,8 @@
   "stations": "/home/user/prd-atlas/data/tmp_renderer/snap/mesh",
   "cache": "/home/user/prd-atlas/data/tmp_renderer/snap/cache",
   "mesh_cache_mb": 600
- }
+ },
+ "window": [
+  "tanwei"
+ ]
 }

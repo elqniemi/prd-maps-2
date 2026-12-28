@@ -5,6 +5,7 @@ from tw import *
 from m_futian2 import row
 CT = 'CTBUH Skyscraper Center'
 
+RES = 1.      # < 1: finer division for the perspective views (src/views/houhai_fine.py)
 @reg('sz_cr_tower', '中国华润大厦（春笋）', 'China Resources Tower "Spring Bamboo" (KPF)', '4062db0f', 392.5, 0, [CT, 'KPF', 'OSM building parts'], 'CTBUH', rate=5)
 def bamboo(m, c):
     Z = np.array([0, 12, 30, 70, 110, 150, 200, 244, 270, 294, 318, 340, 360, 376, 386, 391.5]); Rr = np.array([30.5, 31.4, 32.6, 33.8, 34.1, 33.6, 31.8, 28.8, 26.7, 24.3, 21.0, 17.0, 12.3, 7.7, 4.1, 1.2])
@@ -22,20 +23,25 @@ def bamboo(m, c):
 def cocoon(m, c):
     G = [c.fp(p) for p in ('5e17b480', 'ad91939d', 'b3e8435c', '23354910')]; U = shapely.union_all([g.buffer(.4) for g in G]); U = Polygon(max(getattr(U, 'geoms', [U]), key=lambda g: g.area).exterior); hole = Polygon(ring_of(G[0]) if False else G[0].interiors[0]) if len(G[0].interiors) else Polygon(ellipse(72, 95, 48, 21, 2))
     o = Point(0, 0); D = edge_dist(U); x0, x1 = U.bounds[0], U.bounds[2]
-    def z(x, y): d = D(x, y); H = np.interp(x, [x0, x0+60, x0+170, x0+245, x0+300, 0, 112], [36, 45, 52, 38, 41, 51, 45]); return 7+(H-7)*(1-np.clip(1-d/36, 0, 1)**2)**.6
-    ring = U.buffer(-1.2).difference(hole.buffer(5)); step = 9.
-    def colf(ex, ey, i, j, col, mm):                                  # glazed gym/pool roofs under the lattice, white elsewhere
-        k = (ex < -115) & (D(ex, ey) > 6); col[k] = rgb('#a9c4cf'); mm[k] = GLASS; k = (ex >= -115) & (ex < -62); col[k] = rgb('#dfe3e2'); return col, mm
-    field(m, ring, z, step, '#e4e6e4', METAL, edge=0, edge_c=('#cfd8da', GLASS), colf=colf, ang=8, off=(2.5, 7))
-    # woven white steel tubes in two diagonal families draped on the shell
-    W = '#f5f6f4'; b = U.bounds
+    from scipy.interpolate import PchipInterpolator; hc = PchipInterpolator([x0, x0+60, x0+170, x0+245, x0+300, 0, 112], [36, 45, 52, 38, 41, 51, 45])      # crest height along the building
+    def z(x, y): d = D(x, y); H = hc(np.clip(x, x0, 112)); return 7+(H-7)*(1-np.clip(1-d/36, 0, 1)**2)**.6
+    ring = U.buffer(-1.2).difference(hole.buffer(5)); step = 3.*RES; W = '#f5f6f4'; org = np.array([-150., 0])
+    # glazed gym and pool roofs under the lattice, white skin elsewhere: the surface is cut along the border (a curve 6 m from the edge and the rib at s = -30)
+    d = np.array([np.cos(np.radians(88)), np.sin(np.radians(88))]); n = np.array([-d[1], d[0]]); q = org+n*-30; west = Polygon([q-d*600, q+d*600, q+d*600+n*900, q-d*600+n*900])
+    P0 = np.array(shapely.segmentize(ring.exterior, step).coords)[:-1]; P0 = P0 if ring.exterior.is_ccw else P0[::-1]; ds = [1.2, 1.35, 1.6, 2., 2.6, 3.5, 4.6, 6.]    # rim band: rings parallel to the edge
+    def par(e): o = max(getattr(U.buffer(-e), 'geoms', [U.buffer(-e)]), key=lambda g: g.area).exterior; q = shapely.points(P0); return shapely.get_coordinates(shapely.line_interpolate_point(o, shapely.line_locate_point(o, q)))
+    B = [P0]+[par(e) for e in ds[1:]]; m.loft(B, [z(q[:, 0], q[:, 1]) for q in B], '#e4e6e4', METAL); inn = Polygon(B[-1]).buffer(0).difference(hole.buffer(5)); gl = inn.intersection(west); wh = inn.difference(gl)
+    field(m, wh, z, step, '#e4e6e4', METAL, ang=8, jit=0, off=(2., 4.6)); field(m, gl, z, step, '#a9c4cf', GLASS, ang=8, jit=0, off=(2., 4.6)); m.loft([P0, P0], [np.zeros(len(P0)), z(P0[:, 0], P0[:, 1])], '#cfd8da', GLASS)
+    u = np.array(shapely.segmentize(ring.interiors[0], step).coords)[:-1]; u = u[::-1] if ring.interiors[0].is_ccw else u; m.loft([u, u], [np.zeros(len(u)), z(u[:, 0], u[:, 1])], '#cfd8da', GLASS)
+    # woven white steel tubes in three families draped on the shell; they follow the surface closely and stand off along its normal
+    def lay(P): g = .3; gx, gy = [(z(P[:, 0]+a, P[:, 1]+b)-z(P[:, 0]-a, P[:, 1]-b))/(2*g) for a, b in ((g, 0), (0, g))]; k = np.column_stack([-gx, -gy, np.ones(len(P))]); return np.column_stack([P, z(P[:, 0], P[:, 1])])+k/np.linalg.norm(k, axis=1)[:, None]*.45
     for an in (32, -28, 88):
         d = np.array([np.cos(np.radians(an)), np.sin(np.radians(an))]); n = np.array([-d[1], d[0]])
         for s in np.arange(-420, 420, 19. if an != 88 else 26.):
-            L = LineString([n*s-d*600+[-150, 0], n*s+d*600+[-150, 0]]).intersection(ring)
+            L = LineString([n*s-d*600+org, n*s+d*600+org]).intersection(ring)
             for l in getattr(L, 'geoms', [L]):
                 if l.is_empty or l.length < 12: continue
-                t = np.linspace(0, l.length, max(4, int(l.length/11))); P = np.array([l.interpolate(q).coords[0] for q in t]); m.tube(np.column_stack([P, z(P[:, 0], P[:, 1])+.5]), .8, W, n=4, cap=False)
+                e = np.array([0, .35, .8, 1.4, 2.2, 3.4, 5, 7, 9.5, 12.5]); e = e[e < l.length/2-1]; t = np.concatenate([e, np.linspace(e[-1], l.length-e[-1], max(2, int((l.length-2*e[-1])/(4.5*RES))+1))[1:-1], (l.length-e)[::-1]]); m.tube(lay(np.array([l.interpolate(q).coords[0] for q in t])), .8, W, n=5, cap=False)
     # stadium: rim, stands, pitch
     hr = ring_of(hole.buffer(5)); zz = z(hr[:, 0], hr[:, 1]); m.tube(np.vstack([np.column_stack([hr, zz]), [[*hr[0], zz[0]]]]), 1.4, W, n=5, cap=False); h0 = hole.centroid; k = lambda s: aff.scale(hole, s, s); A, B, C2 = ring_of(resample(ring_of(hole.buffer(3)), 60)), resample(ring_of(k(.86)), 60), resample(ring_of(k(.66)), 60)
     A = resample(ring_of(hole.buffer(3)), 60); T = [A, B, C2]; Z = [24, 13, 2]; m.loft(T[::-1], Z[::-1], np.array([rgb('#c4473a'), rgb('#b9c6cb')]), MATTE, flip=False); m.poly(Polygon(C2), 1.5, '#b5543f'); cx, cy = h0.x, h0.y; pi = Polygon(rect(68, 105, cx, cy, 1)); m.poly(pi.buffer(3).intersection(Polygon(C2)), 1.8, '#5d9a4a', FOLIAGE)
@@ -163,7 +169,8 @@ def madstones(m, c):
         e = Polygon(ellipse(a, b, 28, x, y, an, 2.3))
         if e.within(g) and all(e.distance(s) > 2 for s, _ in st): st.append((e, h))
     for s, h in st:
-        r = resample(smooth(ring_of(s), 1), 32); o = cen(r); K = [(0, .90), (.12, .97), (.3, 1.), (.5, .985), (.68, .92), (.82, .79), (.92, .6), (.98, .36), (1, .12)]; R = [(r-o)*k+o for _, k in K]; m.loft(R, [h*z for z, _ in K], np.array([rgb(shade(sf, q)) for q in (.92, .97, 1, 1.02, 1.03, 1.04, 1.05, 1.05)], float), MATTE); m.poly(Polygon(R[-1]), h, sf)
+        q = s.buffer(7).buffer(-13).buffer(6); q = q if q.geom_type == 'Polygon' and q.area > .7*s.area else s; r = resample(smooth(ring_of(q), 3), int(round(96/RES**.5))); o = cen(r); a = np.linspace(-.42, np.pi/2, int(round(26/RES**.5))); z = (np.sin(a)-np.sin(a[0]))/(1-np.sin(a[0])); k = np.maximum(np.cos(a), 0)**.72; he = Polygon(r).buffer(2).convex_hull.buffer(-8).buffer(6).exterior; rh = shapely.get_coordinates(shapely.line_interpolate_point(he, shapely.line_locate_point(he, shapely.points(r)))); w = np.clip(z/.38, 0, 1); w = w*w*(3-2*w); R = [(r*(1-b)+rh*b-o)*q+o for q, b in zip(k[:-1], w)]    # mapped outline at the ground, rounded above
+        m.loft(R, h*z[:-1], sf, MATTE); m.poly(Polygon(R[-1]), h*z[-2], sf)
         if h > 14: m.revolve([(h*.13, h*.985), (h*.13, h*1.005)], '#a9c4cf', GLASS, 14, *o)
 row('sz_excellence_houhai', '卓越后海中心', 'Excellence Houhai Center', 'f9868f8f', 210, F('#6f8d9f', '#d2d7d6', fh=8.2, sp=.24, fin=4.5, fw=.7, fd=.7, mech=[(100, 104)]), crown=8)
 row('sz_lenovo_houhai', '联想后海中心', 'Lenovo Houhai Center', 'bf182f3b', 203.5, F('#6b899b', '#cfd5d6', fh=8.2, sp=.22, fin=4, fw=.6, fd=.7), crown=10)

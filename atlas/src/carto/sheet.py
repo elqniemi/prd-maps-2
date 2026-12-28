@@ -211,6 +211,8 @@ def near(x0, y0, nx, ny, t, km):
 def ready(s):
     """stops the job when a name stands off its own place (faults.py); looks again only after the lists or the rule have changed"""
     import subprocess; L = [f for f in [s.lab+'/labels.jsonl']+[f'{s.lab}/{r}/labels.jsonl' for r in 'LRQ']+[H_+'home.py', H_+'faults.py', A+'data/derived/carto_accept.txt'] if os.path.exists(f)]; ok = s.lab+'/faults.ok'
+    p = s.lab+'/product.json'; q = json.load(open(p)) if os.path.exists(p) else None                 # names placed for another cut of the sheet
+    if q and (abs(q['camera']['u0']-s.u0) > .1 or abs(q['camera']['v0']-s.v0) > .1 or abs(q['size_mm'][0]-s.w) > .5 or abs(q['size_mm'][1]-s.h) > .5): sys.exit(f"{s.name}: names were placed for {q['size_mm']} mm from {q['camera']['u0']:.1f}, {q['camera']['v0']:.1f}, the sheet is {s.w} × {s.h} mm from {s.u0:.1f}, {s.v0:.1f}; place them again")
     if os.path.exists(ok) and os.path.getmtime(ok) >= max(map(os.path.getmtime, L)): return
     t = __import__('time').time(); subprocess.run([H_+'run.sh', 'faults.py', s.name], check=True); open(ok, 'w').close(); os.utime(ok, (t, t))
 def tilelists():

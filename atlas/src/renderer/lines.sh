@@ -21,7 +21,7 @@ if edge: s["out"]["edge_mm"] = [float(q) for q in edge.split(",")]
 q = json.dumps(s); q = q.replace("tmp_renderer/snap/", "tmp_renderer/%s/" % os.environ["SNAP"]) if os.environ.get("SNAP") else q; open(b, "w").write(q)
 P
 W="env SLOT_SHORT=1 SLOT_MEM=2000 bash $A/src/common/slot.sh"; [ -n "$IN_SLOT" ] && W=   # IN_SLOT=1: the caller holds a slot already
-$W ${BIN:-$T/atlasr_lines} render $S --threads ${THREADS:-2} --force; r=$?
+$W ${BIN:-$T/atlasr_final} render $S --threads ${THREADS:-2} --force; r=$?
 python3 - "$O" <<'P'
 import glob, os, sys   # the empty pictures of this run
 for f in glob.glob(sys.argv[1] + "/x_*.jpg") + glob.glob(sys.argv[1] + "/x_*.sig"): os.remove(f)

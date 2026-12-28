@@ -14,6 +14,9 @@ One camera file per view, day and night (about 20:30), real-city mode: no networ
 | `src/views/vehicles.py` | seven road vehicles for close views (picture: `vehicles.py out.png`) |
 | `src/views/nopier.py`, `bridge_spans.py` | `data/derived/bridge_nopier.json`: spans of modelled bridges in which no generic piers, girders or decks may stand; `inspan(x,y,z,what)` |
 | `src/views/run.sh` | builds the scene, renders and resolves; can be interrupted and continued |
+| `src/views/houhai_fine.py` | finer sports centre and pebble halls for the Houhai view |
+| `src/views/haixinsha_fine.py` | finer sails of the Haixinsha grandstand for the views |
+| `src/views/front_table.py` | writes the lights of own observation (`src/lumen/fronts.json`) for one camera |
 | `src/views/sheet.py` | contact sheets for review |
 
 `run.sh [-w px] [-l day|night|both] [-d spp_day] [-n spp_night] [-o dir] [-k] [-r] name…` Scenes and tiles are in `data/tmp_views` and are deleted after each view (about 0.5 GB each).
@@ -96,17 +99,21 @@ railing. The large screen in `hk_causeway_bay` hangs where the official 3D model
 - Pictures over 1000 px use one slot per view for scene, day and night.
 
 ### More camera keys
-`leaf` brightness of leaves and lawns at night; `water_night` [r,g,b] light that comes out of the water body at night; `glow` light of the streets on walls; `neartrees` distance up to which trees have small leaves (420 m);
-`modelgain` light of single landmark models (replaces the common list), `modelgain_add` the same on top of the common list; `lwall_plain` one colour for the light wall of M+. `ambient` has no effect where `eve` is set.
+`addwater` list of polygons [[lon, lat]…] of water missing in the shoreline data, open to the river. `leaf` brightness of leaves and lawns at night; `water_night` [r,g,b] light that comes out of the water body at night; `glow` light of the streets on walls; `neartrees` distance up to which trees have small leaves (420 m);
+`modelgain` light of single landmark models (replaces the common list), `modelgain_add` the same on top of the common list; `lwall_plain` one colour for the light wall of M+ (not in use). `nosign` names left out in this view; `noscreens` 1 leaves out screens whose content is not known. `accents` small coloured lamps by rule: `share` of the houses, `range`, `level`, `from` = none nearer than this; they are warm or neutral white, `accentcol` 1 keeps the colours of the pictures finished before 28 December 2026. `ambient` has no effect where `eve` is set.
 
 ### Fronts from own observation: only in their own view
 Light fronts, boards, names and lamps read from a photo (`src/lumen/fronts.json`, field `cam`) were placed along one line of sight: direction is right, depth is not certain. They are therefore drawn only in the view they were read for; the Braemar pictures share one standpoint. All other views take signs and boards from the mapped table, the official photographs and models, or the documented list of harbour signs. The light wall of M+ is in all views, see below.
 
+- Braemar: lilac lamps that stood at wrong places on the Kowloon shore were taken out on 28 December 2026, and the shore lamps are warm white. The glass of the Regent Hong Kong has a tint chosen by eye (q 3, `WALLTONE` in `src/lumen/build_scene.py`).
+- `sz_st_regis`: a light stays only where a photo or a mapped source shows it. Taken out on 28 December 2026: plates, tubes and signs without a wall or roof behind them, the lines of an arena roof, a mall entrance and a tower crown, three screens of unknown content, and three names (one cut by the edge of the picture, two that stood twice). The round plaza stays.
+- `gz_canton_tower`: no lights of own observation. Names come from OpenStreetMap and Overture; wall and height of a name are by rule.
+
 ### Light wall of M+ (`mplus_wall.py`, `data/tex/hk_m_plus_wall.png` + `.json`)
 - Place: on the harbour face of the official model itself, 110.69 x 65.80 m, turned 4.16 degrees; the light sits in the louvres, there is no panel in front. Spacing of the rows 0.561 m, measured in the official texture.
-- Content: the letters "M+" on three colour areas, as the museum describes its night view. Word mark: polygons after the lettering in the official texture. Colours and the run of the areas are parameters and not yet confirmed (q 3).
+- Content: the letters "M+" on three colour areas, as the museum describes its night view. Word mark: polygons after the lettering in the official texture. The colours and the run of the areas were chosen for this project (27 December 2026); no measured source (q 3).
 - Brightness by rule: white 32 cd/m2 at night; by day a level that stays readable. Lamps in the wall also light roof, park and water.
-- The three Braemar pictures show the plain warm sheet that the wall had on that evening (own observation, key `lwall_plain`).
+- The same wall stands in every view, the three Braemar pictures included.
 - Walls: official texture on all sides, no rooms and no storeys. Rooms are lit only behind the glass of the two storeys below the podium and in the set-back storey on the terrace.
 
 Checks before every final:
@@ -118,12 +125,15 @@ Checks before every final:
 ## Luohu station
 `src/views/station_roof.py` writes a finer model of the Shenzhen railway station for the views only (`data/derived/views_models/sz_station.npz`); the map keeps its simpler model. The outline comes from OpenStreetMap. The seven roof bays, glazed ridges, girders, gutters and the height of the hall are by rule (q 3): no public source for the roof was found.
 
+## Houhai: sports centre and pebble halls
+`src/landmarks_sz/m_nanshan.py` builds both; `src/views/houhai_fine.py` writes finer versions for this view (data/derived/views_models). Outlines: OpenStreetMap; height of the sports centre 52 m (press), of the halls about 30 m (estimate). Where the glass of the sports centre ends and white skin begins is a rule (q 3), no plan found. At night the halls carry no light of their own, because no source shows any; street light falls on them.
+
 ## Status
-27 December 2026, 19:35 UTC.
-- Finished and accepted: hk_braemar_wide (night), hk_braemar_hill (dusk and night), sz_st_regis (night), hk_mongkok, hk_tst_promenade and hk_peak_front (10,000 px) day and night, hk_causeway_bay (night).
-- Finished since: sz_futian_aerial, gz_canton_tower, hk_west_kowloon, day and night. The light wall of M+ is corrected afterwards in hk_west_kowloon, hk_peak_front and the three Braemar pictures.
-- Next, in this order: sz_houhai, gz_haixinsha, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct, mo_peninsula, mo_cotai.
-- Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, sz_lianhuashan, sz_luohu, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping.
+28 December 2026, 03:45 UTC.
+- Finished and accepted: hk_braemar_wide (night), hk_braemar_hill (dusk and night), sz_st_regis (night), hk_mongkok, hk_peak_front (10,000 px), hk_west_kowloon and sz_houhai day and night, sz_futian_aerial day and night, hk_causeway_bay (night), hk_tst_promenade day and night.
+- In work: gz_canton_tower (shore, glass walls, horizon at night).
+- Next, in this order: gz_haixinsha, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct, mo_peninsula, mo_cotai, shore of hk_tst_promenade (day), sz_luohu.
+- Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, sz_lianhuashan, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping.
 - To be decided: pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
 - Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).
 

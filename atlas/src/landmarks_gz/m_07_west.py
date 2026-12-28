@@ -7,10 +7,11 @@ from m_05_big import ctower,pier
 def D(g):
     """distance to the footprint edge, normalised to the deepest point"""
     b=Polygon(g.exterior).boundary if g.geom_type=='Polygon' else g.boundary; f=lambda p:shapely.distance(shapely.points(p[...,0],p[...,1]),b); return f
-def blob(M,g,H,e,w,step=9.,c1='#eef0f0',c2='#e8ebec',glass=None,ang=0,p=.5,inset=3.,wall='#7f9dab',bay=8,add=None,cf=None,th=1.6):
+def blob(M,g,H,e,w,step=9.,c1='#eef0f0',c2='#e8ebec',glass=None,ang=0,p=.5,inset=3.,wall='#7f9dab',bay=8,add=None,cf=None,th=1.6,fine=False):
     """dome-like metal/membrane roof: height e at the edge rising to H at distance w from it"""
-    f=D(g); zf=lambda q:e+(H-e)*np.clip(f(q)/w,0,1)**p+(0 if add is None else add(q))
-    shell(M,g,zf,ang,step,step,cf=cf or (lambda i,j,q:('#a5c2cf',GLASS) if (glass and i%glass==0) else ((c1 if i%2 else c2),METAL)),th=th); walls(M,g,zf,inset,c=wall,bay=bay); return zf
+    g0,g=g,curved(g) if fine else g; f=D(g); zf=lambda q:e+(H-e)*np.clip(f(q)/w,0,1)**p+(0 if add is None else add(q)); cf=cf or (lambda i,j,q:('#a5c2cf',GLASS) if (glass and i%glass==0) else ((c1 if i%2 else c2),METAL))
+    if fine: zf=eased(g,zf); shell_fine(M,g,g0,zf,ang,step,step,cf,th=th); walls_fine(M,g,zf,inset,c=wall,bay=bay); return zf
+    shell(M,g,zf,ang,step,step,cf=cf,th=th); walls(M,g,zf,inset,c=wall,bay=bay); return zf
 # ================================================================= Foshan
 @model('fs_century_lotus','世纪莲体育场','Century Lotus Stadium',lon=113.1141,lat=22.9699,q=1,src='position and 310 m roof diameter from Sentinel-2 mosaic and GMP data; pleated membrane roof, height 50 m estimated',height=50,view=20)
 def f(M,c):
@@ -257,7 +258,7 @@ def f(M,c):
     r=simp(c.r[0],.8); g=Polygon(r); M.facade(r,0,16,fl=8,sp=.2,bay=7,fin=.2,cg='#7f9dab',cs='#e2ded4',cf='#ece8de'); M.poly(g,16,'#b9bdb8'); q=g.buffer(-7); q=max(getattr(q,'geoms',[q]),key=lambda p:p.area); s=ccw(np.array(q.simplify(1.).exterior.coords)); M.facade(s,16,40,fl=6,sp=.3,bay=3.2,fin=.45,cg='#6d838b',cs='#c9a98a',cf='#d8bb9c'); M.roof(s,40,plant=(.55,5),pc='#d8bb9c')
 T('zs_agri_bank','中山农商银行大厦','Zhongshan Rural Commercial Bank Tower',['6c76108f'],180,'silver','screen',10,q=3,src='height estimated (no tag)',ch=5,view=20)
 @model('zs_gymnasium','中山体育馆','Zhongshan Gymnasium',['df699eb4'],q=2,src='OSM footprint; height estimated',view=20)
-def f(M,c): blob(M,c.g[0].simplify(.6),26,13,42,8,glass=6)
+def f(M,c): blob(M,c.g[0],26,13,42,8,glass=6,fine=True)
 @model('zs_sys_residence','孙中山故居纪念馆','Museum of Dr Sun Yat-sen, Cuiheng',['092c6f4c'],q=2,src='OSM footprint; low Lingnan-style halls, height estimated',view=0)
 def f(M,c):
     r=simp(c.r[0],1.2); ce,a,b,t=mrr(r); t=t-180 if t>90 else t; g=Polygon(r); M.facade(r,0,9,fl=4.5,sp=.4,bay=4,fin=.4,cg='#6a7f86',cs='#e9e2d6',cf='#efe9de'); M.poly(g,9,'#a9a59a')
@@ -284,7 +285,7 @@ def f(M,c):
     g=c.g[0]; g=g if g.geom_type=='Polygon' else max(g.geoms,key=lambda q:q.area); e=Polygon(g.exterior).buffer(-6).buffer(6).simplify(1.); bowl(M,c,H=33,g=Polygon(e.exterior,[max(g.interiors,key=lambda q:Polygon(q).area).simplify(3.)]) if g.interiors else Polygon(e.exterior,[ellipse(48,88,40,*e.centroid.coords[0])]),roof='#f4f3ef',seat=('#7a78b8','#c9c7dd'),wave=7,rcov=.6)
 @model('jm_sports_halls','江门体育中心体育馆群','Jiangmen Sports Centre Halls',['142a97d1'],q=1,src='OSM footprint, overlapping leaf roofs from Sentinel-2; height estimated',view=20)
 def f(M,c):
-    g=c.g[0].simplify(.6); ce,a,b,t=mrr(g); blob(M,g,27,10,34,8,ang=t,add=lambda p:2.5*np.sin(rot(p-ce,-t)[...,0]/36*np.pi),glass=5)
+    g=c.g[0]; ce,a,b,t=mrr(g); blob(M,g,27,10,34,8,fine=True,ang=t,add=lambda p:2.5*np.sin(rot(p-ce,-t)[...,0]/36*np.pi),glass=5)
 T('jm_finance','江门国际金融大厦','Jiangmen International Finance Tower',['e289d72c'],150,'pale','step',10,q=3,src='height estimated (no tag)',view=20)
 @model('jm_tv_centre','江门广播电视中心','Jiangmen Radio and TV Centre',['de38cf7c'],q=3,src='OSM footprint; height and massing estimated',view=20)
 def f(M,c):
@@ -292,8 +293,8 @@ def f(M,c):
 # ================================================================= Zhaoqing
 @model('zq_sports_centre','肇庆新区体育中心','Zhaoqing New Area Sports Centre',['c899668e'],q=1,src='OSM footprint, silver connected shells from Sentinel-2; 2018, height estimated 40 m',view=0)
 def f(M,c):
-    g=c.g[0].simplify(.8); b=g.boundary; f_=lambda q:shapely.distance(shapely.points(q[...,0],q[...,1]),b); zf=lambda p:9+25*np.sqrt(np.clip(1-(1-np.clip(f_(p)/62,0,1))**2,0,1)); shell(M,g,zf,0,9,9,cf=lambda i,j,p:('#ccd4da' if i%2 else '#d3dade',METAL),th=2.); walls(M,g,zf,3.,bay=8,c='#6b8794')
-    i_=resample(np.array(Polygon(g.interiors[0]).exterior.coords),64); ce=i_.mean(0); W=lambda s,z:np.c_[ce+(i_-ce)*s,np.full(64,z)]; M.skin(np.stack([W(1.18,15),W(.98,2)]),'#c86a4a',0,flip=True); r=W(.98,0)[:,:2]; M.cap(W(1.,0)[:,:2],.4,'#8d9a8a'); t=mrr(r)[3]; sport(M,r,.8)
+    g0=c.g[0]; g=curved(g0); b=g.boundary; f_=lambda q:shapely.distance(shapely.points(q[...,0],q[...,1]),b); zf=lambda p:9+25*np.sqrt(np.clip(1-(1-np.clip(f_(p)/62,0,1))**2,0,1)); zf=eased(g,zf); shell_fine(M,g,g0,zf,0,9,9,lambda i,j,p:('#ccd4da' if i%2 else '#d3dade',METAL),th=2.); walls_fine(M,g,zf,3.,bay=8,c='#6b8794')
+    i_=resample(np.array(Polygon(g.interiors[0]).exterior.coords),256); ce=i_.mean(0); W=lambda s,z:np.c_[ce+(i_-ce)*s,np.full(256,z)]; M.skin(np.stack([W(1.18,15),W(.98,2)]),'#c86a4a',0,flip=True); r=W(.98,0)[:,:2]; M.cap(W(1.,0)[:,:2],.4,'#8d9a8a'); t=mrr(r)[3]; sport(M,r,.8)
 @model('zq_liqiao_tower','丽谯楼','Liqiao Tower',['5eb3e623'],q=2,src='OSM footprint; city gate platform with timber hall, height estimated',view=0)
 def f(M,c):
     ce,a,b,t=mrr(c.r[0]); t=t-180 if t>90 else t; M.box(*ce,a+8,b+8,0,7,'#8f8a7c',t,0,'#b9b3a4'); q=rot(np.array([0,-b/2-4.05]),t)+ce; M.box(*q,4.6,.3,0,4.6,'#3f3a34',t); hall(M,a*.86,b*.8,6,4.4,'xieshan',*ce,t,z=7,wall='#e2d2b4',roofc='#5f7f62',eave=1.6)
@@ -311,9 +312,9 @@ def f(M,c):
 @model('qy_sports_stadium','清远体育中心体育场','Qingyuan Sports Centre Stadium',['115e7856'],q=1,src='OSM footprint, white crescent roof from Sentinel-2; height estimated 40 m',view=0)
 def f(M,c): g=c.g[0]; bowl(M,c,H=36,g=Polygon(g.exterior.simplify(1.),[g.interiors[0].simplify(3.)]),roof='#f5f5f2',seat=('#c8443a','#e0c9b8'),wave=8,rcov=.65)
 @model('qy_gymnasium','清远体育中心体育馆','Qingyuan Sports Centre Gymnasium',['92adc081'],q=1,src='OSM footprint; height estimated',view=20)
-def f(M,c): blob(M,c.g[0].simplify(.6),33,12,56,9,ang=26,p=.6)
+def f(M,c): blob(M,c.g[0],33,12,56,9,ang=26,p=.6,fine=True)
 @model('qy_natatorium','清远体育中心游泳馆','Qingyuan Sports Centre Natatorium',['dfe7d899'],q=1,src='OSM footprint; height estimated',view=20)
-def f(M,c): blob(M,c.g[0].simplify(.6),27,10,38,9,ang=73,p=.6)
+def f(M,c): blob(M,c.g[0],27,10,38,9,ang=73,p=.6,fine=True)
 @model('qy_giraffe_hotel','清远长隆长颈鹿城堡酒店','Chimelong Giraffe Castle Hotel',['c201a3fc'],q=2,src='OSM footprint; thatched-castle look simplified, heights estimated',view=20)
 def f(M,c):
     g=c.g[0].simplify(1.); r=ccw(np.array(g.exterior.coords)); H=30; M.facade(r,0,H,fl=4.2,sp=.34,bay=6,fin=.45,cg='#6e7f80',cs='#d9b071',cf='#e4c188',maxt=9000); f_=D(g); shell(M,g.buffer(1.4,join_style=2),lambda p:H+np.clip(f_(p)*.6,0,8),mrr(r)[3],8,8,cf=lambda i,j,p:('#ab7842' if i%2 else '#b17e47',0),th=1.)

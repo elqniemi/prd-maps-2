@@ -25,6 +25,8 @@ def seams(*only):
         ("stadium", dict(S=5), 0.4, dict(lon=114.1925, lat=22.3250, w_mm=100, h_mm=70)), ("wheel", dict(S=5), 0.4, dict(lon=114.1615, lat=22.2860, w_mm=70, h_mm=50)), ("harbour", dict(S=20), 1.6, dict(lon=114.1500, lat=22.3000, w_mm=110, h_mm=80)),
         # tunnel mouths of a road and a railway, a road cutting, a road on fill
         ("portal", dict(S=5), 0.4, dict(x=-24411.0, y=-42375.0, w_mm=70, h_mm=56)), ("portal_wall", dict(S=20), 1.6, dict(x=-24330.0, y=-42370.0, w_mm=50, h_mm=40)), ("cutting", dict(S=5), 0.4, dict(x=74215.0, y=13092.0, w_mm=70, h_mm=50)), ("fill", dict(S=5), 0.4, dict(x=-81571.0, y=-54790.0, w_mm=70, h_mm=50)),
+        # depth lines on almost flat seabed (one follows the mean depth, one changes between both rules)
+        ("depth", dict(S=20), 1.6, dict(x=583.0, y=-71844.0, w_mm=110, h_mm=80)), ("depth_step", dict(S=20), 1.6, dict(x=10.0, y=-27565.0, w_mm=110, h_mm=80)),
         # water at many levels: fish ponds in Shunde and Zhongshan, a reservoir
         ("solar", dict(S=20), 1.6, dict(x=-104900.0, y=57600.0, w_mm=90, h_mm=70)),
         ("ponds", dict(S=20), 1.6, dict(x=-76000.0, y=-10000.0, w_mm=110, h_mm=80)), ("ponds_far", dict(S=20), 3.2, dict(x=-94750.0, y=-92200.0, w_mm=200, h_mm=140)), ("reservoir", dict(S=20), 1.6, dict(lon=114.147, lat=22.385, w_mm=110, h_mm=80))]:

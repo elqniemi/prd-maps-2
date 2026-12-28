@@ -68,5 +68,6 @@
  ],
  "atlas": 24576,
  "figures": 330,
- "lampsplat": 0.6
+ "lampsplat": 0.6,
+ "accentcol": 1
 }

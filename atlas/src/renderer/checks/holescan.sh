@@ -1,0 +1,1 @@
+cd /home/user/prd-atlas; T=data/tmp_renderer; for k in "$@"; do ATLASR_HOLELOG=1 ${BIN:-$T/atlasr_final} render $T/dk_hs_$k.json --threads 2 --force > $T/hs_$k${SUF}.log 2>&1; echo "$k $(grep -c ^HOLE $T/hs_$k${SUF}.log) $(tail -n1 $T/hs_$k${SUF}.log | cut -c1-80)"; done

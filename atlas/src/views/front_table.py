@@ -109,28 +109,16 @@ LA=[('peak houses',(6,630,170,652),20,0xffd890,16),('peak road',(175,652,330,692
 HK=(2576.,R,G,LA,RI); AM=0xff8a2a
 SZ=(1512.,[
 ('news tower board',(301,1433,379,1457),0x14130f,.0,[['text','新闻大厦',.27,.22,.93,.85]],dict(be=(0xc9bf9c,.085),free=0)),
-('tower red light',(725,643,739,650),0xff1408,.30,[['rect',.12,.2,.88,.8]],dict(be=(0xff1004,.10),free=0,face=1,glow=(0xff1408,420,.5))),
+('tower red light',(728,644,737,649),0xff5040,.45,[['rect',.12,.2,.88,.8]],dict(be=(0xff1004,.10),free=0,face=1,glow=(0xff1408,420,.5))),
 ('roof sign red a',(338,694,347,699),0xff1408,.26,[['rect',.12,.2,.88,.8]],dict(be=(0xff1004,.09),free=0,face=1,glow=(0xff1408,150,.4))),
-('upright yellow sign',(101,877,109,920),0xfff040,2.6,[['dots',1,7,2.6,2.6,1]],dict(be=(0xc8b000,.5),free=0)),
-('arena roof',(0,733,106,768),0xffd890,1.4,[['ribbon',1.6,[[0,.35],[.3,.2],[.7,.3],[1,.1]]],['ribbon',1.6,[[0,.55],[.35,.4],[.7,.5],[1,.35]]],['ribbon',1.6,[[0,.75],[.4,.62],[.75,.7],[1,.6]]],['ribbon',1.6,[[0,.95],[.4,.85],[.75,.9],[1,.82]]]],dict(face=1)),
 ('roof sign red b',(453,988,470,997),0xff8c78,.50,[['rect',.08,.24,.92,.76]],dict(be=(0xff1c0c,.20),free=0,face=1,soft=.5,glow=(0xff2010,40,.3))),
-('green disc',(789,911,799,921),0x30f098,.42,[['disc']],dict(face=1,glow=(0x30f090,30,.4))),
-('green tube',(809,908,812,923),0x30f898,.40,[['rect',.25,0,.75,1]],dict(wall=1)),
-('green flood',(797,891,807,898),0x28e88c,0,None,dict(wall=1,flood=70)),
-('roof sign lilac',(1229,838,1262,846),0xb8b0ff,2.4,[['dots',7,1,2.6,2.8,1]],dict(face=1)),
-('amber roof sign',(1059,759,1075,768),0xff9a20,3.,None,dict(be=(0xff8a18,3.),free=0,face=1)),
-('orange screen',(947,913,970,927),0xffa060,1.1,None,dict(be=(0xff8a50,1.25),free=0,k=3)),
-('mall entrance',(431,1137,453,1145),0xff5a28,.55,[['bars',2,3.4,.25,.75]],dict(wall=1,glow=(0xff4818,40,.04))),
-('street front white',(530,975,538,985),0xffe8f0,4.,None,dict(be=(0xffd8e8,4.),free=0,face=1)),
-('citic gap',(605,782,614,975),0xf4f0e6,.42,[['dots',2,26,1.0,3.6,.6,8]],{}),
+('green disc',(789,911,799,921),0x30f098,.42,[['ring',1.3]],dict(wall=1,glow=(0x30f090,30,.4))),
+('green flood',(797,891,807,898),0x28e88c,0,None,dict(wall=1,flood=30)),
+('amber roof sign',(1059,761,1075,766),0xff9a20,.55,None,dict(be=(0xff8a18,.45),free=0,wall=1)),
+('citic gap',(605,782,614,975),0xf4f0e6,.16,[['bars',2,.5,0,1]],dict(wall=1)),
 ('citic lower floors',(578,880,655,972),0xdce8ff,1.3,[['bands',16,1.4,0,1,.52,5,1.8]],{}),
 ('citic upper floors',(616,744,650,790),0xd8f0e8,.6,[['bands',6,1.5,0,1,.6,6,1.8]],{}),
-('citic red sign',(613,833,621,844),0xff1a0c,.14,[['rect',.1,.1,.9,.9]],dict(face=1)),
-('red sign west',(586,865,602,873),0xff8c78,.55,[['rect',.08,.22,.92,.78]],dict(be=(0xff1a0c,.20),free=0,face=1,soft=.5,glow=(0xff2010,60,.35))),
-('red sign west 2',(570,838,583,851),0xff1a0c,.28,[['rect',.1,.1,.9,.42],['rect',.1,.56,.9,.9]],dict(face=1,glow=(0xff2010,45,.3))),
-('red sign east',(653,768,667,773),0xff1408,.30,[['rect',.05,.2,.95,.8]],dict(face=1,glow=(0xff2010,90,.35))),
-('round tower crown',(864,667,893,680),0xe8ecf0,.42,[['hbars',3,.45,0,1]],dict(face=1)),
-('street front red',(1118,890,1146,905),0xff4060,2.6,[['dots',5,2,3.,2.4,.9]],dict(face=1)),
+('red sign west',(587,866,601,872),0xff8c78,.55,[['rect',.08,.22,.92,.78]],dict(wall=1,be=(0xff1a0c,.20),free=0,soft=.5,glow=(0xff2010,60,.35))),
 ],[('plaza spiral',(450,1150,516,1190),0xfff0c8,1.5,[['ribbon',.9,[[round(.5+.47*(1-.62*t/20)*__import__('math').cos(t*.55),3),round(.5+.47*(1-.62*t/20)*__import__('math').sin(t*.55),3)] for t in range(21)]]])],
 [('park orange',[(780,1865),(865,1845),(910,1825),(963,1790),(1000,1753),(1015,1695),(1033,1655),(1060,1570),(1072,1580),(1098,1480),(1290,1415),(1330,1390),(1350,1350),(1370,1330),(585,1855),(522,1858),(560,1912),(1400,1320),(1452,1300),(1490,1280),(1440,1310),(1310,1405),(1280,1418),(975,1772),(1046,1752),(992,1822),(1012,1862),(1050,1800),(1030,1720),(1075,1690)],0,AM,26),
 ('plaza lamps',(430,1140,540,1200),26,0xfff0d0,26),('campus paths',(745,1370,1005,1490),34,0xffe8b8,14),('pitch lamps',[(735,1204),(748,1217),(761,1204),(775,1217),(838,1203),(852,1215),(866,1203),(880,1215)],0,0xfff8c0,40),('lit yard',(965,1290,1035,1340),16,0xf0f8ff,40),('campus street',(690,1345,1140,1392),40,0xffe8b0,20),('shopping lane',(1112,880,1150,960),30,0xffd8e0,30),('shopping lane west',(505,930,545,985),16,0xffd8e8,30),('crossing road',(880,1085,1512,1112),46,0xffe070,18)],[])
@@ -148,7 +136,7 @@ HL=(1932.,[
 ('pitch violet edge',(1145,1783,1207,1800),0xc868ff,1.0,[['ribbon',3.2,[[0,.3],[.4,.2],[1,.35]]],['ribbon',2.4,[[.5,.6],[.8,.7],[1,.95]]],['ribbon',2.,[[.05,.6],[.35,.7]]]]),
 ('pitch white edge',(1025,1758,1095,1778),0xffeeff,1.1,[['ribbon',2.4,[[0,.35],[.4,.5],[1,.6]]],['ribbon',1.6,[[.3,.8],[.7,.9],[1,.95]]]]),
 ('pitch violet west',(900,1742,925,1752),0xd888e8,.8,[['ribbon',2.,[[0,.5],[1,.6]]]])],
-[('pitch flood',(908,1750,1095,1800),30,0xecffd4,120,.04),('pitch flood east',(1145,1787,1232,1812),14,0xf2ffe4,110,.04),('lawn lanterns',(905,1738,1092,1762),34,0xffe2b8,12),('hotel foot street',(850,1702,1010,1718),28,0xffd8a4,30),('plaza red lamps',[(538,1415),(560,1432),(612,1435),(590,1470),(548,1500),(630,1400),(520,1440)],0,0xff2048,75,.2),('plaza pink lamps',[(575,1520),(605,1465),(530,1470),(646,1450),(566,1395)],0,0xff50b4,60,.2),('tst violet',(1592,1492,1668,1500),14,0x7a34ff,420,.04),('tst violet east',(1885,1492,1931,1500),10,0x7a34ff,420,.04)],[])
+[('pitch flood',(908,1750,1095,1800),30,0xecffd4,120,.04),('pitch flood east',(1145,1787,1232,1812),14,0xf2ffe4,110,.04),('lawn lanterns',(905,1738,1092,1762),34,0xffe2b8,12),('hotel foot street',(850,1702,1010,1718),28,0xffd8a4,30),('plaza red lamps',[(538,1415),(560,1432),(612,1435),(590,1470),(548,1500),(630,1400),(520,1440)],0,0xff2048,75,.2),('plaza pink lamps',[(575,1520),(605,1465),(530,1470),(646,1450),(566,1395)],0,0xff50b4,60,.2)],[])
 TAB={'hk_braemar_wide':HK,'sz_st_regis':SZ,'hk_braemar_hill':HL}
 @nb.njit(fastmath=True)
 def cast(T,K,o,D,best,idx):
@@ -188,7 +176,7 @@ def variants(R):
                 elif i=='park hotel base':
                     if k==0: c['c'][2]-=c['h']*.19; c['h']=round(c['h']*.62,2); c['fe']=lum(0xff8440,.16); c['be']=lum(0xa03c18,.035); c['pat']=[['bars',30,.7,0,1]]
                     else: c['c'][2]-=c['h']*.31; c['h']=round(c['h']*.38,2); c['fe']=lum(0xffa048,.42); c['be']=lum(0xa04818,.02); c['pat']=[['dots',52,4,.8,1.0,.8,7]]
-                else: c['fe']=lum((0xf0d8ff,0xfff2e0)[k],float(np.dot(q['fe'],[.2126,.7152,.0722]))*2.4)
+                else: c['fe']=lum((0xffe6d0,0xfff2e0)[k],float(np.dot(q['fe'],[.2126,.7152,.0722]))*2.4)
             continue
         if i.startswith('front block'): c=copy.deepcopy(q); v=HILL[:1]; k=float(np.dot(q['fe'],[.2126,.7152,.0722])); g=lin(0xffb840); c['fe']=[round(float(x),4) for x in g*(k/float(np.dot(g,[.2126,.7152,.0722])))]; q['not']=v
         if c: c['views']=v; c.pop('not',None); o.append(c)

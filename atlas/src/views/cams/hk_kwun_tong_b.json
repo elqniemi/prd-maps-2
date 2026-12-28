@@ -40,5 +40,11 @@
   "607248": 0.3,
   "607053": 0.3
  },
- "trainglow": 2.2
+ "trainglow": 2.2,
+ "nosign": [
+  "^Nike",
+  "^Fortune Wonder",
+  "^凱滙"
+ ],
+ "noscreens": 1
 }

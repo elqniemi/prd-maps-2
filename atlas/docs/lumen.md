@@ -35,7 +35,7 @@ of them changed; the tracer deletes old tiles by itself when the stamp of the sc
 ## Night light data (data/derived)
 Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in lumen; intensity = power/π/60 for a cut-off lamp.
 - `night_30.tif` f4, nW cm⁻² sr⁻¹: mean of five cloud-free monthly composites (Oct 2024 – Feb 2025).
-- `lights.npy` 4,446,205 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
+- `lights.npy` 4,412,797 lamps: x y z (lamp head, m above sea level), r g b (linear, luminance 1), power, kind, dirx diry, q. `lights_tiles.npy` = (start, count) per 2 km tile.
   kinds: 0 street, 2 pitch, 3 airport, 4 port, 6 beacon, 9 rail platform.
   q 0: 144,792 official lamp posts of Hong Kong. q 1: 1,317 mapped lamps. q 2: 4,313,363 by a spacing rule along real roads, runways, ports and platforms, calibrated on `night_30.tif`.
   Roads without a `lit` tag burn in sections of about 300 m (200–425 m, cut at crossings where there is one), and only where the mean radiance of the section reaches 1.0 to 1.3 nW; `lit=yes` always, `lit=no` never.
@@ -49,9 +49,10 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
   street-name plates with their names, street trees with measured height and crown, traffic signals, bus stops, station exits.
 - Shore: the water outlines of `water_poly.parquet` cut the terrain in the tracer, quay walls stand on them (not where two water polygons meet). Roads on embankments (flag 64) lie on grass slopes, roads in cuttings (128) on the terrain.
 - Bridges with a landmark model replace the generated deck; lamps are lifted to the modelled deck.
-- Quay walls follow the height of the drawn land at both ends of every piece, up to 14 m, and reach as far as a wall of 3.5 m is one pixel high (at most 12 km). Land over water never stands higher than 5.5 m, because the tracer opens it only up to 6 m. Before 27 December they ended at 2,500 m and could be lower than the land; pictures finished before then may show dark slivers there.
+- Quay walls follow the height of the drawn land at both ends of every piece and reach as far as a wall of 3.5 m is one pixel high (at most 12 km). Above 14 m the drawn land meets the water as a steep rock face, in plain rock tone (until 28 December 2026 nothing was drawn there, which left dark gaps). Land over water never stands higher than 5.5 m, because the tracer opens it only up to 6 m. Before 27 December they ended at 2,500 m and could be lower than the land; pictures finished before then may show dark slivers there.
 - A river or basin (water kind 3) that meets the sea and is mostly water in the 10 m raster lies at sea level, with open water and a bank wall. In reality such a bank may be sloped or planted (q 3).
 - The outline area of a bridge (class 44) and painted ends of roads and paths are not land over water. The deck is a body of its own.
+- Quay strip: within 24 m of open water in built-up places (built cell within 45 m) the land cover cells other than wood are paved in one tone. Rule, the land cover has no paving class. No wall where the drawn land lies under water
 - Low land at the shore takes the height of the ground just behind it, because the terrain models slope down to the sea bed over the last metres of a quay.
 - Port, park and building land that reaches into the water in OSM ends at the vector shoreline; only decks, piers and dams stand in the water. People and trees stand on the drawn triangles.
 - Footprints of bridge towers are not drawn as houses where a bridge model stands.
@@ -181,6 +182,8 @@ Photographed surfaces: glass reflection and lit floors are only used where the p
 
 Five kinds of glass (blue-grey, green-grey, bronze, light, dark), floor heights of 3.8 to 4.5 m, spandrels of glass or panel, plain or ribbed: chosen by the seed of the building, not surveyed.
 
+Curtain walls of ordinary offices by day (rule, no survey): 8.5 cm mullions every 1.35 to 3 m, a frame line at every floor, single panes with slightly different tone. From about 1 km (pixel over 5 to 16 cm at the wall) blinds are only faint and the reflection is weak (7 to 13 % straight on) and soft; before, rooms of 6 m with blinds at random heights and a sharp mirror image read as a mosaic of bricks. Close by, the panes stay clear and mirror the street.
+
 ### Single models (`model_light.py`)
 
 - Futian towers: four keep their vertical light strips, about a third keep the lit crown (rule).
@@ -199,6 +202,7 @@ Rust, one binary. BVH8 with AVX2 for triangles, oriented boxes and instanced mes
   perspective. Fresnel for a pane with two faces.
 - **Water**: 36 wave trains, unresolved slopes go into roughness, Fresnel n = 1.333, absorption and scattering of turbid coastal water, bed in shallows from the DEM.
 - **Sky**: single scattering of air, haze and ozone; marched cumulus by day, computed for the camera's own field of view up to 2560 px across; haze and low sky are neutral grey up to `vis_day` 62,000 m and turn blue, with a deeper zenith, towards 118,000 m; land runs on to the edge of the data, so that ground and sky meet without a band; clear dusk at night with glow near the horizon.
+- **Night haze at the horizon**: night haze is darker than the low sky, so the end of the terrain data showed as a straight dark edge at the level of the horizon. Rays below the horizon that hit nothing now run into the colour of the low sky (from 8 to 22 km). Over plains and sea the haze takes that colour too (from 26 km, almost wholly at 78 km), on ridges only a tenth of it, so that they stay dark layers; against an afterglow at most five times the brightness of the haze.
 - **Haze** along every camera and long reflected path (exponential in height); light of single lamps in the haze is not traced.
 - **Denoiser** à-trous on light without albedo, separate for diffuse and glossy, guided by normal, depth, albedo and variance; single bright samples are spread over their surroundings without loss of energy; far water is filtered upright, along its reflections; emission (signs, windows, sky) is never filtered.
 - Lamps smaller than a pixel are drawn from their own visibility test with the correct energy. Weak glare of four lobes (limited by day, so that sun glints on water do not bloom), automatic exposure, tone curve half on luminance.
@@ -250,7 +254,9 @@ Single measurements on a shared machine with changing load; no series, no contro
 - Upright boards: names in lines of two to four characters, the longer lines last, never one character alone.
 - `src/lumen/halves.py`: the two halves of a flat wall of the official meshes have one surface; before, a wall could be glass on one side of its diagonal and masonry on the other.
 - `src/lumen/landmark_walls.py`: near walls of SOGO Causeway Bay. Module 1.5 m, storeys 3.5 m, plate zone with round fields, window bands and glazed shaft are read from the official model and its picture; which windows are lit and the size of the display windows on the ground floor are by rule (q 3). The two names SOGO stand where the picture of the model shows them, in plain letters.
-- Camera key `nosign`: list of patterns; names that match are left out in that view.
+- Camera key `nosign`: list of patterns; names that match are left out in that view. `noscreens` 1: no screens of unknown content. `accents.from`: no coloured lamps by rule nearer than this (m).
+- `WALLTONE` in `build_scene.py`: glass colour of single buildings, set by eye (q 3); at present only the Regent Hong Kong.
+- Quay walls: until 28 December 2026 a straight shore longer than about 100 m got no wall when its middle lay outside the picture. Shore lines are now cut into pieces of 60 m first.
 - Lamps close to the camera: when the glass covers more than 1.5 pixels its size is in metres, with a soft halo (`post.rs`). Mirror images of signs brighter than three times `signcap` are limited (`surf.rs`). Lawns under floodlights at night are less saturated.
 - Moored boats: lamps on the wheelhouse and along the axis of the boat.
 

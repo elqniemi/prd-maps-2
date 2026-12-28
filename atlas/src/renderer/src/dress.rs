@@ -45,8 +45,8 @@ fn bed(t: u8, zr: f64, zg: f64) -> f64 { match t { 2 | 4 => (zr - 0.22).max(zg +
 impl<'a> Tile<'a> {
     pub fn gather_rail(&mut self, cast: [f64; 4], ve: f64) {
         let w = self.w; let Some(r) = &w.rail else { return }; let (vs, at) = (r.v.slice::<[f32; 6]>(), r.a.slice::<[u8; 4]>()); let ds = self.pm / w.cfg.ss as f64;
-        // main carriageways on the ground: the slope of a track on fill ends at their edge (steeper, as with a retaining wall)
-        let mut ways: Vec<([f64; 4], f64)> = vec![]; if let Some(l) = &w.lines { l.query(grow(cast, 40.0), |i| if matches!(l.items.u1(i, "cls"), 1..=5) && l.items.u1(i, "flags") & 3 == 0 { let hw = l.items.f(i, "width") as f64 * 0.5; for k in l.pts(i).windows(2) { ways.push(([k[0][0] as f64, k[0][1] as f64, k[1][0] as f64, k[1][1] as f64], hw)) } }) }
+        // carriageways on the ground, side and service roads too: the slope of a track on fill ends at their edge (steeper, as with a retaining wall)
+        let mut ways: Vec<([f64; 4], f64)> = vec![]; if let Some(l) = &w.lines { l.query(grow(cast, 40.0), |i| if matches!(l.items.u1(i, "cls"), 1..=9) && l.items.u1(i, "cls") <= w.cfg.look.slope_cls && l.items.u1(i, "flags") & 3 == 0 { let hw = l.items.f(i, "width") as f64 * 0.5; for k in l.pts(i).windows(2) { ways.push(([k[0][0] as f64, k[0][1] as f64, k[1][0] as f64, k[1][1] as f64], hw)) } }) }
         let foot = |q: &((f64, f64, f64), (f64, f64), f64, f64, f64), sg: f64, w0: f64, h: f64| -> f64 {
             if q.0 .2 - q.4 < 2.0 { return h } let (x, y) = (q.0 .0, q.0 .1); let m = w0 + h + 24.0; let near: Vec<_> = ways.iter().filter(|(a, _)| a[0].min(a[2]) < x + m && a[0].max(a[2]) > x - m && a[1].min(a[3]) < y + m && a[1].max(a[3]) > y - m).collect(); if near.is_empty() { return h }
             let on = |d: f64| [-7.5, -3.75, 0.0, 3.75, 7.5].iter().any(|t| { let (x, y) = (x + q.1 .0 * sg * (w0 + d) + q.1 .1 * t, y + q.1 .1 * sg * (w0 + d) - q.1 .0 * t); near.iter().any(|(a, hw)| { let (dx, dy) = (a[2] - a[0], a[3] - a[1]); let e = (((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy).max(1e-6)).clamp(0.0, 1.0); (x - a[0] - e * dx).hypot(y - a[1] - e * dy) < hw + 0.6 }) });

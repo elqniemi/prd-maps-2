@@ -25,6 +25,8 @@ Procedural 3D models of real buildings. Code `src/landmarks_gz`, output `data/mo
 1 = position, outline and height mapped or published. 2 = outline mapped, height from floor count (4.2 m per office floor) or details estimated. 3 = main dimension estimated without source.
 
 ## Known inaccuracies
+- University Town stadium: the mapped edge is a saw with teeth of 4 to 8 m; the model follows the smooth line through their middle (two crescents, enclosed area within 1 %). Pitch axis from the mapped pitch.
+- Smooth halls (Zhaoqing, Asian Games Town, Jiangmen halls, Qingyuan gymnasium and natatorium): the outline is a curve through the mapped points, up to 2.5 m outside the straight mapped edges; roof shape is estimated, its crease over the middle line is rounded. Triangles stay within 0.15 m of that surface, apart from a few at sharp corners.
 - Table-driven towers (m_03, m_08, m_09): outline and height are real, but facade grid, colour family, mechanical bands and crown shape are generic choices, not taken from drawings or photographs.
 - Rooftop units, port cranes and stands are placed by rule.
 - Unnamed towers carry neutral names (place + floors or height); names are not verified.
@@ -41,7 +43,7 @@ Procedural 3D models of real buildings. Code `src/landmarks_gz`, output `data/mo
 - Open roof screens and sloped crowns: floor 4.5 m below the top with cooling towers and ducts, schematic.
 - Zhuhai Jinwan airport T1 (df409af8) is not modelled: the 2025 satellite mosaic shows its area apparently cleared, uncertain.
 - Kaiping: 14 named diaolou of Zili village; Ruishi Lou could not be identified in the footprints.
-- Night emission: Canton Tower lights are documented; all other extents and colours are assumptions.
+- Night emission: Canton Tower lights are documented; all other extents and colours are assumptions. This includes the lit crowns of the towers (IFC, Leatop, International Finance Place, GT Land and others): no source was found for them. They stay warm or neutral white, without colours or moving effects.
 - Generic floodlight (`night.py`, modes wash, roof, pylon; 107 models): lamp colour x linear surface colour (60 % mixed towards its luminance; amounts and lamp colour set after a check in the path tracer), falling to 45 % from the foot of each building part to its top (at most 15 m; pylons: whole height), roofs 12 % of the walls. Bridge pylons: only parts that rise above the deck, with the legs below them; piers and abutments dark. Mingzhu Bay Bridge: modest light on the red arch; integrated LED lighting is reported (search extract of regional.chinadaily.com.cn, page not opened), colour and strength are assumed. Zhuhai opera house keeps its brighter shells. One value per face, so a wall made of one tall rectangle is evenly lit.
 - Night light from sources (`../common/nightdoc.py`, added 2026-12-26): Guangzhou Library, Xinghai Concert Hall, Museum of Art, Circle, Westin at the Canton Fair, Alibaba and Tencent in Pazhou. The table holds source, palette and rule for each building; a source gives the kind of light, the colour temperature, level and exact extent are estimates (q 2, marked est. in `night`). LED screens are shown as even white light, shows, signs and logos are left out. Sources were read as search extracts, not as full pages. Used by `build.py` after `night.py`. No described lighting was found for the Xiaomi, Trendy and GMB Chamber towers (the Pazhou programme does not name them), Global City Square, Star River Centre, Poly International Plaza, Shangri-La, GITIC and the television centre: these stay without facade light. Upper sides and small parts on roofs carry no facade light (exception: the curved disc of Guangzhou Circle). Roofs, fans and plant that glowed in the first version were corrected after a look at the rendered night tiles.
 - Not modelled: Pazhou, Foshan (old) stations, planning exhibition centre, Panda hotel, Guangzhou girder bridges, Chongxi pagoda (no footprint), Humen fort.
@@ -198,7 +200,7 @@ Not within the aim:
 | gz_airport_tower | 白云国际机场塔台 / Baiyun Airport control tower and ATC building | 109.0 | 2 | 2510 | OSM ATC building footprint; tower 109 m (CAAC), position on the building estimated |
 | gz_alibaba | 阿里巴巴华南运营中心 / Alibaba South China HQ | 207.0 | 1 | 1566 | OSM footprint; 207 / 57.5 m (OSM) |
 | gz_asia_intl_hotel | 广东亚洲国际大酒店 / Guangdong Asia International Hotel | 196.0 | 2 | 6008 | OSM outline; 43 F x 4 m, revolving restaurant on top; tower position on the podium estimated |
-| gz_asian_games_gym | 亚运城综合体育馆 / Asian Games Town Gymnasium | 33.0 | 1 | 2189 | OSM footprint; 2010, ribbon-like stainless roof, 34 m (GDAD) |
+| gz_asian_games_gym | 亚运城综合体育馆 / Asian Games Town Gymnasium | 33.0 | 1 | 24754 | OSM footprint; 2010, ribbon-like stainless roof, 34 m (GDAD) |
 | gz_baietan_250 | 白鹅潭瑞玺 / Bai’etan Ruixi tower | 250.0 | 1 | 16364 | OSM footprint; 250 m, 54 F (OSM) |
 | gz_baiyun_convention | 广州白云国际会议中心 / Baiyun International Convention Center | 34.0 | 1 | 3436 | OSM footprint (five parallel blocks); 2007, c. 42 m; sloping planted/stone roofs (BUROII+CITIC) |
 | gz_baiyun_hotel | 白云宾馆 / Baiyun Hotel | 93.0 | 1 | 1318 | OSM footprint; 93 m, 33 F, 1976 |
@@ -368,7 +370,7 @@ Not within the aim:
 | gz_trendy_hq | 赫基国际大厦 / Trendy International Tower | 193.1 | 1 | 6360 | OSM footprint; 193 m, 39 F; gmp, facade of woven steel tubes |
 | gz_tv_tower_guangdong | 广东电视塔（越秀山） / Guangdong TV Tower, Yuexiu Hill | 200.0 | 1 | 2464 | OSM footprint and height tag |
 | gz_tv_tower_guangzhou | 广州电视塔（越秀山） / Guangzhou TV Tower, Yuexiu Hill | 250.0 | 1 | 1576 | OSM footprint and height tag |
-| gz_utown_stadium | 大学城中心体育场 / University Town Central Stadium | 39.2 | 1 | 6042 | OSM footprint; 39,346 seats, 2007; canopy height estimated |
+| gz_utown_stadium | 大学城中心体育场 / University Town Central Stadium | 39.2 | 1 | 23610 | OSM footprint; 39,346 seats, 2007; canopy height estimated |
 | gz_victory_east | 维多利广场东座 / Victory Plaza East Tower | 177.0 | 2 | 11780 | OSM footprint; 42 F; height from floor count x 4.2 m |
 | gz_vipshop | 唯品会总部大厦 / Vipshop HQ | 172.0 | 1 | 13031 | OSM footprint; 172 / 138 m (OSM) |
 | gz_w_hotel | W酒店 / W Guangzhou | 140.0 | 2 | 13672 | OSM footprint; height estimated |
@@ -407,12 +409,12 @@ Not within the aim:
 | jm_huangmaohai_bridge | 黄茅海大桥 / Huangmaohai Bridge | 254.7 | 1 | 7420 | pylon positions from Sentinel-2 10 m mosaic (Copernicus) ; 2024, 2x720 m three-pylon cable-stayed, 254.7 m slender-waist round pylons (ycwb.com) |
 | jm_kaiping_zili | 开平碉楼·自力村 / Kaiping Diaolou, Zili Village | 22.8 | 1 | 10634 | OSM footprints and names of 14 houses; 22.61 m (Mingshi Lou) and 18.88 m (Yunhuan Lou) from OSM, other heights and the crown types estimated |
 | jm_sports_centre | 江门体育中心体育场 / Jiangmen Sports Centre Stadium | 44.2 | 1 | 6042 | OSM footprint, white petal roof from Sentinel-2; 25,000 seats, height estimated |
-| jm_sports_halls | 江门体育中心体育馆群 / Jiangmen Sports Centre Halls | 29.4 | 1 | 1298 | OSM footprint, overlapping leaf roofs from Sentinel-2; height estimated |
+| jm_sports_halls | 江门体育中心体育馆群 / Jiangmen Sports Centre Halls | 29.5 | 1 | 13845 | OSM footprint, overlapping leaf roofs from Sentinel-2; height estimated |
 | jm_station | 江门站 / Jiangmen Railway Station | 38.7 | 1 | 1393 | OSM footprint, white vault from Sentinel-2; 2020, height estimated 38 m |
 | jm_tv_centre | 江门广播电视中心 / Jiangmen Radio and TV Centre | 132.0 | 3 | 4673 | OSM footprint; height and massing estimated |
 | qy_giraffe_hotel | 清远长隆长颈鹿城堡酒店 / Chimelong Giraffe Castle Hotel | 53.0 | 2 | 8404 | OSM footprint; thatched-castle look simplified, heights estimated |
-| qy_gymnasium | 清远体育中心体育馆 / Qingyuan Sports Centre Gymnasium | 32.5 | 1 | 1001 | OSM footprint; height estimated |
-| qy_natatorium | 清远体育中心游泳馆 / Qingyuan Sports Centre Natatorium | 27.0 | 1 | 1225 | OSM footprint; height estimated |
+| qy_gymnasium | 清远体育中心体育馆 / Qingyuan Sports Centre Gymnasium | 33.0 | 1 | 10217 | OSM footprint; height estimated |
+| qy_natatorium | 清远体育中心游泳馆 / Qingyuan Sports Centre Natatorium | 27.0 | 1 | 13915 | OSM footprint; height estimated |
 | qy_sports_stadium | 清远体育中心体育场 / Qingyuan Sports Centre Stadium | 48.2 | 1 | 6041 | OSM footprint, white crescent roof from Sentinel-2; height estimated 40 m |
 | zh_airport_t2 | 珠海金湾机场T2航站楼 / Zhuhai Jinwan Airport Terminal 2 | 35.4 | 1 | 3993 | OSM footprint, ribbed silver roof from Sentinel-2; 2024, height estimated 38 m |
 | zh_chimelong_bay_hotel | 长隆横琴湾酒店 / Chimelong Hengqin Bay Hotel | 74.0 | 1 | 16689 | OSM footprint; 1,888 rooms, c. 12 F, blue domes and coral-pink walls; heights estimated |
@@ -441,11 +443,11 @@ Not within the aim:
 | zh_zhuhai_center | 珠海中心大厦 / Zhuhai Center Tower | 328.8 | 1 | 28604 | OSM footprint; 328.8 m, 65 F, RMJM (CTBUH); entasis profile and facade folds estimated |
 | zq_liqiao_tower | 丽谯楼 / Liqiao Tower | 18.9 | 2 | 778 | OSM footprint; city gate platform with timber hall, height estimated |
 | zq_meian | 梅庵 / Mei An Temple | 11.5 | 2 | 2408 | OSM plot; Song dynasty timber hall 996 AD; hall sizes estimated |
-| zq_sports_centre | 肇庆新区体育中心 / Zhaoqing New Area Sports Centre | 34.0 | 1 | 4428 | OSM footprint, silver connected shells from Sentinel-2; 2018, height estimated 40 m |
+| zq_sports_centre | 肇庆新区体育中心 / Zhaoqing New Area Sports Centre | 34.0 | 1 | 46371 | OSM footprint, silver connected shells from Sentinel-2; 2018, height estimated 40 m |
 | zq_star_crags_arch | 七星岩牌坊 / Seven Star Crags Gateway | 15.1 | 2 | 3450 | gateway at the south plaza (OSM junction, plaza seen on Sentinel-2); white stone five-bay archway with golden glazed roofs, size estimated |
 | zs_agri_bank | 中山农商银行大厦 / Zhongshan Rural Commercial Bank Tower | 180.0 | 3 | 11852 | OSM footprint; height estimated (no tag) |
 | zs_expo | 中山博览中心 / Zhongshan Expo Center | 22.5 | 1 | 2027 | OSM footprint, white modular membrane-like roof grid from Sentinel-2; height estimated |
-| zs_gymnasium | 中山体育馆 / Zhongshan Gymnasium | 26.0 | 2 | 823 | OSM footprint; height estimated |
+| zs_gymnasium | 中山体育馆 / Zhongshan Gymnasium | 26.0 | 2 | 8210 | OSM footprint; height estimated |
 | zs_library | 中山纪念图书馆 / Zhongshan Memorial Library | 45.0 | 2 | 4622 | OSM footprint; 2019, folded terracotta/glass volumes simplified, height estimated 45 m |
 | zs_shenzhong_bridge | 深中大桥（伶仃洋大桥） / Shenzhong Bridge (Lingdingyang Bridge) | 270.0 | 1 | 6164 | pylon positions from Sentinel-2 10 m mosaic (Copernicus) ; 2024, 580+1666+580 m, 270 m pylons |
 | zs_sys_memorial_hall | 孙中山纪念堂（中山） / Sun Yat-sen Memorial Hall, Zhongshan | 41.0 | 2 | 2356 | OSM footprint; 1983, twin round halls with tiled conical roofs simplified; height estimated |

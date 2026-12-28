@@ -54,5 +54,6 @@
   "sz_cr_tower": 0.3,
   "sz_spring_cocoon": 0.08
  },
- "neartrees": 900
+ "neartrees": 900,
+ "accentcol": 1
 }

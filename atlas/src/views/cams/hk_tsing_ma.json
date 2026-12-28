@@ -56,5 +56,6 @@
   0,
   0.05
  ],
- "wind_night": 0.45
+ "wind_night": 0.45,
+ "noscreens": 1
 }

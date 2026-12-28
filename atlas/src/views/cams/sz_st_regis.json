@@ -219,5 +219,12 @@
    95
   ]
  },
- "lamphead": 0.22
+ "lamphead": 0.22,
+ "nosign": [
+  "^万德大厦",
+  "^新闻大厦",
+  "^深圳城市广场"
+ ],
+ "noscreens": 1,
+ "accentcol": 1
 }

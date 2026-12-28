@@ -2,6 +2,7 @@
 # atlas.sh STAGE [args]   one entry for every stage; run configure.py first. RECONSTRUCT.md explains the order, times and disk needs.
 #   packages            Python packages and the drawing library          build               the three programs
 #   inputs              freezes the inputs of the map renderer (SNAP_LINK=1: links instead of copies, saves 5 GB)
+#   inputs new          the same after a change of the data: prepares lamps, signs and pier decks again
 #   tile SCENE C_R ...  single map tiles, e.g. tile hk-harbour_base 268_182 ; OUT=folder (default: beside the other tiles)
 #   tiles SHEET         all tiles of a city sheet: base, openings, ribbons            tiles overview     the overview
 #   sheet SHEET         names, pictures and PDFs of a sheet, out/final/SHEET           sheet overview
@@ -18,7 +19,7 @@ case $c in
  packages) python3 -m pip install -r requirements.txt; bash src/carto/setup.sh;;
  build) mkdir -p $T $STN_TMP; bash src/renderer/build_fast.sh $T/atlasr_final ${JOBS:-2}; for n in hx hz lines; do ln -sf atlasr_final $T/atlasr_$n; done   # the names the scripts use; one program
   (cd src/lumen/lumen && cargo build --release -j${JOBS:-2}); bash src/stations/stnrt/build.sh $STN_TMP/target2; echo BUILT;;
- inputs) mkdir -p $T; python3 src/renderer/snapshot.py; SLOT_MEM=3300 slot python3 src/renderer/lightprep.py; SLOT_MEM=3300 slot python3 src/renderer/decks.py; touch $T/snap/COPIED $T/snap/READY;;
+ inputs) if [ "${1:-}" = new ]; then mkdir -p $T; python3 src/renderer/snapshot.py; SLOT_MEM=3300 slot python3 src/renderer/lightprep.py; SLOT_MEM=3300 slot python3 src/renderer/decks.py; touch $T/snap/COPIED $T/snap/READY; else bash src/renderer/unpacked.sh; fi;;
  tile) s=$1; shift; mkdir -p ${OUT:=$R/out/tiles/city/${s##*_}}; python3 - "$s" "$T/one_$$.json" "$OUT" "$@" <<'P'
 import json, sys; sys.path.insert(0, 'src/renderer'); import part
 s = part.make(sys.argv[1], sys.argv[2], [tuple(map(int, t.split('_'))) for t in sys.argv[4:]], sys.argv[3])

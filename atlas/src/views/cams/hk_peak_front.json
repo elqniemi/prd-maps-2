@@ -36,5 +36,6 @@
  "photocoarse": 1.6,
  "fineleaves": 1150,
  "neartrees": 1150,
- "ambient": 1.6
+ "ambient": 1.6,
+ "accentcol": 1
 }

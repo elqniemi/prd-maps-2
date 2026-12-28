@@ -138,23 +138,27 @@ def f(M,c):
     M.box(*D[mid][:2],20,14,z[mid]+0,z[mid]+4.5,'#e7eaea',np.degrees(np.arctan2(ax[1],ax[0])),0) if False else None
 @model('gz_tianhe_stadium','天河体育中心体育场','Tianhe Stadium',['7869902a'],q=1,src='OSM footprint; 54,856 seats, cantilevered ring roof',view=0)
 def f(M,c): bowl(M,c,H=31,roof='#dfe3e6',seat=('#c8443a','#d8b23c','#3f7fb8'),front=.30,pitch=True,ribs=48)
-def bowl(M,c,H=30,roof='#e6e8e9',seat=('#3f7fb8',),front=.35,pitch=True,ribs=40,wave=0,ext='#d9dbda',rcov=.55,g=None,out=1.):
-    g=g or c.g[0]; o=resample(np.array(g.exterior.coords),96); inn=np.array(max(g.interiors,key=lambda q:Polygon(q).area).coords); i=resample(inn,96); ce=i.mean(0)
-    k=np.argmin(((i[None]-o[0])**2).sum(-1)); i=np.roll(i,-int(np.argmin([((o-np.roll(i,-q,0))**2).sum() for q in range(96)])),0)
+def bowl(M,c,H=30,roof='#e6e8e9',seat=('#3f7fb8',),front=.35,pitch=True,ribs=40,wave=0,ext='#d9dbda',rcov=.55,g=None,out=1.,rings=None,pa=None):
+    """96 columns between outer and inner edge; rings = (outer, inner, columns per panel, start index) gives both edges ready made"""
+    g=g or c.g[0]; N,K,s0=96,1,0
+    if rings: o,i,K,s0=rings; N=len(o); ce=i.mean(0)
+    else:
+        o=resample(np.array(g.exterior.coords),96); inn=np.array(max(g.interiors,key=lambda q:Polygon(q).area).coords); i=resample(inn,96); ce=i.mean(0)
+        k=np.argmin(((i[None]-o[0])**2).sum(-1)); i=np.roll(i,-int(np.argmin([((o-np.roll(i,-q,0))**2).sum() for q in range(96)])),0)
     f=lambda s:i+(o-i)*s
-    zw=H+wave*np.cos(2*np.linspace(0,2*np.pi,96)+0)
+    zw=H+wave*np.cos(2*(np.linspace(0,2*np.pi,96) if rings is None else (np.arange(N)-s0)*2*np.pi/N))
     # facade with ribs
-    cc=np.where((np.arange(96)%2==0)[:,None],rgb(ext),rgb('#8c9ba3')); lev=[(1.,0),(1.,H*.35),(1.+.02*out,H*.7),(1.,1.)]
-    M.skin(np.stack([np.c_[f(1.),np.zeros(96)],np.c_[f(1.),zw*.42],np.c_[f(1.03),zw*.80],np.c_[f(1.),zw]]),np.broadcast_to(cc,(3,96,3)),0)
+    cc=np.where((np.arange(N)//K%2==0)[:,None],rgb(ext),rgb('#8c9ba3')); lev=[(1.,0),(1.,H*.35),(1.+.02*out,H*.7),(1.,1.)]
+    M.skin(np.stack([np.c_[f(1.),np.zeros(N)],np.c_[f(1.),zw*.42],np.c_[f(1.03),zw*.80],np.c_[f(1.),zw]]),np.broadcast_to(cc,(3,N,3)),0)
     # seating bowl in tiers
-    sc=[rgb(q) for q in seat]; S=np.linspace(front*0-.12,.92,17); zz=1.2+(H*.84)*np.linspace(0,1,17)**1.35; C=np.zeros((16,96,3))
+    sc=[rgb(q) for q in seat]; S=np.linspace(front*0-.12,.92,17); zz=1.2+(H*.84)*np.linspace(0,1,17)**1.35; C=np.zeros((16,N,3))
     for a in range(16): C[a]=sc[min(len(sc)-1,a*len(sc)//16)]; 
-    C[:,::8]=rgb('#c9cbca'); C[7]=rgb('#b9bcbc'); R=np.stack([np.c_[f(s),np.full(96,z)] for s,z in zip(S,zz)]); M.skin(R,C,0,flip=True)
+    C[:,np.arange(N)//K%8==0]=rgb('#c9cbca'); C[7]=rgb('#b9bcbc'); R=np.stack([np.c_[f(s),np.full(N,z)] for s,z in zip(S,zz)]); M.skin(R,C,0,flip=True)
     # ring roof
-    a=1-rcov; t=np.linspace(1.03,a,6); z=[zw,zw+3.2,zw+4.2,zw+4.,zw+3.2,zw+2.]; RR=np.stack([np.c_[f(s),q] for s,q in zip(t,z)]); rc=np.broadcast_to(np.where((np.arange(96)%4==0)[:,None],rgb(roof)*.86,rgb(roof)),(5,96,3)); M.skin(RR,rc,METAL); M.skin(RR-[0,0,.9],'#aab0b3',METAL,flip=True); M.skin(np.stack([RR[-1]-[0,0,.9],RR[-1]]),'#f2f3f3',METAL,flip=False)
-    if pitch: sport(M,f(-.12),1.)
-def sport(M,ring,z=.6,track=True):
-    ce,a,b,t=loc(ring); M.cap(ring,z,'#b9604d' if track else '#79a35a'); 
+    a=1-rcov; t=np.linspace(1.03,a,6); z=[zw,zw+3.2,zw+4.2,zw+4.,zw+3.2,zw+2.]; RR=np.stack([np.c_[f(s),q] for s,q in zip(t,z)]); rc=np.broadcast_to(np.where((np.arange(N)//K%4==0)[:,None],rgb(roof)*.86,rgb(roof)),(5,N,3)); M.skin(RR,rc,METAL); M.skin(RR-[0,0,.9],'#aab0b3',METAL,flip=True); M.skin(np.stack([RR[-1]-[0,0,.9],RR[-1]]),'#f2f3f3',METAL,flip=False)
+    if pitch: sport(M,f(-.12),1.,t=pa)
+def sport(M,ring,z=.6,track=True,t=None):
+    ce,a,b,t_=loc(ring); t=t_ if t is None else t; M.cap(ring,z,'#b9604d' if track else '#79a35a'); 
     L,W=(min(a*.62,105),min(b*.62,68)); 
     if track: M.poly(shapely.transform(Polygon(np.r_[ellipse(W/2+2,W/2+2,24,t0=-np.pi/2)[:13]+[L/2-14,0],ellipse(W/2+2,W/2+2,24,t0=np.pi/2)[:13]-[L/2-14,0]]).buffer(1),lambda p:rot(p,t)+ce),z+.08,'#7aa65c',FOLIAGE)
     for k in range(10): x=-L/2+L*(k+.5)/10; M.cap(rot(rect(L/10,W,x),t)+ce,z+.16,'#5f9a49' if k%2 else '#6fab55',FOLIAGE)

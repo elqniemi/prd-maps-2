@@ -41,7 +41,7 @@ Times on 4 cores. Every step can be stopped and started again. `src/common/slot.
 | step | command | time | disk |
 |---|---|---|---|
 | programs | `./atlas.sh build` | 5-15 min | 1 GB |
-| freeze the inputs, prepare lamps, signs and pier decks | `SNAP_LINK=1 ./atlas.sh inputs` (without `SNAP_LINK=1`: copies) | 5 min | 0.5 GB (copies 6 GB) |
+| freeze the inputs (lamps, signs and pier decks are packed ready) and check them | `SNAP_LINK=1 ./atlas.sh inputs` (without `SNAP_LINK=1`: copies) | under 1 min | 0.3 GB (copies 6 GB) |
 | single map tile | `./atlas.sh tile hk-harbour_base 268_182` | 1 min | small |
 | tiles of a city sheet | `./atlas.sh tiles hk-harbour` | 25-75 min | 9 GB prepared inputs, 0.3-1.5 GB tiles |
 | tiles of the overview | `./atlas.sh tiles overview` | 1.5 h | 1 GB |
@@ -55,7 +55,7 @@ Sheets: `hk-harbour shenzhen guangzhou macau foshan dongguan hk-shatin hk-tuenmu
 
 The finished sheets were drawn over two days while the data were still being corrected, so new tiles can differ slightly from the finished pictures where a layer was changed later.
 
-Repeat `inputs` after every change of the data, before new tiles.
+After a change of the data run `SNAP_LINK=1 ./atlas.sh inputs new` before new tiles. It prepares lamps, signs and pier decks again; some lamps then stand in other places than in the delivered maps.
 
 Rail heights were corrected twice while the sheets were being drawn. `data/derived` holds the final state of 27 December 2026, 02:51 UTC.
 

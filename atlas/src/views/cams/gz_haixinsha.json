@@ -51,5 +51,139 @@
   0.058,
   0.068
  ],
- "neartrees": 1100
+ "neartrees": 1100,
+ "noscreens": 1,
+ "addwater": [
+  [
+   [
+    113.327281,
+    23.105681
+   ],
+   [
+    113.327216,
+    23.105945
+   ],
+   [
+    113.327227,
+    23.105957
+   ],
+   [
+    113.327931,
+    23.10617
+   ],
+   [
+    113.327999,
+    23.10617
+   ],
+   [
+    113.32806,
+    23.106142
+   ],
+   [
+    113.328104,
+    23.106085
+   ],
+   [
+    113.328111,
+    23.106056
+   ],
+   [
+    113.328111,
+    23.105993
+   ],
+   [
+    113.328081,
+    23.105937
+   ],
+   [
+    113.328025,
+    23.105901
+   ],
+   [
+    113.327315,
+    23.105676
+   ],
+   [
+    113.327281,
+    23.105681
+   ]
+  ]
+ ],
+ "nosign": [
+  "^广州瑰丽酒店"
+ ],
+ "modelgain": {
+  "gz_agile_center": 0.5,
+  "gz_banghua": 0.5,
+  "gz_bank_of_guangzhou": 0.5,
+  "gz_canton_tower": 0.5,
+  "gz_childrens_palace": 0.5,
+  "gz_chuangju": 0.5,
+  "gz_chuangzhan": 0.5,
+  "gz_ctf": 0.5,
+  "gz_customs": 0.5,
+  "gz_devcenter": 0.5,
+  "gz_evergrande_center": 0.5,
+  "gz_fengxing": 0.5,
+  "gz_foreign_trade": 0.5,
+  "gz_fortune_century": 0.5,
+  "gz_gac": 0.5,
+  "gz_gaosheng": 0.5,
+  "gz_gaozhi": 0.5,
+  "gz_gf_securities": 0.5,
+  "gz_global_city_square": 0.5,
+  "gz_goldlion": 0.5,
+  "gz_grand_hyatt": 0.5,
+  "gz_grandview": 0.5,
+  "gz_gtland_autumn": 0.5,
+  "gz_gtland_spring": 0.5,
+  "gz_gtland_summer": 0.5,
+  "gz_gtland_winter": 0.5,
+  "gz_gwm": 0.5,
+  "gz_ifc": 0.07,
+  "gz_ifp": 0.5,
+  "gz_igc": 0.5,
+  "gz_jiayu_center": 0.5,
+  "gz_kaihua": 0.5,
+  "gz_leatop": 0.5,
+  "gz_library": 0.17,
+  "gz_lifung": 0.5,
+  "gz_museum": 0.065,
+  "gz_museum_of_art": 0.5,
+  "gz_onelink": 0.5,
+  "gz_opera_house": 0.5,
+  "gz_pearl_river_tower": 0.5,
+  "gz_picc": 0.5,
+  "gz_pinnacle": 0.5,
+  "gz_poly_center": 0.5,
+  "gz_poly_vdo": 0.5,
+  "gz_quanqiutong": 0.5,
+  "gz_rf_46f": 0.5,
+  "gz_rf_center": 0.5,
+  "gz_rf_new": 0.5,
+  "gz_rf_yingkai": 0.5,
+  "gz_rf_yinglong": 0.5,
+  "gz_rf_yingtong": 0.5,
+  "gz_rf_yingxin": 0.5,
+  "gz_taikoo_hui": 0.5,
+  "gz_telecom_tianhe": 0.5,
+  "gz_tianhe_city": 0.5,
+  "gz_tianhe_gym": 0.5,
+  "gz_tianhe_natatorium": 0.5,
+  "gz_tianhe_stadium": 0.5,
+  "gz_tianlun": 0.5,
+  "gz_tianying_east": 0.5,
+  "gz_tianying_west": 0.5,
+  "gz_victory_east": 0.5,
+  "gz_w_hotel": 0.5,
+  "gz_xinghai_hall": 0.5,
+  "gz_yuexiu_financial": 0.5,
+  "gz_zhonghe": 0.5,
+  "gz_zhongjing_a": 0.5,
+  "gz_zhukong": 0.5,
+  "gz_znt_lens": 0.5,
+  "gz_znt_south_tower": 0.5,
+  "*": 0.7
+ },
+ "plantdark": 1
 }

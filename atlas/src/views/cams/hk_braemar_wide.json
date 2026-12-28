@@ -187,9 +187,5 @@
   ]
  ],
  "ports": 0,
- "lwall_plain": [
-  1.1,
-  0.66,
-  0.38
- ]
+ "accentcol": 1
 }

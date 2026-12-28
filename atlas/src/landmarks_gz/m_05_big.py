@@ -109,7 +109,13 @@ def f(M,c):
     for s in(-1,1): M.box(*T_(s*98,0),16,120,6,17,'#ded7c6',t,0,'#bfc3b6')
 @model('gz_utown_stadium','大学城中心体育场','University Town Central Stadium',['52fa2577'],q=1,src='OSM footprint; 39,346 seats, 2007; canopy height estimated',view=0)
 def f(M,c):
-    g=c.g[0]; g=Polygon(g.exterior,[max(g.interiors,key=lambda q:Polygon(q).area)]); bowl(M,c,H=30,g=Polygon(g.exterior.simplify(1.),[g.interiors[0].simplify(4)]),roof='#eef0f0',seat=('#4a8f5a','#d9c04a','#4a8f5a'),wave=5,rcov=.45)
+    """two crescent stands (west one larger, tips north and south). The mapped edge is a saw of about 40 teeth, 4 to 8 m deep; drawn as the smooth line through their middle, same area"""
+    g=c.g[0]; inn=Polygon(max(g.interiors,key=lambda q:Polygon(q).area)); inn=inn.buffer(-14).buffer(14); q=resample(np.array(inn.exterior.coords),720); F=np.fft.fft(q[:,0]+1j*q[:,1]); k=np.fft.fftfreq(720,1/720); F*=np.exp(-(k/9)**2); q=np.fft.ifft(F); inn=Polygon(np.c_[q.real,q.imag]); ce=np.array(inn.centroid.coords[0]); r=ccw(np.array(g.exterior.coords))-ce; h=np.diff(np.hypot(*np.vstack([r,r[:1]]).T)); r=np.roll(r,-int(np.argmin(h))-1,0); n0=int(np.argmax(np.diff(np.hypot(*r.T))))+1; arcs=(r[:n0],r[n0:]); A=[]      # the two radial cuts at the tips are the largest steps in radius
+    for q in arcs:                                                          # east, west: r(angle) as one smooth curve; the straight radial cuts between them stay
+        w=np.array(LineString(q).segmentize(.25).coords); t=np.unwrap(np.arctan2(w[:,1],w[:,0])); p=np.polynomial.Polynomial.fit(t,np.hypot(*w.T),8); d=np.linspace(t[0],t[-1],2000); A.append((d,p(d)))
+    A[1]=(A[1][0]+2*np.pi*round((A[0][0][-1]-A[1][0][0])/(2*np.pi)),A[1][1]); mN=(A[0][0][-1]+A[1][0][0])/2; mS=(A[1][0][-1]+A[0][0][0]+2*np.pi)/2; E_=((mS-2*np.pi,mN),(mN,mS)); L=[np.r_[0,np.cumsum(np.hypot(np.diff(q*np.cos(d)),np.diff(q*np.sin(d))))] for d,q in A]; K=4; n=[K*8*round(96/8*l[-1]/(L[0][-1]+L[1][-1])) for l in L]; o,T_=[],[]
+    for (d,q),l,k,(m0,m1) in zip(A,L,n,E_): s=np.linspace(0,l[-1],k); a=np.interp(s,l,d); o.append(ce+np.c_[np.cos(a),np.sin(a)]*np.interp(s,l,q)[:,None]); T_.append(m0+(a-d[0])/(d[-1]-d[0])*(m1-m0))
+    o=np.vstack(o); T_=np.concatenate(T_); U=np.c_[np.cos(T_),np.sin(T_)]; b=inn.boundary; i=np.array([max(np.hypot(*(np.array(z.coords[0])-ce)) for z in getattr(x,'geoms',[x])) for x in (b.intersection(LineString([ce,ce+u*300])) for u in U)]); s0=np.argmin(((o-np.array(c.g[0].exterior.coords)[0])**2).sum(1)); bowl(M,c,H=30,g=g,roof='#eef0f0',seat=('#4a8f5a','#d9c04a','#4a8f5a'),wave=5,rcov=.45,rings=(o,ce+U*i[:,None],K,s0),pa=89.3)   # pa: axis of the mapped pitch
 @model('gz_science_center','广东科学中心','Guangdong Science Center',['cf47ad36'],q=1,src='OSM footprint: kapok flower / aircraft-carrier shape, c. 64 m; roof heights estimated',view=20)
 def f(M,c):
     g=c.g[0].simplify(.8); b=g.boundary; o=np.array(g.representative_point().coords[0]); o=np.array([30.,10.]) if g.contains(Point(30,10)) else o
@@ -117,9 +123,9 @@ def f(M,c):
     shell(M,g,zf,20,9,9,cf=lambda i,j,p:('#7fa9bb',GLASS) if (i%6==5) else ('#cdd5d9' if i%2 else '#d9dfe2',METAL),o=o,th=2.); walls(M,g,zf,2.5,c='#6f8f9e',bay=9)
 @model('gz_asian_games_gym','亚运城综合体育馆','Asian Games Town Gymnasium',['b35da28d'],q=1,src='OSM footprint; 2010, ribbon-like stainless roof, 34 m (GDAD)',view=20)
 def f(M,c):
-    g=c.g[0].simplify(.8); b=g.boundary
+    g0=c.g[0]; g=curved(g0,straight=30.,corner=42.); b=g.boundary
     def zf(p): e=shapely.distance(shapely.points(p[...,0],p[...,1]),b); return 11+19*np.sqrt(np.clip(e/46,0,1))+3*np.sin(p[...,0]/40+p[...,1]/60)
-    shell(M,g,zf,25,10,10,cf=lambda i,j,p:('#9ab8c6',GLASS) if (j%9==8) else ('#dfe3e5' if (i//2)%2 else '#cbd3d7',METAL),o=(0,0),th=2.); walls(M,g,zf,4.,c='#6f8f9e',bay=8)
+    zf=eased(g,zf); shell_fine(M,g,g0,zf,25,10,10,lambda i,j,p:('#9ab8c6',GLASS) if (j%9==8) else ('#dfe3e5' if (i//2)%2 else '#cbd3d7',METAL),o=(0,0),th=2.); walls_fine(M,g,zf,4.,c='#6f8f9e',bay=8)
 @model('gz_guangzhou_gymnasium','广州体育馆','Guangzhou Gymnasium',['a8ea0aa7'],q=1,src='OSM footprint (three shells); 2001, Paul Andreu, translucent roofs like carambola slices',view=300)
 def f(M,c):
     g=c.g[0]; ps=list(getattr(g,'geoms',[g]))

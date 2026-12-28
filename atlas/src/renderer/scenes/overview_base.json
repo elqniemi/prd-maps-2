@@ -36,7 +36,10 @@
   "light": [
    "day",
    "night"
-  ]
+  ],
+  "untint": false,
+  "slope_cls": 5,
+  "soft_depth": false
  },
  "data": {
   "dir": "/home/user/prd-atlas/data/tmp_renderer/snap/derived",

@@ -291,6 +291,60 @@ def walls(M,g,zf,inset=4.,z0=0.,c='#7f9dab',c2='#d4dadb',bay=8.,m=GLASS,drop=1.6
             q=ccw(np.array(r.segmentize(bay).coords)[:-1]); inner=Polygon(q).area<Polygon(s.exterior).area*.999; n=len(q); C=np.where((np.arange(n)%2==0)[:,None],rgb(c),rgb(c)*1.1)[None]; zt=zf(q)-drop; zm=z0+(zt-z0)*.72
             M.skin(np.stack([np.c_[q,np.full(n,z0)],np.c_[q,zm-.0]]),C,m,flip=inner); M.skin(np.stack([np.c_[q,zm],np.c_[q,zm+1.2]]),c2,0,flip=inner); M.skin(np.stack([np.c_[q,zm+1.2],np.c_[q,zt]]),C,m,flip=inner)
 
+def curve(ring,step=2.5,corner=35.,straight=45.):
+    """smooth curve through the mapped vertices of a ring, evenly divided: corners turning more than `corner` degrees and edges longer than `straight` m stay as mapped"""
+    r=ccw(ring); n=len(r); d=np.roll(r,-1,0)-r; l=np.hypot(*d.T); d=d/l[:,None]; p=np.roll(d,1,0); lp=np.roll(l,1); turn=np.degrees(np.arctan2(p[:,0]*d[:,1]-p[:,1]*d[:,0],(p*d).sum(1))); co=np.abs(turn)>corner; st=l>straight; sp=np.roll(st,1)
+    t=p*l[:,None]+d*lp[:,None]; t=np.where((st&~sp)[:,None],d,np.where((sp&~st)[:,None],p,t)); t/=np.hypot(*t.T)[:,None]; out=[]
+    for i in range(n):
+        j=(i+1)%n; m=max(1,int(np.ceil(l[i]/step))); u=np.arange(m)[:,None]/m; mir=lambda v,e:(1+2*(e@v))*e-v         # end tangent at a corner: between chord and circular arc
+        if st[i] or (co[i] and co[j]): out.append(r[i]+(r[j]-r[i])*u); continue
+        a=t[i] if not co[i] else mir(t[j],d[i]); b=t[j] if not co[j] else mir(t[i],d[i]); a,b=a/np.hypot(*a),b/np.hypot(*b); k=1/max(.5,(1+a@b)/2)**.5; a,b=a*l[i]*k,b*l[i]*k
+        out.append((2*u**3-3*u**2+1)*r[i]+(u**3-2*u**2+u)*a+(3*u**2-2*u**3)*r[j]+(u**3-u**2)*b)
+    return np.vstack(out)
+def curved(g,**k): return Polygon(curve(np.array(g.exterior.coords),**k),[curve(np.array(h.coords),**k) for h in g.interiors])
+def eased(g,zf,s=5.):
+    """height function without the crease over the middle line of the plan: smoothed (Gauss, s metres) away from the edge, exact at the edge, same highest point"""
+    from scipy import ndimage as nd
+    x0,y0,x1,y1=g.bounds; X,Y=np.meshgrid(np.arange(x0-2,x1+3),np.arange(y0-2,y1+3)); Q=np.stack([X,Y],-1); shapely.prepare(g); I=shapely.contains_xy(g,X,Y); Z=np.where(I,zf(Q),0.); w=nd.gaussian_filter(I*1.,s); S=np.where(w>1e-3,nd.gaussian_filter(Z,s)/np.maximum(w,1e-3),0); b=g.boundary; shapely.prepare(b)
+    def f(p): d=shapely.distance(shapely.points(p[...,0],p[...,1]),b); k=ease((d-3)/15); return zf(p)*(1-k)+k*nd.map_coordinates(S,[p[...,1]-y0+2,p[...,0]-x0+2],order=3,mode='nearest')
+    top=np.where(I,f(Q),-9e9); top,old=top.max(),Z.max()
+    def h(p): z=f(p); d=shapely.distance(shapely.points(p[...,0],p[...,1]),b); return z+(old-top)*ease((d-3)/15)
+    return h
+def split_edges(p,F,C,K,zf,tol=.1,it=6):
+    """halve every edge (also longest edges of a triangle whose middle is off) that leaves the surface by more than tol metres, measured across the face; neighbours share the new points, so no gaps open"""
+    u,i=np.unique(np.round(p,3),axis=0,return_inverse=True); p=u; F=i.reshape(-1)[F]; k=(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,2]!=F[:,0]); F,C,K=F[k],C[k],K[k]; z=zf(p)
+    for _ in range(it):
+        E=np.sort(np.stack([F,np.roll(F,-1,1)],-1),-1); e,j=np.unique(E.reshape(-1,2),axis=0,return_inverse=True); j=j.reshape(-1,3); t=np.c_[p,z][F]; n=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); nz=np.abs(n[:,2])/np.maximum(np.linalg.norm(n,axis=1),1e-9); f=np.ones(len(e)); np.minimum.at(f,j.ravel(),np.repeat(np.maximum(nz,.05),3)); f=np.where(np.isfinite(f),f,1); m=(p[e[:,0]]+p[e[:,1]])/2; l=np.hypot(*(p[e[:,0]]-p[e[:,1]]).T); mk=(np.abs(zf(m)-(z[e[:,0]]+z[e[:,1]])/2)*f>tol)&(l>.15)
+        ce=t.mean(1); bad=(np.abs(zf(ce[:,:2])-ce[:,2])*nz>tol); mk[j[np.arange(len(F)),l[j].argmax(1)][bad]]=True; mk&=l>.15
+        if not mk.any(): break
+        new=np.full(len(e),-1); new[mk]=len(p)+np.arange(mk.sum()); p=np.vstack([p,m[mk]]); z=np.r_[z,zf(m[mk])]; h=new[j]; nm=(h>=0).sum(1); out=[(F[nm==0],np.flatnonzero(nm==0))]
+        for a in range(3):
+            b,c=(a+1)%3,(a+2)%3; q=np.flatnonzero((nm==1)&(h[:,a]>=0)); out+=[(np.c_[F[q,a],h[q,a],F[q,c]],q),(np.c_[h[q,a],F[q,b],F[q,c]],q)]
+            q=np.flatnonzero((nm==2)&(h[:,c]<0)); out+=[(np.c_[h[q,a],F[q,b],h[q,b]],q),(np.c_[F[q,a],h[q,a],h[q,b]],q),(np.c_[F[q,a],h[q,b],F[q,c]],q)]
+        q=np.flatnonzero(nm==3); out+=[(np.c_[F[q,0],h[q,0],h[q,2]],q),(np.c_[h[q,0],F[q,1],h[q,1]],q),(np.c_[h[q,2],h[q,1],F[q,2]],q),(np.c_[h[q,0],h[q,1],h[q,2]],q)]; q=np.concatenate([b for _a,b in out]); F=np.vstack([a for a,_b in out]); C,K=C[q],K[q]
+    return p,F,C,K,z
+def shell_fine(M,g,g0,zf,ang,du,dv,cf,th=1.6,edge='#f3f5f5',o=(0,0),sub=3,rings=(.3,.9,1.8,3.2,5.2,8.)):
+    """as shell(), same panels and colours (panel grid laid over g0), but every panel divided `sub` times and the steep edge into offset bands, all corners on the surface"""
+    o=np.asarray(o,float); x0,y0,_,_=shapely.transform(g0,lambda p:rot(p-o,-ang)).bounds; L=shapely.transform(g,lambda p:rot(p-o,-ang)); bx=L.bounds; W=lambda p:rot(p,ang)+o; a,b=du/sub,dv/sub; I=np.arange(np.floor((bx[0]-x0)/a),np.ceil((bx[2]-x0)/a)); J=np.arange(np.floor((bx[1]-y0)/b),np.ceil((bx[3]-y0)/b)); i,j=(q.ravel() for q in np.meshgrid(I,J)); B=shapely.box(x0+i*a,y0+j*b,x0+(i+1)*a,y0+(j+1)*b); off_=[L]+[L.buffer(-r) for r in rings]+[None]; V,F,C,K=[],[],[],[]; n=0; import mapbox_earcut as me
+    for q0,q1 in zip(off_[:-1],off_[1:]):
+        band=q0 if q1 is None else q0.difference(q1)
+        if band.is_empty: continue
+        shapely.prepare(band); k=np.flatnonzero(shapely.intersects(band,B)); full=shapely.contains(band,B[k]); P=np.where(full,B[k],shapely.intersection(B[k],band))
+        for e,s in zip(k,P):
+            for s in getattr(s,'geoms',[s]):
+                if s.geom_type!='Polygon' or s.area<1e-3: continue
+                rs=[np.array(r.coords)[:-1] for r in [s.exterior,*s.interiors]]; p=np.vstack(rs); f=me.triangulate_float64(p,np.cumsum([len(r) for r in rs]).astype(np.uint32)).reshape(-1,3).astype(int); q=p[f]; e1,e2=q[:,1]-q[:,0],q[:,2]-q[:,0]; f=np.where((e1[:,0]*e2[:,1]-e1[:,1]*e2[:,0]<0)[:,None],f[:,::-1],f); c,mm=cf(max(0,int(i[e]//sub)),max(0,int(j[e]//sub)),None); V.append(p); F.append(f+n); n+=len(p); C+=[rgb(c)]*len(f); K+=[mm]*len(f)
+    p,F,C,K,z=split_edges(W(np.vstack(V)),np.vstack(F),np.array(C),np.array(K),zf); M.add(np.c_[p,z],F,C,K,np.full((len(F),3),-1.))          # -1: roof surface, not lit by the wall wash of night.py
+    for r in [g.exterior,*g.interiors]: r_=ccw(np.array(r.coords)[:-1]); z=zf(r_); M.skin(np.stack([np.c_[r_,z-th],np.c_[r_,z]]),edge,METAL,flip=r is not g.exterior and Polygon(r).area<Polygon(g.exterior).area*.999)
+def walls_fine(M,g,zf,inset=4.,z0=0.,c='#7f9dab',c2='#d4dadb',bay=8.,m=GLASS,drop=1.6,step=2.5):
+    """as walls(), bays of equal width counted along the curve"""
+    h=g.buffer(-inset,join_style=2)
+    for s in getattr(h,'geoms',[h]):
+        if s.is_empty: continue
+        for r in [s.exterior,*s.interiors]:
+            q=ccw(np.array(r.simplify(.02).coords)[:-1]); inner=Polygon(q).area<Polygon(s.exterior).area*.999; d=np.r_[0,np.cumsum(np.hypot(*(np.roll(q,-1,0)-q).T))]; nb=max(2,2*round(d[-1]/bay/1.7*1.0)); w=d[-1]/nb; t=np.unique(np.round(np.r_[d[:-1],np.arange(nb)*w],3)); t=t[np.r_[True,np.diff(t)>.05]]; x=np.vstack([q,q[:1]]); q=np.c_[np.interp(t,d,x[:,0]),np.interp(t,d,x[:,1])]; n=len(q); C=np.where((((t+.03)//w).astype(int)%2==0)[:,None],rgb(c),rgb(c)*1.1)[None]; zt=zf(q)-drop; zm=z0+(zt-z0)*.72
+            M.skin(np.stack([np.c_[q,np.full(n,z0)],np.c_[q,zm]]),C,m,flip=inner); M.skin(np.stack([np.c_[q,zm],np.c_[q,zm+1.2]]),c2,0,flip=inner); M.skin(np.stack([np.c_[q,zm+1.2],np.c_[q,zt]]),C,m,flip=inner)
+
 # ---------------------------------------------------------------- registry
 REG={}
 def model(slug,zh,en,ids=(),lon=None,lat=None,q=1,src='',height=None,view=None,zref='ground',auto=True,parts=()):

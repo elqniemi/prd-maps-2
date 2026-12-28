@@ -11,6 +11,6 @@ for i in range(5):
     runs = [[r, max(p, c0), min(q, c1)] for r, p, q in w["runs"] if max(p, c0) <= min(q, c1)]; T["grids"][n] = dict(w, runs=runs, tiles=sum(q - p + 1 for _, p, q in runs))
     own[n] = {(c, r) for r, p, q in runs for c in range(p, q + 1)}; print(n, "u %.0f … %.0f km," % (a / 1000, b / 1000), "columns", c0, "to", c1, "-", len(own[n]), "tiles")
     for x in ("base", "cut"):
-        d = json.load(open(O + f"wall_{x}.json")); d["out"].update(tiles=O + "tiles_wall.json", set=[n]); json.dump(d, open(O + f"{n}_{x}.json", "w"), indent=1)
+        d = json.load(open(O + f"wall_{x}.json")); d["out"].update(tiles=O + "tiles_wall.json", set=[n]); d["look"].update({3: {"slope_cls": 5}, 1: {}}.get(i, {"pitch": True})); json.dump(d, open(O + f"{n}_{x}.json", "w"), indent=1)
 json.dump(T, open(O + "tiles_wall.json", "w")); l = [own[f"wall_s{i}"] for i in range(1, 6)]
 print("all", len(set().union(*l)), "of", sum(q - p + 1 for _, p, q in w["runs"]), "; shared:", [len(a & b) for a, b in zip(l, l[1:])], "columns", [sorted({c for c, _ in a & b}) for a, b in zip(l, l[1:])])

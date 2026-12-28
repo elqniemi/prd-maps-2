@@ -64,5 +64,6 @@
  "con_day": 1.2,
  "sun_time": "21 June 07:08 HKT",
  "air_day": 60000,
- "signcap": 0
+ "signcap": 0,
+ "accentcol": 1
 }

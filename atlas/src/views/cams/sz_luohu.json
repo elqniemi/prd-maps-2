@@ -59,5 +59,6 @@
  "neartrees": 900,
  "people": 2200,
  "parkcrowd": 0.55,
- "wind_night": 0.2
+ "wind_night": 0.2,
+ "noscreens": 1
 }
