@@ -2,7 +2,7 @@
 # setup.sh : prepares a Linux machine (Ubuntu 24.04 or Debian 13) for this project. Run it in the project folder after unpacking; it can be run again at any time.
 # setup.sh check : only shows what is there.   NOAPT=1 : no system packages (without root).   BROWSER=1 : also the browser for the viewer test and the schematic map.
 # Everything for Python goes into .venv in this folder, Rust into ~/.cargo.
-set -e; cd "$(dirname "$(readlink -f "$0")")"; R=$PWD; case $R in *[!A-Za-z0-9_./+-]*) echo "please use a folder without spaces or special characters"; exit 1;; esac
+set -e; export PIP_NO_CACHE_DIR=1; cd "$(dirname "$(readlink -f "$0")")"; R=$PWD; case $R in *[!A-Za-z0-9_./+-]*) echo "please use a folder without spaces or special characters"; exit 1;; esac
 APT="build-essential pkg-config curl git unzip rsync python3 python3-pip python3-venv osmium-tool poppler-utils fonts-noto-cjk fonts-noto-cjk-extra fonts-wqy-zenhei fonts-dejavu-core"
 show(){ echo "folder $R, $(nproc) cores, $(awk '/MemTotal/{print int($2/1048576+.5)}' /proc/meminfo) GB memory, $(df -BG --output=avail . | tail -1 | tr -d ' ') free"
  for c in gcc cargo pdftoppm osmium flock node; do printf '%-9s %s\n' $c "$(command -v $c || echo 'NOT THERE')"; done; printf '%-9s %s\n' python "$( (. .venv/bin/activate 2>/dev/null; python3 -V; command -v python3) | tr '\n' ' ')"

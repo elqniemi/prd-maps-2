@@ -101,7 +101,6 @@ new wall_s4_base.84
 new wall_s4_base.90
 new wall_s4_base.96
 new wall_s4_base.102
-old wall_s4_cut.0
 new wall_s4_cut.0
 new wall_s4_cut.6
 new wall_s4_cut.12
@@ -113,7 +112,6 @@ new wall_s4_cut.42
 new wall_s4_cut.48
 old wall_s3_base.24
 new wall_s3_base.24
-old wall_s3_base.0
 new wall_s3_base.0
 new wall_s3_base.6
 new wall_s3_base.12
@@ -130,12 +128,10 @@ new wall_s3_base.78
 new wall_s3_base.84
 new wall_s3_base.90
 new wall_s3_base.96
-old wall_s3_cut.0
 new wall_s3_cut.0
 new wall_s3_cut.6
 new wall_s3_cut.12
 new wall_s3_cut.18
-old wall_s2_base.0
 new wall_s2_base.0
 new wall_s2_base.6
 new wall_s2_base.12
@@ -157,16 +153,13 @@ new wall_s2_base.102
 new wall_s2_base.108
 new wall_s2_base.114
 new wall_s2_base.120
-old wall_s2_cut.0
 new wall_s2_cut.0
 new wall_s2_cut.6
 new wall_s2_cut.12
 new wall_s2_cut.18
 new wall_s2_cut.24
 new wall_s2_cut.30
-old wall_s5_base.0
 new wall_s5_base.0
-old wall_s1_base.0
 new wall_s1_base.0
 new wall_s1_base.6
 new wall_s1_base.12

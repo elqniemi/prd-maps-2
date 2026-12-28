@@ -1406,6 +1406,11 @@ if TT: np.concatenate(TT).tofile(OUT+'/tt.bin')
 CW_={(.17,.155,.125):6,(.045,.04,.03):7,(.4,.34,.26):6,(.24,.2,.145):6,(.06,.05,.036):7}; pm.l=[(*k_[:7],CW_[tuple(float(v_) for v_ in k_[3:6])]) if tuple(float(v_) for v_ in k_[3:6]) in CW_ and k_[7]==0 else k_ for k_ in pm.l]   # windows of buses, trams and trains get an inside
 pm.save(OUT+'/pm.bin'); 
 FT.close(); FI_.close()
+if 'capz' in V: # a mapped footbridge that would come up through the canopy above it ends just below the canopy: [lon, lat, radius, z]
+    t_=np.memmap(OUT+'/tri.bin','f4','r+').reshape(-1,3,3); q_=np.fromfile(OUT+'/tinfo.bin','u4')[:len(t_)]>>28
+    for a_ in V['capz']:
+        c_=np.ravel(ll2xy(*a_[:2]))-O[:2]; d_=np.hypot(t_[:,:,0]-c_[0],t_[:,:,1]-c_[1]).max(1); i_=np.nonzero((q_==0)&(d_<a_[2])&(t_[:,:,2].max(1)>a_[3])&(t_[:,:,2].max(1)<a_[3]+3))[0]; e_=np.asarray(t_[i_]); e_[:,:,2]=np.minimum(e_[:,:,2],a_[3]); t_[i_]=e_; log('footbridge faces kept below a canopy',len(i_))
+    t_.flush(); del t_
 sa,se=np.radians(V.get('sun',[232,42])); day=dict(sun=[float(np.sin(sa)*np.cos(se)),float(np.cos(sa)*np.cos(se)),float(np.sin(se))])
 json.dump(dict(bays=BAYS,**({'lwall':LWALL} if LWALL else {}),**({'woodpoly':[[float(v_) for v_ in np.array(ll2xy(*q_),float)-O[:2]] for q_ in V['woodpoly']]} if 'woodpoly' in V else {}),stamp=STAMP,format=2,cam=dict(p=[float(C[0]),float(C[1]),float(cz)],**CAMJ,w=W_,h=H_,cx=.5,cy=cyy),day=False,**day,wet=V.get('wet',0.),body=V.get('body',[.020,.034,.034] if region else [.050,.055,.042]),wind=V.get('wind',1.3 if region or O[1]<-20000 else .22),vis=V.get('vis',26000.),**{k_:V[k_] for k_ in('vis_day','clouds','clouds_night','dusk','wind_night') if k_ in V},wakes=WK,ambient=V.get('ambient',1.),glow=V.get('glow',1.),meshes=mj,atlas=dict(file='atlas.bin',w=AW,h=at.shape[0],c=1),tex=tex,ground=lev,dem=demj),open(OUT+'/scene.json','w'))
 log('walls of ventilation, power and pumping buildings',NUT[0],len(UTIL.g)); log('walls of theatres',NVE[0]); log('glass slivers made plain',NSL[0],'halves of rectangles set to one surface',NQU[0]); log('triangles',NTRI,'materials',len(pm.l),'boxes',sum(map(len,BX)))

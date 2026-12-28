@@ -13,7 +13,6 @@ State: 28 December 2026, 21:15 UTC. This file is updated after every finished vi
 | view | what is missing | state |
 |---|---|---|
 | mo_cotai | final day, night | camera done, scene being built |
-| hk_tst_promenade day | quay walls beyond 2,500 m (narrow band along the shore, x 1400-6400, y 1998-2027); the picture itself is final | not started |
 | sz_luohu | 2000 px preview with the last changes, final day, night | camera done |
 | hk_north_point | building models 11-SE-7A, 7D; preview; final day, night | camera done; 11-SE-2C and 7B done |
 | hk_sha_tin | building models 7-SE-6D, 6C, 11A; preview; final day, night | camera done |
@@ -42,13 +41,12 @@ All commands from `/home/user/prd-atlas`. NAME is the name of the view.
 5. Look at it at 100 %: `python3 src/views/tools/strips.py data/tmp_views/fin/NAME_day.png 700 1200`, then 1200 1700 and so on down to 3840; the same for the night. The strips stand in `data/tmp_views/check/strips.png`.
 6. In place with JPG and md5: `python3 src/views/tools/place.py NAME`.
 7. Contact sheet: `python3 src/views/sheet.py OUT.jpg 3 1200 out/views/final/*_day.png` (columns, width of one picture). Then delete `data/tmp_views/NAME_7680*`.
+8. The renderer keeps the skies it has computed in `/tmp/lumen_*.bin` (about 3 GB after ten views). Delete the old ones after every view: `find /tmp -maxdepth 1 -name 'lumen_*.bin' -mmin +60 -delete`. They are made again when needed.
 
 Samples: 12 looks per pixel by day, 24 at night, at least 12 at edges and thin parts (`--extra 8`). The renderer stops earlier where the noise is low, so the real mean is about 5 to 10. Exposure is found by the renderer for each picture and printed in `data/tmp_views/NAME_7680.log` (line `exposure`); a camera key `ev_night` shifts it. The other settings stand in the camera file and in `src/views/mood.py`; they are explained in docs/views.md.
 
-### Shore band of hk_tst_promenade (day)
-1. `src/views/tools/scene.sh hk_tst_promenade 7680`
-2. `LT=3 SLOT_MEM=2800 src/common/slot.sh python3 src/views/tools/shore.py hk_tst_promenade 7680 day 12 - 1400,1985,6400,2040` -> `out/views/final/hk_tst_promenade_day_p.png`. The exposure of the finished picture is found by comparison.
-3. Compare both at 100 %, then rename the `_p.png` over the finished one and write the JPG (quality 95, 4:4:4).
+### Shore band of hk_tst_promenade (day): done on 28 December
+How it was made, if it is ever needed again: scene as above; `src/views/tools/shore.py hk_tst_promenade 7680 day 12 - 1400,1985,6400,2040` through slot.sh (new pixels, `_p.png`); the same command with `MASK=1` in front (mask of the wall); `python3 src/views/tools/wall_only.py hk_tst_promenade day 5815 5873` (only the wall is taken over, `_w.png`), then rename and write the JPG. By night the gap cannot be seen, the night picture is unchanged.
 
 ### A repair after the trace
 Build the scene again (`src/lumen/build_scene.py` into a new folder, then swap it, so that the tiles stay) and trace only the tiles around the repair: `src/views/tools/retrace.sh NAME 7680 night 24 EXPOSURE "3_11,3_12"`. `src/views/tools/at_pixel.py NAME_7680 x,y` tells what stands in a pixel.

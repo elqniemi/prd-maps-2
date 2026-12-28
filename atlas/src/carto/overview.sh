@@ -3,6 +3,6 @@
 #   The day parts are named …_4xA0.pdf and the night parts …_panels.pdf, as delivered before
 H=$(cd "$(dirname "$0")" && pwd); D=$H/../../data/tmp_carto/overview.done; F=../../out/final/overview; cd $H; [ "$1" = help ] && { grep '^#' "$0"; exit; }; touch $D
 do1() { grep -qxF -- "$*" $D && return; echo "$*"; ./run.sh "$@" < /dev/null && echo "$*" >> $D || { echo "FAILED $*"; exit 1; }; }
-do1 grade.py prep overview
+python3 manifest.py overview; do1 grade.py prep overview
 for n in 0 1; do for e in "L 1" "R 1" "L 0" "R 0" "RX 1"; do set -- $e; do1 sheet.py jpg overview $1 $n $2 8000; do1 sheet.py whole overview $1 $n $2 300; done; done
 for n in 0 1; do for m in L R; do for p in A1 A2 B1 B2; do do1 sheet.py parts overview $m $n 1 $p; done; d=overview_${m}_planned_$([ $n = 1 ] && echo night || echo day); do1 merge.py $F/panels_$d 2000; [ $n = 0 ] && [ -e $F/${d}_panels.pdf ] && mv $F/${d}_panels.pdf $F/${d}_4xA0.pdf; done; done; echo DONE overview

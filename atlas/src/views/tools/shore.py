@@ -12,15 +12,18 @@ i=np.nonzero(I>>28==0)[0]; i=i[ok[I[i]&0xfffffff]]; q=np.asarray(T[i],float)-o; 
 old=Image.open((F+'_p.png') if os.environ.get('GOON') and os.path.exists(F+'_p.png') else F+'.png'); info={a:b for a,b in old.info.items() if a in('icc_profile','dpi')}; old=old.convert('RGB'); fw,fh=old.size; oy=int(round(H*(J.get('crop',0) or 0))); 
 cam=json.load(open(f'src/views/cams/{n}.json')); cr=cam.get('crop_'+li); oy=round(H*cr[0]) if cr else 0; px[...,1]-=oy
 M=Image.new('L',(fw,fh)); d=ImageDraw.Draw(M); hmax=0
-for a in px[(px[...,0].max(1)>0)&(px[...,0].min(1)<fw)&(px[...,1].max(1)>0)&(px[...,1].min(1)<fh)]: d.polygon([tuple(v) for v in a],fill=255); d.line([tuple(v) for v in a]+[tuple(a[0])],fill=255,width=2)
+for a in px[(px[...,0].max(1)>0)&(px[...,0].min(1)<fw)&(px[...,1].max(1)>0)&(px[...,1].min(1)<fh)]: d.polygon([tuple(v) for v in a],fill=255); (d.line([tuple(v) for v in a]+[tuple(a[0])],fill=255,width=2) if not os.environ.get('MASK') else 0)
 M=np.array(M)>0
 if BX:
     k=np.zeros_like(M)
     for a in BX: k[max(a[1],0):a[3],max(a[0],0):a[2]]=1
     M&=k
 print('wall pixels',M.sum()); up,dn=6,10; N=maximum_filter(M,size=(up+dn+1,9),origin=(-(dn-up)//2 if 0 else 0,0)); N|=np.roll(maximum_filter(M,size=(9,5)),8,0)
+np.save(KS+f'sh_{n}_{li}_wall.npy',np.packbits(M))   # for wall_only.py
+
 tl=sorted({((y+oy)//256,x//256) for y,x in zip(*np.nonzero(maximum_filter(N,15)[::4,::4]))} if 0 else {(int(y*4+oy)//256,int(x*4)//256) for y,x in zip(*np.nonzero(maximum_filter(N,25)[::4,::4]))}); print('tiles',len(tl)); open(KS+f'sh_{n}_{li}.txt','w').write(','.join(f'{a}_{b}' for a,b in tl))
 if spp=='0': sys.exit()
+if os.environ.get('MASK'): sys.exit()
 subprocess.run([B,'render',D,X,'--light',li,'--spp',spp,'--extra','8','--threads',os.environ.get('LT','1'),'--tiles',','.join(f'{a}_{b}' for a,b in tl)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 G=np.zeros((H//256+2,W//256+2),bool)
 for a,b in tl: G[a,b]=1

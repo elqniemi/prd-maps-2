@@ -2,7 +2,7 @@
 park.py out SHEET                the city tiles of a sheet that no other sheet uses; for the sheet `overview` all its tiles
 park.py out NAME C0 C1           the wall tiles of columns C0 to C1 (parkdir and wall lists: NAME = wall2, wall3 ...)
 park.py outdir NAME FOLDER       all files of a folder inside the project;   park.py outlist NAME FILE   the paths listed in FILE
-park.py in NAME                  brings everything back; a file that is there is never replaced
+park.py in NAME                  brings everything back; where a tile is there already or stands in two archives, the later time wins
 park.py pick NAME C0 C1 R0 R1 [REGEX]    brings back only the tiles of these columns and rows, e.g. REGEX 'base/'
 park.py need SECTION [list]      brings back the wall tiles that data/tmp_carto/need/wall.json names for a section
 Archives of about 600 MB. Before a tile is deleted here its archive is fetched again and compared with SHA-256 and names. Changed files stay."""
@@ -48,14 +48,14 @@ def back(k, want, dry=False):
             for x in T:
                 f = full(k, x.name)
                 if not x.isfile() or not want(os.path.relpath(f, A)): continue
-                if os.path.exists(f): h += 1; continue
+                if os.path.exists(f) and os.path.getmtime(f) > x.mtime-.001: h += 1; continue
                 n += 1
                 if dry: continue
                 os.makedirs(os.path.dirname(f), exist_ok=True)
                 with open(f+'.new', 'wb') as g, T.extractfile(x) as s:
                     while b := s.read(1 << 20): g.write(b)
                 os.utime(f+'.new', (x.mtime, x.mtime)); os.replace(f+'.new', f)
-        os.remove(t); print(r['name'], n, 'files', 'wanted' if dry else 'back', h, 'were here', flush=True)
+        os.remove(t); print(r['name'], n, 'files', 'wanted' if dry else 'back', h, 'stay, not older here', flush=True)
 def need(s, dry):
     N = json.load(open(A+'data/tmp_carto/need/wall.json'))[s]; g = lambda k: {tuple(map(int, x.split('_'))) for x in N.get(k, '').split()}
     W, NB, F = g('wall'), g('wall_night_neighbours'), g('wall_far'); FN = {(c+a, r+b) for c, r in F for a in (-1, 0, 1) for b in (-1, 0, 1)} | g('wall_far_night_neighbours')

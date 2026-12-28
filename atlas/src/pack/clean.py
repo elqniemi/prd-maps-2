@@ -19,8 +19,9 @@ def spec(s):
         o.append(l)
     return ''.join(o)
 def clean(name, data, mode='pack'):
-    if P is None: return data
     if not name.endswith(TEXT): return data
+    if P is None:      # an unpacked copy: configure.py has written its folder into the files, here the token comes back
+        r = open(A+'/.root').read().strip() if os.path.exists(A+'/.root') else ''; return data.replace(r.encode(), ROOT.encode()) if r else data
     s = data.decode('utf8', 'surrogateescape'); s0 = s
     if name == 'SPEC.md': s = spec(s)
     if name == 'docs/hktwin.md': s = s.replace('own project generated-hk-twin-game', f"own project generated-hk-twin-game ({P['twin_url']})", 1)

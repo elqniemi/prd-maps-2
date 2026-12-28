@@ -38,7 +38,10 @@
   "永利皇宮",
   "Pony & Plume",
   "巴黎甜品屋",
-  "Chatterbox"
+  "Chatterbox",
+  "摩珀斯",
+  "DFS City of Dreams",
+  "Le Buffet"
  ],
  "hide": [
   [
@@ -129,5 +132,13 @@
   206253,
   207132
  ],
- "roofposts": 1
+ "roofposts": 1,
+ "capz": [
+  [
+   113.562442,
+   22.143615,
+   11,
+   9.9
+  ]
+ ]
 }

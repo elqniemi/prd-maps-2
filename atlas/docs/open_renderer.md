@@ -8,18 +8,18 @@ The tool for everything here is `src/renderer/retile.py`. Its lists are in `src/
 
 ## State
 
-As of 28 December 2026, 21:13 UTC: 10 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
+As of 28 December 2026, 22:08 UTC: 59 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
 
 | folder | kind | tiles | drawn | of these compared | open groups |
 |---|---|---|---|---|---|
 | macau | base | 6 | 6 | 6 | none |
-| foshan | base | 23 | 4 | 4 | foshan_base.4 to foshan_base.20 (5 groups) |
-| foshan | cut | 7 | 0 | 0 | foshan_cut.0, foshan_cut.4 |
-| dongguan | base | 5 | 0 | 0 | dongguan_base.0, dongguan_base.4 |
+| foshan | base | 23 | 23 | 23 | none |
+| foshan | cut | 7 | 7 | 4 | none |
+| dongguan | base | 5 | 5 | 5 | none |
 | guangzhou | base | 14 | 0 | 0 | guangzhou_base.0, guangzhou_base.4, guangzhou_base.8, guangzhou_base.12 |
 | guangzhou | cut | 14 | 0 | 0 | guangzhou_cut.0, guangzhou_cut.4, guangzhou_cut.8, guangzhou_cut.12 |
-| shenzhen-xl | base | 9 | 0 | 0 | shenzhen-xl_base.0, shenzhen-xl_base.4, shenzhen-xl_base.8 |
-| shenzhen-xl | cut | 9 | 0 | 0 | shenzhen-xl_cut.0, shenzhen-xl_cut.4, shenzhen-xl_cut.8 |
+| shenzhen-xl | base | 9 | 9 | 9 | none |
+| shenzhen-xl | cut | 9 | 9 | 4 | none |
 | shenzhen | base | 53 | 0 | 0 | shenzhen_base.0 to shenzhen_base.52 (14 groups) |
 | shenzhen | cut | 53 | 0 | 0 | shenzhen_cut.0 to shenzhen_cut.52 (14 groups) |
 | wall_s4 | base | 105 | 0 | 0 | wall_s4_base.0 to wall_s4_base.102 (18 groups) |

@@ -1,6 +1,6 @@
 # Maps and viewer: what is open
 
-State 28 December, 21:20 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
+State 28 December, 21:40 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
 
 ## Why files are written once more
 
@@ -12,8 +12,8 @@ State 28 December, 21:20 UTC. Commands run from the project folder. `docs/carto.
 | Product | Files | State |
 |---|---|---|
 | Macau | 16 PDF, 8 pictures | final |
-| Tuen Mun | 16, 8 | being written |
-| Sha Tin | 16, 8 | open, new tiles in place |
+| Tuen Mun | 16 PDF, 8 pictures | final |
+| Sha Tin | 16 PDF, 8 pictures | final |
 | Foshan, Dongguan | 16, 8 each | open, waits for new tiles |
 | Extension (`shenzhen-xl`) | 16, 8 | open; the green roof tiles are in place, the others wait |
 | Guangzhou | 16, 8 | open, needs its parked tiles and the new ones |

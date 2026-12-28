@@ -12,8 +12,8 @@
 #   view NAME [WIDTH] [day|night|both]                one path-traced view              views WIDTH         all views
 #   viewer              the offline viewer                                              metro               the schematic map (PDF)
 #   data ground|rail    remakes this data layer from data/raw; the other layers: section 5 of RECONSTRUCT.md
-# THREADS = threads of the map renderer (4), LT = threads of the path tracer (4).
-R="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$R" || exit 1; T=$R/data/tmp_renderer; export THREADS=${THREADS:-4} LT=${LT:-4} STN_TMP=$R/data/work/stn PYTHONDONTWRITEBYTECODE=1
+# THREADS = threads of the map renderer, LT = threads of the path tracer; both: all cores.
+R="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$R" || exit 1; T=$R/data/tmp_renderer; export THREADS=${THREADS:-$(nproc)} LT=${LT:-$(nproc)} STN_TMP=$R/data/work/stn PYTHONDONTWRITEBYTECODE=1
 [ -f .root ] && [ "$(cat .root)" = "$R" ] || { echo "run python3 configure.py first"; exit 1; }
 CITY="hk-harbour shenzhen shenzhen-xl guangzhou macau foshan dongguan hk-shatin hk-tuenmun"; slot(){ bash src/common/slot.sh "$@"; }
 c=$1; shift; set -e

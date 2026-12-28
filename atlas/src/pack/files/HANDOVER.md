@@ -1,0 +1,153 @@
+# Handover: finishing the maps on another machine
+
+**Download first.** Every stored file is deleted 7 days after its upload. The first ones go on 3 January 2027, 04:23 UTC. The table "What is stored" shows the packages; `fetch.sh LINKS.tsv list` shows everything that your link list holds.
+
+This project draws maps of the Pearl River Delta (Hong Kong, Shenzhen, Guangzhou, Macau and the cities between) with every building, station cut-aways, day and night, and pictures of single places. This file says what is finished, what is open and with which commands to finish it. `RECONSTRUCT.md` explains the whole project and `docs/` every module. All products are for non-commercial use only, see `SOURCES.md`.
+
+## 1. What you need
+
+- Linux on x86-64, Ubuntu 24.04 or Debian 13. 16 GB memory is enough, 32 GB or more lets several jobs run at once. No graphics card.
+- Disk: 60 GB for the project without finished PDFs, 90 GB with all map tiles in place, 200 GB with all PDFs.
+- The link list `links.tsv`. Whoever has it can open every file, so do not pass it on and do not put it into git.
+
+## 2. Start
+
+```
+git clone <the repository> prd-maps-2
+bash prd-maps-2/atlas/src/handover/fetch.sh links.tsv --to /data/prd base      # packages and station plates, about 35 GB to load
+cd /data/prd
+./setup.sh                       # system packages, Rust, Python 3.13 in .venv, builds the three programs
+. .venv/bin/activate             # again in every new shell
+python3 src/handover/code.py ~/prd-maps-2        # shows programs that are newer in the repository; with --go it takes them over
+./atlas.sh inputs                # prepares the inputs of the map renderer and compares them with the delivered state
+./atlas.sh tile hk-harbour_base 268_182          # test: one map tile, about a minute
+```
+
+- Work in this folder, not in the clone: the programs in the clone carry neutral paths and do not run from there.
+- The folder may have any name without spaces. The path is written into the scripts by `configure.py`; `fetch.sh` and `setup.sh` call it. After moving the folder run `python3 configure.py` again.
+- `fetch.sh` can be stopped and started again. It checks size and SHA-256 of every file. More: `fetch.sh links.tsv tiles` (all map tiles), `tiles:guangzhou` (one group), `pdf`, `pictures`, `all`, `list`.
+- `python3 configure.py verify` compares every unpacked file with the lists in the packages.
+- `./setup.sh check` shows what is there and what is missing.
+
+### Speed
+- Heavy steps wait for a free place in `src/common/slot.sh`: one place for every 2 cores and 7 GB of memory. `SLOTS=6` sets another number.
+- `atlas.sh` uses all cores. `THREADS=8` (map tiles, station plates) and `LT=8` (views) set another number; for the scripts called directly set them yourself. One big drawing job with all cores is faster than several small ones. The steps for names and PDFs use one core each; there several sheets at the same time help.
+- The times below are for 4 shared cores. Drawing gets faster nearly in step with the number of cores (estimate, not measured on a larger machine).
+
+## 3. What is stored
+
+| file | content | needed for |
+|---|---|---|
+| `prd_atlas_assets.zip` | all data and models | everything |
+| `prd_handover_1_code.zip` | programs, documents, the schematic rail map | everything |
+| `prd_handover_2_tiles.zip` | map tiles that are not in the archives below; new tiles that are not yet in the maps | sheets, wall, overview |
+| `prd_handover_3_state.zip` | prepared inputs of the renderer, final name lists, finished pictures, earlier states | sheets, wall, overview |
+| `prd_handover_4_viewer.zip` | the offline viewer `out/viewer/index.html` | viewer |
+| `prd_handover_5_update.zip` | what changed after the other packages were made | everything, unpacked last |
+| `prd_atlas_complete.zip` | one ZIP with everything that belongs to the project, made after the last change (section 4 H); only there if the link list names it | instead of the packages 1, 4 and the plates: `fetch.sh links.tsv --to /data/prd complete` |
+| `prd_station_plates_*.zip` | 330 finished station maps (PDF) | nothing, a product |
+| `park_NAME_*.tar` | map tiles of one sheet or part of the wall | writing or changing this sheet |
+| `*.pdf`, `*.jpg`, `*.png` | finished products | nothing, products |
+
+Every package holds a list with the SHA-256 of its files (`MANIFEST*.tsv`). `fetch.sh` unpacks the packages in the order of this table; a later one replaces files of an earlier one, but not files that you have changed since.
+
+Tile archives: `hk-harbour`, `hk-shatin`, `hk-tuenmun`, `shenzhen` and `shenzhen-xl`, `guangzhou`, `foshan`, `dongguan`, `macau` and `mac2`, `overview`; wall: `wall2`, `wall3`, `wall4`, `wall5`, `wallrest`. The extended sheet of Shenzhen needs `shenzhen` and `shenzhen-xl`. Neighbouring sheets share tiles; those lie in `prd_handover_2_tiles.zip`.
+
+**Some tiles are stored twice, in an older and a newer version** (mostly in the wall archives, and in `macau` and `mac2`). `fetch.sh` and `park.py` follow one rule: the later time wins. The order of loading does not matter, and a tile that you have drawn yourself stays, because it is newer. If you unpack an archive by hand, use `tar --keep-newer-files -xf`.
+
+## 4. What is open
+
+The files that are stored now are complete and can be used. Open work replaces them with corrected ones. The three documents below were written by those who did the work and are the exact state:
+
+| part | document | what is missing |
+|---|---|---|
+| single map tiles drawn again | `docs/open_renderer.md` | pieces of road that were drawn as houses, grass roofs; 765 tiles |
+| sheets, wall, overview, viewer | `docs/open_carto.md` | corrected second names and the new tiles in the PDFs |
+| views | `docs/open_views.md` | the last views, by day and by night |
+
+<!-- OPEN POINTS: filled in by the owner of the project before the last package -->
+
+Order: tiles (A), then sheets (B), wall (C), overview (D), viewer (E). Views (F) do not depend on the others. The final archive (H) comes last.
+
+### A. Draw the changed map tiles
+About 3 hours with 2 threads (14 seconds a tile), 2 GB memory, 1 GB disk.
+```
+python3 src/renderer/retile.py state                          # what is open
+python3 src/renderer/retile.py run --threads 16 --no-old      # draws all of it; can be stopped and started again
+python3 src/renderer/retile.py table foshan dongguan guangzhou shenzhen shenzhen-xl     # tables of the files to take over; the other folders the same way
+```
+Check: `state` shows no open group. Look at some tiles in `data/tmp_renderer/newtiles/`: roads without boxes on them.
+
+### B. Write a city sheet anew
+16 PDFs and 8 pictures. 15 to 35 min on one core, 3.5 GB memory, 5 to 9 GB disk for the PDFs, 1 to 3 GB for the tiles.
+```
+bash src/handover/fetch.sh links.tsv tiles:foshan             # its tiles, see the names in section 3
+python3 src/carto/take.py foshan                              # puts the new tiles in
+bash src/carto/city.sh foshan                                 # writes out/final/foshan; goes on where it was stopped
+src/carto/run.sh check.py foshan                              # the last line must be: faults 0
+src/carto/run.sh made.py foshan                               # no tile may be newer than the files made from it
+bash src/handover/look.sh pages out/final/foshan/foshan_R_planned_day_panels.pdf 2       # all pages small; 2 = pages side by side
+```
+Do not place the names anew (`atlas.sh sheet`): the name lists are final.
+
+One page only: `src/carto/run.sh sets.py foshan 1 "R 1" A1 panels` writes page A1 of the edition R by night, and `python3 src/handover/pgswap.py OLD.pdf N NEW.pdf OUT.pdf` puts it into a finished set as page N.
+
+### C. The wall, 1:20,000
+Five sections, 140 PDFs. About 3 hours on one core for all files (estimate), 2.5 GB memory; disk for the tiles of a section 3 to 4 GB, plus its PDFs. Two ways:
+- Exchange names and tiles in the stored files: `docs/open_carto.md`, section "The wall". The stored files are needed (`fetch.sh links.tsv pdf`).
+- Write a section new. Simpler, but slower:
+```
+bash src/handover/fetch.sh links.tsv tiles:wall4 tiles:wallrest      # fetch all five wall groups when in doubt
+python3 src/carto/take.py section4; python3 src/carto/take.py wall_far
+./atlas.sh files wall 4                                       # 14 editions, 28 PDFs, in out/final/wall
+```
+Check: `look.sh pages` for each file, and the joint to the neighbouring section.
+
+### D. The overview, 1:110,000
+80 min on one core, 3.5 GB memory, 5 GB disk.
+```
+bash src/handover/fetch.sh links.tsv tiles:overview
+python3 src/carto/take.py overview; bash src/carto/overview.sh
+```
+
+### E. The viewer
+Up to 7 GB memory, 40 min for each city, 40 min for all names at the end; 6 GB disk. The tiles must be in `out/tiles`.
+```
+bash src/carto/viewer_sheet.sh C0,C1,R0,R1                    # one city; the four numbers: src/carto/products/layers.json, "final"
+src/carto/run.sh viewer/build.py tiles wall wall_far          # the wall, the overview: tiles overview
+for k in "labels all" coarse thin fonts app; do src/carto/run.sh viewer/build.py $k; done
+```
+Check: open `out/viewer/index.html` in a browser, by day and by night, at every zoom level.
+
+### F. A view, by day and by night
+Scene 2 to 3 min; 7680 x 3840 pixels with 3 threads: day 5 to 8 min, night 20 to 26 min; 2.8 GB memory, 3 GB disk.
+```
+./atlas.sh view hk_north_point 2000 both                      # preview -> out/views/preview
+LT=16 KEEPTILES=1 src/views/run.sh -k -w 7680 -l both -d 12 -n 24 -o $PWD/data/tmp_views/fin hk_north_point
+python3 src/views/tools/place.py hk_north_point               # -> out/views/final, PNG and JPG
+```
+What to look for, and the building models that two views still need: `docs/open_views.md`. Skip its part "Before the first run on another machine": `setup.sh` has done all of that, and no symbolic link is needed. Other names: `ls src/views/cams`.
+
+### G. Station plates
+All 330 are final. To draw one again: `./atlas.sh station admiralty` (1 to 3 min, day and night, `out/stations`). All: `./atlas.sh stations` (6 to 8 h).
+
+### H. The final archive
+One ZIP with programs, data, models, viewer, pictures and station plates, so that everything can be made again. The large PDFs are not in it: together they are about 100 GB. They stay separate files, and sections B to D make them again. About 28 GB of files give a ZIP of 23 to 25 GB (estimate).
+```
+python3 src/pack/pack.py plan                                 # what goes in, what stays out and why
+python3 src/pack/pack.py index data/tmp_pack/final.json
+python3 src/pack/pack.py send data/tmp_pack/final.json --to folder:/data/archive      # writes /data/archive/prd-atlas.zip
+python3 src/pack/pack.py verify /data/archive/prd-atlas.zip   # compares every file; the last line must say: 0 wrong
+```
+
+## 5. Storing files again (optional)
+`src/handover/store.py` sends files to the private storage and fetches them. It needs the address and the key of the service in `handover.conf` or in the environment (`python3 src/handover/store.py` shows how). `collect.sh FOLDER` stores finished PDFs under their old links and frees the disk, `park.py` does the same with map tiles, `links_page.py` writes the page with all links. `worker.js` is the program of the service. Nothing in sections 2 to 4 needs this.
+
+## 6. If something goes wrong
+| what you see | what to do |
+|---|---|
+| a command waits without end | another heavy job holds the place: `ls data/locks/queue_12`; if no job runs, delete the files in there. `data/locks/prio` and `data/locks/first` must not exist |
+| `slot.sh: stopped, job uses ... MB` | the job needs more memory than declared: set `SLOT_MEM=6000` in front of the command |
+| `slot.sh: short lane limit reached` | a short job took more than 15 min: `SLOT_LIMIT=7200` in front of the command |
+| `inputs` reports different files | the data and the list `src/renderer/snap_sums.txt` belong to different states: unpack the packages again in order, then `./atlas.sh inputs` |
+| `fetch.sh`: no success | the link is older than 7 days, or the list is not the newest one |

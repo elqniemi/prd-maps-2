@@ -8,7 +8,7 @@
 # prints FILE … (written), NO CHANGE (the stored file is right as it is) or STOP (last lines say why). About 2.5 GB memory.
 H=$(cd "$(dirname "$0")" && pwd); T=$H/../../data/tmp_carto; J=$T/joint; mkdir -p $J
 case $1 in
-blocks) s=$2; n=$3; (cd $H && python3 overlay.py $J/overlay$s section$s $([ -e $T/../tmp_renderer/newtiles/table_wall_far.json ] && echo wall_far)) || exit 1
+blocks) s=$2; n=$3; python3 $H/manifest.py wall wall_far; (cd $H && python3 overlay.py $J/overlay$s section$s $([ -e $T/../tmp_renderer/newtiles/table_wall_far.json ] && echo wall_far)) || exit 1
  for r in ABC DEFG; do d=$J/section${s}_${n}_$r; rm -rf "$d"; bash $H/run.sh repic.py wall $n L1,L0,R1,R0,R01,R00,RX1 @$J/overlay$s/cells.txt $r $J/overlay$s/layers.json $d || exit 1; done;;
 file) b=$(basename "$2"); s=$(echo $b | sed -E 's/.*section([0-9]).*/\1/'); case $b in *night*) n=1;; *) n=0;; esac
  for l in ${JOINT_LIST:+$T/oldlists/wall.$JOINT_LIST.jsonl} $T/oldlists/wall.*.jsonl; do o=$(bash $H/run.sh relabel.py "$2" $l "$3" $J/section${s}_${n}_ABC $J/section${s}_${n}_DEFG 2>&1); echo "$o" | grep -q "^FILE\|NO CHANGE" && break; done

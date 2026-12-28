@@ -7,6 +7,7 @@ ROOTS = {'metro-map': '../metro-map', 'data/raw/hktwin/packs': '@twin'}      # @
 PICK = {'data/raw/hktwin/packs': ['data/%s.hk' % n for n in 'terrain highways grade streetscape luminaires rail rail_profiles roofs'.split()]+['data/*.txt', 'src/facade_districts.hpp', 'licenses/*', 'docs/sources.md']}
 EXTRA = [('metro-map/data/ras.npz', 'data/work/metro/ras.npz'), ('metro-map/data/ov_division.parquet', 'data/work/metro/ov_division.parquet'), ('metro-map/data/ov_land_cover.parquet', 'data/work/metro/ov_land_cover.parquet'), ('metro-map/data/wstn.json', 'data/work/metro/wstn.json')]+[(f'metro-map/data/work/{q}', f'data/work/metro/work/{q}') for q in ('qb/lay.json', 'vd/lay.json', 've/before.json', 've/lay.json', 'we/lay.json')]
 TOP = 'src/pack/files/'          # files of this folder stand at the top of the archive
+TOPFILES = ['HANDOVER.md', 'RECONSTRUCT.md', 'SOURCES.md', 'atlas.sh', 'configure.py', 'requirements.txt', 'setup.sh']
 RULES = [
  # never
  ('**/__pycache__/**', None, 'cache'), ('**/*.pyc', None, 'cache'), ('**/*.log', None, 'log'), ('out/stations/*.[0-9]*.pdf', None, 'unfinished file'), ('**/.git/**', None, 'version control'), ('**/*.bak*', None, 'backup'), ('**/*.tmp*', None, 'unfinished file'), ('**/*.new', None, 'unfinished file'), ('**/*.new.*', None, 'unfinished file'), ('**/*.part', None, 'unfinished file'), ('**/*.lock.*', None, 'lock'), ('data/**/*.lock', None, 'lock'),
@@ -18,9 +19,9 @@ RULES = [
  ('data/staging_tools/**', 'source', 'tile lists of the last exchanges'), ('data/locks/**', None, 'locks'),
  # tiles and unfinished states
  ('data/tmp_renderer/snap/cache/bake/**', None, 'made when a tile first needs it'), ('data/tmp_renderer/snap/**', 'work', 'inputs of the delivered tiles; atlas.sh inputs makes them again'), ('data/tmp_renderer/old_scripts.tar.gz', None, 'one-off scripts of the first days'), ('data/tmp_renderer/run_inputs*', None, 'log of old runs'), ('data/tmp_renderer/wetland/derived/**', None, 'comparison copy of snap'), ('data/tmp_renderer/atlasr_*', None, 'programs, atlas.sh build'), ('data/tmp_carto/py/**', None, 'packages, src/carto/setup.sh'), ('data/tmp_carto/lib/**', None, 'packages, src/carto/setup.sh'), ('data/tmp_carto/nb/**', None, 'cache of compiled functions'), ('data/tmp_pack/**', None, 'parts of a running upload'),
- ('data/tmp_renderer/retile/**', None, 'links, retile.py inputs'), ('data/raw/landmarks_hk/lsd3d/photo/**', None, 'downloads of a running step, see RECONSTRUCT.md'),
+ ('data/tmp_carto/sheets/**', 'render', 'final name lists of all sheets; without them the names would be placed anew'), ('data/tmp_renderer/retile/**', None, 'links, retile.py inputs'), ('data/raw/landmarks_hk/lsd3d/photo/**', None, 'downloads of a running step, see RECONSTRUCT.md'),
  ('data/tmp_renderer/newtiles/old/**', None, 'comparison drawings'), ('data/tmp_renderer/wetland/old/**', None, 'comparison drawings'), ('data/tmp_renderer/wetland/delivered/**', None, 'copies of parked tiles'), ('data/tmp_views/**', None, 'scenes and tiles, docs/open_views.md makes them again'),
- ('data/handover/park/**', 'work', 'lists of the parked tiles'), ('data/handover/**', None, 'private links'), ('handover.conf', None, 'private settings'),
+ ('data/handover/park/**', 'work', 'lists of the parked tiles'), ('data/handover/old_scripts/**', 'work', 'one-off scripts of the working folder, not needed for the maps'), ('data/handover/**', None, 'private links'), ('handover.conf', None, 'private settings'),
  ('data/tmp_*/**', 'work', 'unfinished states'), ('data/staging_rail/**', 'work', 'earlier rail heights'), ('data/backup/**', 'work', 'earlier states'), ('out/tiles/**', 'work', 'tiles that are not in a parked package'), ('out/views/send/**', 'work', 'pictures as sent'),
  # code
  ('src/**', 'code', ''), ('docs/**', 'code', ''), ('SPEC.md', 'code', ''),
