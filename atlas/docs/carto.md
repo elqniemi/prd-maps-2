@@ -24,6 +24,7 @@ src/carto/run.sh sets.py NAME NIGHT "L 1,R 1" A1,A2,… SUFFIX    # A0 sheets of
 src/carto/run.sh made.py [WORD …]                       # finished files whose tiles were exchanged since they were drawn, page by page
 src/carto/run.sh made.py equal WORD TILE.jpg            # an exchanged tile that was compared and looks the same: the files with WORD in their name stay valid
 src/carto/run.sh seat.py [write] wall overview               # shows (or corrects) counties and districts that stand twice in lists placed before the rule below
+src/carto/run.sh free.py [write] guangzhou                   # shows (or moves) station names and direction signs that stand on landmark models; needs the height maps, run after `sheet.py place`; `far=MM` and `SHEET:NAME,NAME` limit it; join afterwards with `sheet.py place SHEET X`
 src/carto/run.sh merge.py out/final/NAME/panels_… [MB]   # joins single panels into PDFs below that size, 190 without a number; finals.sh takes 5000, one file per edition
 src/carto/wall.sh SECTION small|viewer|set MODE NIGHT [PLANNED]     # the wall, one of five sections of three panel columns; its tiles may go afterwards, then sheet.py jpg wall … 8000
 src/carto/make.sh viewer
@@ -130,6 +131,10 @@ Keys: arrows, + and −, / for search, Esc. The address keeps position and switc
 Format of the tiles: pictures are AVIF, quality 48, speed 8, one thread (Pillow has it built in); see-through line layers are WebP, quality 86. Pictures built before 27 December 2026, 17:35 UTC are WebP (72 or 80) and stay so until their tile changes; a rebuild from nothing gives AVIF throughout. `data/meta.js` lists all tiles (`ix`) and those in AVIF (`av`), so the page never asks for a file that is not there. A browser without AVIF gets one line of text. `VIEWER_Q` sets the AVIF quality.
 `build.py thin`, after `coarse`: the finest pictures of open water are left out where day and night differ from the enlarged next level by at most `THIN` (16 of 255, 99.9 % of the pixels), no line layer or opening lies on them and that level was made from them; the page enlarges the coarser picture there. `data/tmp_carto/viewer/thin_*.json` names them. `VIEWER_FREE` (GB, 5): the pictures stop when less disk is free, the next call goes on.
 Order for one city sheet: `VIEWER_BOX=… build.py tiles city`, `coarse`, `labels 1`, `labels 0`, `thin`, `fonts`, `app`.
+
+Names stand in Chinese and in Latin letters only (`script()` in clean.py): words of another script behind a Chinese name go, a second name in one is left out. This holds for all sheets, the wall, the overview and the viewer.
+
+Order for a section of the wall: `VIEWER_BOX=C0,C1,0,99 build.py tiles wall`, then `tiles wall_far` (the outer area at 3.2 m/px has its own columns, half as many; without this step the coarse picture shows there), `coarse`, `labels 2`, `labels 3`, `thin`, `fonts`, `app`. Two processes may run at once on different columns.
 
 ## Sources
 Listed on every sheet and in the viewer (`CREDIT` in `sheet.py`); details in the docs of the modules. GlobalBuildingAtlas is CC BY-NC 4.0: products that show it are for non-commercial use.

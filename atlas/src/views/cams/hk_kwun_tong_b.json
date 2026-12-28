@@ -44,7 +44,15 @@
  "nosign": [
   "^Nike",
   "^Fortune Wonder",
-  "^凱滙"
+  "^凱滙",
+  "^Printing Room",
+  "^觀塘美沙酮",
+  "^煌府盛薈"
  ],
- "noscreens": 1
+ "noscreens": 1,
+ "groundnear": [
+  0.04,
+  6000,
+  130
+ ]
 }

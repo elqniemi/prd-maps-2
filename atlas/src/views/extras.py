@@ -42,8 +42,9 @@ def cship(pm,L=300.,B=43.,D=13.,seed=0):
         for y in(-1,1): q((X[a],y*Wb[a],-1.5),(X[b],y*Wb[b],-1.5),(X[b],y*kb,1.6),(X[a],y*ka,1.6),red); q((X[a],y*ka,1.6),(X[b],y*kb,1.6),(X[b],y*Wt[b],Zt[b]),(X[a],y*Wt[a],Zt[a]),hull)
         q((X[a],-Wt[a],Zt[a]-1),(X[b],-Wt[b],Zt[b]-1),(X[b],Wt[b],Zt[b]-1),(X[a],Wt[a],Zt[a]-1),deck)
     q((-h,-Wt[0],Zt[0]),(-h,Wt[0],Zt[0]),(-h,Wb[0],-1.5),(-h,-Wb[0],-1.5),hull)
-    ex0=-h*.52; br=h*.36; bx(br-7,-B*.40,D-1,br+7,B*.40,D+27,wh); bx(br-8,-B/2,D+27,br+7.5,B/2,D+28,wh); bx(br-5,-B*.42,D+28,br+6,B*.42,D+31.2,wh); bx(br+5.9,-B*.41,D+29,br+6.1,B*.41,D+30.6,win); bx(br-1,-1,D+31,br+1,1,D+40,met); bx(br-.3,-.3,D+40,br+.3,.3,D+40.5,mast)
-    fl=pm((1,1,.95),(75,68,54)); rd,gn=pm((.6,.02,.02),(70,2,1)),pm((.02,.6,.2),(2,55,16))
+    ex0=-h*.52; br=h*.36; bx(br-7,-B*.40,D-1,br+7,B*.40,D+27,wh); bx(br-8,-B/2,D+27,br+7.5,B/2,D+28,wh); bx(br-5,-B*.42,D+28,br+6,B*.42,D+31.2,wh); bx(br-1,-1,D+31,br+1,1,D+40,met); bx(br-.3,-.3,D+40,br+.3,.3,D+40.5,mast)
+    fl=pm((1,1,.95),(75,68,54)); rd,gn=pm((.6,.02,.02),(5,.15,.07)),pm((.02,.6,.2),(.15,4,1.2)); dk=pm(lin(0x1a2024),(.02,.018,.014))   # side lights mark the side, they do not flood the wall; the wheelhouse is dark under way
+    bx(br+5.9,-B*.41,D+29,br+6.1,B*.41,D+30.6,dk)
     for y in(-B*.40,-B*.14,B*.14,B*.40): bx(br+7.6,y-.35,D+26.4,br+7.9,y+.35,D+26.7,fl); bx(br-8.4,y-.35,D+26.4,br-8.1,y+.35,D+26.7,fl)
     for y in(-B*.34,B*.34): bx(ex0+6.4,y*.4-.3,D+20.5,ex0+6.7,y*.4+.3,D+20.8,fl)
     bx(br+2,B/2,D+28.3,br+2.6,B/2+.3,D+28.8,rd); bx(br+2,-B/2-.3,D+28.3,br+2.6,-B/2,D+28.8,gn)

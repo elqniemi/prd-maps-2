@@ -87,6 +87,23 @@ def outline(st,s): return np.stack([np.interp(s,st[:,3],st[:,k]) for k in(0,1,2)
 def rail_scene(X):
     from sys import path; path.insert(0,A+'/src/views'); import extras; n=extras.extras(X) if X['view'].get('extras') else 0; b=extras.containers(X); k=extras.banks(X); f=extras.fields(X) if X['view'].get('fields') else 0; extras.bamboo(X)
     return ('%d foreground objects, '%n if n else '')+('%d containers, '%b if b else '')+('%d ponds, '%k if k else '')+('%d fields, '%f if f else '')+rails(X)
+def covers(C,O,infr):
+    """official platform roofs near the view (station_cover.py)"""
+    import glob,shapely; o=[]
+    for f in sorted(glob.glob(A+'/data/derived/views_models/cover_*.npz')):
+        z=np.load(f); r=z['ring']-O; c=r.mean(0)
+        if np.hypot(*(c-C[:2]))>5000 or not infr(c[:1],c[1:2],150.,0.)[0]: continue
+        t=z['t'].astype('f8').copy(); t[...,:2]-=O; o.append(dict(t=t,P=shapely.Polygon(r).buffer(0),under=float(z['under']),bld=int(z['bld'])))
+    return o
+def islands(O):
+    """surveyed platform outlines of Hong Kong stations: english name -> polygons"""
+    import shapely,shapely.affinity; from sys import path; path.insert(0,A+'/src/common'); from proj import ll2xy; r={}
+    for s in json.load(open(D+'hk_station_levels.json'))['stations']:
+        for l in s['levels']:
+            for p in l.get('platform_polygons') or []:
+                g=shapely.Polygon([ll2xy(*c) for c in p[0]],[[ll2xy(*c) for c in h] for h in p[1:]]).buffer(0); g=shapely.affinity.translate(g,-O[0],-O[1]) if g.geom_type=='Polygon' else None
+                if g is not None and g.area>200: r.setdefault(s['en'],[]).append(g)
+    return r
 def rails(X):
     C,O,R,infr,zat,pm,add,obox=X['C'],X['O'],X['R'],X['infr'],X['zat'],X['pm'],X['add'],X['obox']; V=X['view']; rn=np.random.default_rng(11)
     J=json.load(open(D+'rail.json')); RV,RA=np.load(D+'rail_phys.npy',mmap_mode='r'),np.load(D+'rail_phys_attr.npy',mmap_mode='r'); col={l['id']:l['colour'] for l in J['lines']}; hk=X['region'] in(1,2)
@@ -133,6 +150,25 @@ def rails(X):
             if f.sum()<3: q['dk'][:]=np.nan; continue
             i=np.nonzero(f)[0]; h_=q['s'][i]; j=np.searchsorted(h_,q['s'],side='right'); pr=q['s']-np.where(j>0,h_[np.maximum(j-1,0)],-1e9); nx=np.where(j<len(h_),h_[np.minimum(j,len(h_)-1)],1e9)-q['s']; q['on']=(((pr<20)&(nx<20))|(np.minimum(pr,nx)<1.))*1.   # holes in the official deck are bridged, but past its end the own girder starts at once   # the track levels of rail_phys follow the trackbed of the official models, no shift here
     decks()
+    for q in S:                                                   # rail at least .20 m above the measured deck: lift of a few cm where the smoothed track lies too low
+        if not np.isfinite(q['dk']).any(): continue
+        d=q['w'][:,2]-q['dk']; f=np.where((d>-.1)&(d<.2),.2-d,0.)
+        if f.any(): f=np.maximum(f,np.maximum(np.r_[f[1:],0],np.r_[0,f[:-1]])); f=np.convolve(np.pad(f,1,'edge'),np.ones(3)/3,'valid'); q['w'][:,2]+=np.maximum(f,np.where((d>-.1)&(d<.2),.2-d,0.))
+    CV=covers(C,O,infr)                                           # official platform roofs: no masts under them, contact wire just below
+    def under_cover(x,y,b=0.):
+        import shapely; r=np.full(len(x),np.nan)
+        for c in CV: r[shapely.contains_xy(c['P'].buffer(b),x,y)]=c['under']
+        return r
+    def beside(xy,z,i):
+        """edge points that lie on the deck of another track at the same height: no parapet there"""
+        r=np.zeros(len(xy),bool)
+        for j,o in enumerate(S):
+            if j==i or 'tr3' not in o: continue
+            d,k=o['tr3'].query(np.c_[xy,z*2.]); r|=d<2.4
+        return r
+    from scipy.spatial import cKDTree
+    for o in S:
+        if o['p']['rail']!='monorail' and len(o['s'])>1: u=np.arange(0,o['s'][-1]+.5,1.); o['tr3']=cKDTree(np.stack([np.interp(u,o['s'],o['w'][:,k])*(2. if k==2 else 1.) for k in(0,1,2)],1))
     PC=[];MC=[]                                                   # candidates for piers and masts
     zt=lambda x,y: np.asarray(zat(x,y))
     def ribbon(a,b,k,mat): 
@@ -147,9 +183,10 @@ def rails(X):
         el=np.where(sl[:,None],el,el+n*.55); er=np.where(sr[:,None],er,er-n*.55)
         v=k&((a[:-1]==2)|(a[:-1]==4)); b=k&~v; on_=q.get('on',np.zeros(len(w)))>.5; v&=~(on_[:-1]&on_[1:])
         if v.any():                                               # viaduct: slab, parapet, haunched girder
+            j_=(k&~b&~v)&(np.r_[v[1:],False]|np.r_[False,v[:-1]]); ribbon(Z(el,-.32),Z(er,-.32),j_,m['slab'])     # own slab runs on a little under the end of the official deck
             ribbon(Z(el,-.22),Z(er,-.22),v,m['slab']); inl,inr=np.where(sl[:,None],el,el-n*1.7),np.where(sr[:,None],er,er+n*1.7); ribbon(Z(inr,-2.12),Z(inl,-2.12),v,m['conc'])
             for e,i_,sh,s in((el,inl,sl,1),(er,inr,sr,-1)):
-                o=v&~sh[:-1]
+                bs_=beside(e,z,qi); o=v&~sh[:-1]&~(bs_[:-1]|bs_[1:])
                 if not o.any(): continue
                 f=e-n*.22*s; ribbon(Z(e,.78),Z(e,-.75),o,m['side']); ribbon(Z(f,.78),Z(e,.78),o,m['conc']); ribbon(Z(f,-.22),Z(f,.78),o,m['side']); ribbon(Z(e,-.75),Z(i_,-1.15),o,m['conc']); ribbon(Z(i_,-1.15),Z(i_,-2.12),o,m['conc'])
         if street:                                                # rails in the road surface
@@ -163,7 +200,8 @@ def rails(X):
         if near.any() and p['rail']!='monorail':
             for s in(-1,1):
                 c=w[:,:2]+n*(s*.7525); r0,r1=c+n*.036,c-n*.036
-                if v.any() and metro: ribbon(Z(c+n*.24,-.14),Z(c-n*.24,-.14),near&v,m['conc']); ribbon(Z(c+n*.24,-.22),Z(c+n*.24,-.14),near&v,m['conc']); ribbon(Z(c-n*.24,-.14),Z(c-n*.24,-.22),near&v,m['conc'])
+                vv_=k&((a[:-1]==2)|(a[:-1]==4)) if metro else v                # strips under the rails, on the official deck as well
+                if vv_.any() and metro: v_=v; v=vv_; ribbon(Z(c+n*.24,-.14),Z(c-n*.24,-.14),near&v,m['conc']); ribbon(Z(c+n*.24,-.22),Z(c+n*.24,-.14),near&v,m['conc']); ribbon(Z(c-n*.24,-.14),Z(c-n*.24,-.22),near&v,m['conc']); v=v_
                 ribbon(Z(r0,0),Z(r1,0),near,m['rail']); ribbon(Z(r0,-.16),Z(r0,0),near,m['rail']); ribbon(Z(r1,0),Z(r1,-.16),near,m['rail'])
         x3=np.c_[w[:,:2],z,q['s']]
         if dc.min()<260 and p['rail']!='monorail' and not street:                # sleepers
@@ -175,7 +213,9 @@ def rails(X):
             if (p['el'] in('contact_line','yes') or p['el'] is None and p['rail'] in('subway','rail') and not yard) and dc.min()<2200: kk=k[j]&(dc[j]<2200)&~(sl[j]&sr[j]); s_=np.where(~sl[j],1,-1); of=np.where(s_>0,dl_,dr_)-.35; MC.append(np.c_[c[:,:2]+q['n'][j]*(of*s_)[:,None],c[:,2],-q['n'][j]*s_[:,None],of,np.full(len(u),q['i'])][kk])
         if (p['el'] in('contact_line','yes') or street) and dc.min()<900:     # contact wire and catenary with sag
             u=np.arange(0,q['s'][-1],7.5); c=outline(x3,u); j=np.clip(np.searchsorted(q['s'],u)-1,0,len(a)-2); nn=q['n'][j]*.014; kk=(a[j]!=1)[:-1]&(np.hypot(c[:,0]-C[0],c[:,1]-C[1])<900)[:-1]; sag=.75*np.abs(np.cos(np.pi*u/50.)); 
-            for dz in((np.full(len(u),5.6),) if p['rail'] in('tram','light_rail') else (np.full(len(u),5.0),5.55+sag)): ribbon(np.c_[c[:,:2]+nn,c[:,2]+dz],np.c_[c[:,:2]-nn,c[:,2]+dz],kk,m['wire']); ribbon(np.c_[c[:,:2],c[:,2]+dz+.014],np.c_[c[:,:2],c[:,2]+dz-.014],kk,m['wire'])
+            for dz in((np.full(len(u),5.6),) if p['rail'] in('tram','light_rail') else (np.full(len(u),5.0),5.55+sag)):
+                ucv=under_cover(c[:,0],c[:,1],1.); fr_=np.isfinite(ucv); dz=np.where(fr_,np.minimum(dz,ucv-c[:,2]-.25),dz); kc=kk if dz[0]==5.0 or not fr_.any() or np.allclose(dz,5.6) else kk&~(fr_[:-1]&fr_[1:])
+                ribbon(np.c_[c[:,:2]+nn,c[:,2]+dz],np.c_[c[:,:2]-nn,c[:,2]+dz],kc,m['wire']); ribbon(np.c_[c[:,:2],c[:,2]+dz+.014],np.c_[c[:,:2],c[:,2]+dz-.014],kc,m['wire'])
     def thin(Q,d,dz=2.):
         """keep points at least d apart (same track order first)"""
         keep=[]; grid={}
@@ -197,7 +237,7 @@ def rails(X):
         if len(Q):
             U=[]
             for i in np.unique(Q[:,6]): U.append(thin(Q[Q[:,6]==i],49.))
-            Q=np.concatenate(U); f=len(Q); nmast=f; tx,ty=Q[:,4],-Q[:,3]
+            Q=np.concatenate(U); Q=Q[~np.isfinite(under_cover(Q[:,0],Q[:,1],1.5))] if CV else Q; f=len(Q); nmast=f; tx,ty=Q[:,4],-Q[:,3]
             obox(np.c_[Q[:,:2],Q[:,2]+3.4],np.tile([.11,.11,3.6],(f,1)),tx,ty,m['mast'])
             for dz,ex in((6.32,.06),(5.35,.04)): obox(np.c_[Q[:,:2]+Q[:,3:5]*(Q[:,5]/2)[:,None],Q[:,2]+dz],np.c_[np.full(f,ex),Q[:,5]/2,np.full(f,ex)],tx,ty,m['mast'])
             obox(np.c_[Q[:,:2]+Q[:,3:5]*.45,Q[:,2]+6.32],np.tile([.09,.16,.09],(f,1)),tx,ty,m['ins'])
@@ -255,20 +295,37 @@ def rails(X):
     # ---- platforms in the open air (mapped or surveyed outlines); a building in the data hides them by itself
     np_=0; import shapely, mapbox_earcut as earcut
     PLT=[]
+    ISL=islands(O) if hk else {}
     for s in J['stations']:
         x,y=s['xy'][0]-O[0],s['xy'][1]-O[1]
         if s['status']!='O' or not infr(np.array([x]),np.array([y]),60.,150.)[0] or np.hypot(x-C[0],y-C[1])>5000: continue
         for l in s['lines']:
             if (l.get('depth') or 9)>1 or l['status']!='O': continue
+            done_=set()
             for f in l.get('platforms') or []:
                 if f.get('type')=='edge': e=np.array(f['edge']); c=np.array(f['track_centre']); off=e.mean(0)-c.mean(0); off/=max(np.hypot(*off),.1); r=np.r_[e,(e+off*3.6)[::-1]]
                 elif f.get('poly'): r=np.array(f['poly'])
                 else: continue
                 g=shapely.Polygon(r-O).buffer(0); g=max(g.geoms,key=lambda k:k.area) if hasattr(g,'geoms') else g
                 if g.area<40: continue
+                if f.get('type')=='edge' and s.get('en') in ISL:          # the whole surveyed platform instead of a strip along its edge
+                    md_=shapely.LineString(e-O).interpolate(.5,normalized=True); ip_=next((i for i,k in enumerate(ISL[s['en']]) if k.distance(md_)<3. and k.area>=.8*g.area),None); full_=ISL[s['en']][ip_] if ip_ is not None else None
+                else: full_=None
                 if l.get('z_rail',0)>s.get('ground',0)+3: # row of lamps along the inner side of the platform
                     c_=np.asarray(g.exterior.coords); ls=shapely.LineString(e-O+off*1.6) if f.get('type')=='edge' else None
                     if ls is not None and ls.length>20: q_=[ls.interpolate(k) for k in np.arange(4,ls.length-2,8.)]; PLT.append(np.array([[k.x,k.y,float(f['z'])+3.2] for k in q_]))
+                if full_ is not None:
+                    if ip_ in done_: continue
+                    done_.add(ip_); g=full_; rg_=shapely.geometry.polygon.orient(g); vs_=[np.array(k.coords)[:-1] for k in(rg_.exterior,*rg_.interiors)]; w_=np.concatenate(vs_); z=float(f['z']); t=np.asarray(earcut.triangulate_float64(w_,np.cumsum([len(k) for k in vs_]).astype('u4'))).reshape(-1,3); T+=[np.c_[w_,np.full(len(w_),z)][t]]; K+=[np.full(len(t),m['plat'])]; np_+=1
+                    for k in vs_: nx_=np.roll(k,-1,0); Lh=lambda q,h: np.c_[q,np.full(len(q),h)]; T.append(quads(Lh(k,z-1.3),Lh(nx_,z-1.3),Lh(nx_,z),Lh(k,z))); K.append(np.full(2*len(k),m['conc']))
+                    ou_=shapely.Polygon(g.exterior)
+                    for q_ in J['stations'][J['stations'].index(s)]['lines']:                      # yellow strip along the train edges only
+                        for f_ in q_.get('platforms') or []:
+                            if f_.get('type')!='edge': continue
+                            c_=np.array(f_['edge'])-O; 
+                            if ou_.distance(shapely.LineString(c_))>3.: continue
+                            of_=c_.mean(0)-(np.array(f_['track_centre'])-O).mean(0); of_/=max(np.hypot(*of_),.1); a_,b_=c_+of_*.55,c_+of_*.95; T.append(quads(np.c_[a_[:-1],np.full(len(a_)-1,z+.012)],np.c_[b_[:-1],np.full(len(a_)-1,z+.012)],np.c_[b_[1:],np.full(len(a_)-1,z+.012)],np.c_[a_[1:],np.full(len(a_)-1,z+.012)])); K.append(np.full(2*(len(a_)-1),m['edge']))
+                    continue
                 v=np.array(shapely.geometry.polygon.orient(g).exterior.coords)[:-1]; z=float(f['z']); t=np.asarray(earcut.triangulate_float64(v,np.array([len(v)],'u4'))).reshape(-1,3); up_=lambda h: np.c_[v,np.full(len(v),h)]; nxt=np.roll(np.arange(len(v)),-1); lo=up_(z-1.3); hi=up_(z)
                 T+= [hi[t],lo[t],quads(lo,lo[nxt],hi[nxt],hi)]; K+= [np.full(len(t),m['plat']),np.full(len(t),m['conc']),np.full(2*len(v),m['conc'])]; np_+=1
                 # tactile strip along the outline
@@ -276,6 +333,17 @@ def rails(X):
                 if i_.geom_type=='Polygon' and o_.geom_type=='Polygon' and not o_.is_empty: rr=i_.difference(o_); vv=[np.array(k.coords)[:-1] for k in(rr.exterior,*rr.interiors)] if rr.geom_type=='Polygon' else None
                 else: vv=None
                 if vv: w=np.concatenate(vv); t=np.asarray(earcut.triangulate_float64(w,np.cumsum([len(k) for k in vv]).astype('u4'))).reshape(-1,3); T.append(np.c_[w,np.full(len(w),z+.012)][t]); K.append(np.full(len(t),m['edge']))
+    for c in CV:                                                  # official roof, plain grey; posts by rule (q 3): one row, 12 m apart, along the middle of the platform
+        T.append(c['t']); K.append(np.full(len(c['t']),m['roof']))
+        for pl in [k for v in ISL.values() for k in v if shapely.Polygon(k.exterior).intersection(c['P']).area>.8*k.area]:
+            e_=np.array(pl.exterior.minimum_rotated_rectangle.exterior.coords); l_=np.hypot(*np.diff(e_,axis=0).T); j=int(np.argmax(l_[:2])); d_=(e_[j+1]-e_[j])/l_[j]; o_=e_[:4].mean(0); n_=np.array([-d_[1],d_[0]]); q_=[]
+            for u in np.arange(-l_[j]/2+6,l_[j]/2-5,12.):
+                i_=shapely.LineString([o_+d_*u-n_*30,o_+d_*u+n_*30]).intersection(shapely.Polygon(pl.exterior))
+                if i_.is_empty: continue
+                h_=i_.centroid
+                if pl.buffer(-.4).contains(h_): q_.append((h_.x,h_.y))
+            z=next((float(f['z']) for s in J['stations'] if s.get('en') in ISL and any(k is pl for k in ISL[s['en']]) for l in s['lines'] for f in l.get('platforms') or [] if f.get('type')=='edge'),None)
+            if q_ and z is not None: q_=np.array(q_); f=len(q_); hh=(c['under']-z)/2; obox(np.c_[q_,np.full(f,z+hh)],np.tile([.2,.2,hh],(f,1)),np.full(f,d_[0]),np.full(f,d_[1]),m['conc'])
     if PLT: # light under the roofs of stations above ground, by rule (q 2): two rows of lamps, 8 m apart, 3.2 m above the platform
         g=np.concatenate(PLT); q=np.zeros(len(g),X['ldtype']); q['p']=g; q['n'][:,2]=-1; q['e']=np.array([1.0,.97,.90])*(4200/60./np.pi); q['r']=.25; X['lights'].append(q)
     if T: add(np.concatenate(T),0,np.concatenate(K))

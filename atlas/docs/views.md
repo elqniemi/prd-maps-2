@@ -96,11 +96,15 @@ Vehicles, pedestrians, trains, ships, container stacks (on mapped yards), pond b
 railing. The large screen in `hk_causeway_bay` hangs where the official 3D model has the housing of the real screen (73.2 x 14.5 m, lower edge 18.0 m, upper edge 32.5 m, 1 m in front of the wall); its content is not known, so it shows a calm even glow. The closed wall above and beside it has a weak stray light by rule (q 3). The names on the shop signs are real for the building or shop (OpenStreetMap, Overture) and the projecting panels have the place and size of the register of the Buildings Department (q 1); which name hangs on which panel is by rule (q 3). The light bands of the HSBC building run along the lower chords of its five trusses, read from the model; colour and strength by rule (q 2). Night emission of the landmark models: q 2 (extent and level assumed).
 
 - Tsing Ma Bridge: tower legs, cross beams and tower heads have one plain light grey concrete instead of the official photograph (teal on almost half of the west tower); see `src/landmarks_hk/tsing_ma_clean.py`. The night light of cable bridges is described in `docs/lumen.md`.
+- Tsing Ma Bridge, deck side: one plain light grey metal cladding over the whole length, spans and approach, instead of the photographs of the official model (aerial photo with hanger shadows on the spans, a repeating stain pattern on the approach). The shape is the official one. Published descriptions (read as search summaries) name stainless steel cladding along the edges and an approach deck of the same cross-section as the suspended one. Joints every 4.5 m, a quarter of the hanger spacing, are a rule (q 3). `src/views/bridge_detail.py`.
+- The brown wall on both sides of the road for about 127 m around the Tsing Yi tower, 2.7 m high, is part of the official Lands Department model. Its purpose is not confirmed by a source.
+- Places of the lamps at the foot of the bridge towers are a rule (q 3).
 - Pictures over 1000 px use one slot per view for scene, day and night.
 
 ### More camera keys
 `addwater` list of polygons [[lon, lat]…] of water missing in the shoreline data, open to the river. `leaf` brightness of leaves and lawns at night; `water_night` [r,g,b] light that comes out of the water body at night; `glow` light of the streets on walls; `neartrees` distance up to which trees have small leaves (420 m);
 `modelgain` light of single landmark models (replaces the common list), `modelgain_add` the same on top of the common list; `lwall_plain` one colour for the light wall of M+ (not in use). `nosign` names left out in this view; `noscreens` 1 leaves out screens whose content is not known. `accents` small coloured lamps by rule: `share` of the houses, `range`, `level`, `from` = none nearer than this; they are warm or neutral white, `accentcol` 1 keeps the colours of the pictures finished before 28 December 2026. `ambient` has no effect where `eve` is set.
+`groundnear` [cell in m, cells, metres ahead]: one finer level of the ground paint in front of the camera (Kwun Tong 0.04 m, 6,000 cells, centred 130 m ahead), so that edges of paving and roads show no steps at full size. `plantdark` 1 (Haixinsha): no light on roof plant of the K11 tower and on the arches of the Children's Palace; the library is brighter at the foot.
 
 ### Fronts from own observation: only in their own view
 Light fronts, boards, names and lamps read from a photo (`src/lumen/fronts.json`, field `cam`) were placed along one line of sight: direction is right, depth is not certain. They are therefore drawn only in the view they were read for; the Braemar pictures share one standpoint. All other views take signs and boards from the mapped table, the official photographs and models, or the documented list of harbour signs. The light wall of M+ is in all views, see below.
@@ -128,15 +132,33 @@ Checks before every final:
 ## Houhai: sports centre and pebble halls
 `src/landmarks_sz/m_nanshan.py` builds both; `src/views/houhai_fine.py` writes finer versions for this view (data/derived/views_models). Outlines: OpenStreetMap; height of the sports centre 52 m (press), of the halls about 30 m (estimate). Where the glass of the sports centre ends and white skin begins is a rule (q 3), no plan found. At night the halls carry no light of their own, because no source shows any; street light falls on them.
 
+## Haixinsha: light at night
+No measured light data for these buildings; levels are assumptions after public photographs (q 3). Sails: floodlight from the foot and from one side, neutral white. Landmark models at 0.5 of their drawn light, museum 0.065, library 0.17, IFC 0.07 (key `modelgain`). Crowns without a source are neutral white and not brighter than the Canton Tower picture has them. No coloured lamps, no screens of unknown content.
+
 ## Status
-28 December 2026, 03:45 UTC.
-- Finished and accepted: hk_braemar_wide (night), hk_braemar_hill (dusk and night), sz_st_regis (night), hk_mongkok, hk_peak_front (10,000 px), hk_west_kowloon and sz_houhai day and night, sz_futian_aerial day and night, hk_causeway_bay (night), hk_tst_promenade day and night.
-- In work: gz_canton_tower (shore, glass walls, horizon at night).
-- Next, in this order: gz_haixinsha, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct, mo_peninsula, mo_cotai, shore of hk_tst_promenade (day), sz_luohu.
+28 December 2026, 12:31 UTC.
+- Finished and accepted: hk_braemar_wide (night), hk_braemar_hill (dusk and night), sz_st_regis (night), hk_mongkok, hk_peak_front (10,000 px), hk_west_kowloon and sz_houhai day and night, sz_futian_aerial day and night, hk_causeway_bay (night), hk_tst_promenade, gz_canton_tower and gz_haixinsha day and night.
+- Finished, to be accepted: hk_kwun_tong_b day and night.
+- In work: hk_tsing_ma.
+- Next, in this order: hk_che_kung_viaduct, mo_peninsula, mo_cotai, shore of hk_tst_promenade (day), sz_luohu.
 - Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, sz_lianhuashan, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping.
 - To be decided: pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
 - Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).
 
+## Vessels
+The green and white double-ended ferry stands only on the two mapped Star Ferry lines (OSM ways 224759247 Central to Tsim Sha Tsui, 4187007 Wan Chai to Tsim Sha Tsui) and where a camera file sets it. On all other ferry routes `boats.py` draws a plain white passenger catamaran, 28 x 8 m, without name or company colours (generic shape, q 3).
+
+The catamaran is a generic shape (28 x 8 m, q 3) without name or company colours. Container ships placed with the key `extras` carry dim side lights and a dark wheelhouse, as under way.
+Camera key `treesout`: single trees left out, [lon, lat, radius in m].
+
 ## Known limits
 Street level shows every simplification; therefore only Mong Kok and Causeway Bay are street views. Bare lots stay bare where no buildings are mapped (Qianhai, West Kowloon east of M+).
 Under the Sai Van, Tsing Ma and Kap Shui Mun bridges the railway tracks were up to 20 m below the deck before the last rail run; no close views there.
+
+## Elevated stations in Hong Kong
+- Roof of Kwun Tong station: `src/views/station_cover.py` takes it unchanged from the building model of the station in the Lands Department 3D Visualisation Map (sheet 11-NE-18D, model B413781926201063C0): 3,223 m2, underside 21.92, edge 22.7, raised strip 23.21 m above mean sea level. The model fills the room under the roof with a solid body, so the inner part of the underside and the edge at both ends are closed by hand at the same heights. Colour plain grey (own choice). Not in the source and drawn by rule (q 3): one row of plain posts, 12 m apart, along the middle of the platform. The Lands Department building outline and the indoor map give no roof height.
+- Platforms: `rail_mesh.py` draws the whole surveyed outline (`hk_station_levels.json`) where there is one, before only a strip of 3.6 m behind each platform edge. Kwun Tong is one island platform of 1,831 m2; openings for stairs and lifts stay open.
+- No masts under a roof; the contact wire runs just below it.
+- Viaducts from the official models keep their real width (at Kwun Tong 9 to 17 m, solid between the tracks where the siding lies). New on them: the concrete strips under the rails as on the other viaducts (by rule), rails at least 0.20 m above the measured deck, no parapet across a neighbouring track. Between the end of the official deck (x 54,115) and the station (x 54,160) no official surface was found; the deck there is ours, by rule.
+- Night over a lit viaduct: 24 samples per pixel leave cloudy noise beside the rails and on the train roof (weak light from many lamps and train windows). Kwun Tong has 96 samples there (x 2560-4096, y 1280-3840), set in with a soft border.
+- View key `noscreens` also leaves out the advertising panels that `adverts` puts beside real names. `nosign` compares the name without leading blanks (names that exist only in English were missed before 28 December).

@@ -14,7 +14,7 @@ RULES = [
  ('data/work/metro/**', None, 'packed as part of metro-map'), ('data/work/**', 'source', 'work inputs that no script can remake'),
  ('data/tmp_renderer/tiles_core.json', 'render', 'tile lists of the overview'), ('data/tmp_renderer/tiles_edge.json', 'render', ''), ('data/tmp_renderer/sheets2.json', 'render', ''), ('data/tmp_renderer/all_slugs.txt', 'render', 'stations with openings'), ('data/tmp_renderer/signs_off.json', 'render', ''), ('data/tmp_ground/lights_dropped.npy', 'source', ''), ('data/tmp_lumen/sign_walls.npz', 'source', ''),
  ('data/tmp_renderer/snap/derived/lights_r.npy', 'render', 'prepared lamps of the delivered tiles, a new run places masts elsewhere'), ('data/tmp_renderer/snap/derived/port_r.npy', 'render', 'masts of the port lamps, belongs to lights_r'), ('data/tmp_renderer/snap/derived/signs_r.npy', 'render', 'prepared signs'), ('data/tmp_renderer/snap/derived/dk_items.npy', 'render', 'piers and breakwaters'), ('data/tmp_renderer/snap/derived/dk_rings.npy', 'render', ''), ('data/tmp_renderer/snap/derived/dk_verts.npy', 'render', ''),
- ('data/staging_tools/**', 'source', 'tile lists of the last exchanges'), ('data/tmp_*/**', None, 'cache and work files'), ('data/locks/**', None, 'locks'), ('data/staging_rail/**', None, 'same as data/derived'), ('data/backup/**', None, 'older states'),
+ ('data/staging_tools/*.json', 'source', 'tile lists of the last exchanges'), ('data/tmp_*/**', None, 'cache and work files'), ('data/locks/**', None, 'locks'), ('data/staging_rail/**', None, 'same as data/derived'), ('data/backup/**', None, 'older states'),
  # code
  ('src/**', 'code', ''), ('docs/**', 'code', ''), ('SPEC.md', 'code', ''),
  # render data

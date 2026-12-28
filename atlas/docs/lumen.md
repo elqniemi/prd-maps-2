@@ -95,6 +95,8 @@ Unit of radiance: 1.0 = 60 cd/m², a normally lit office window. Lamp power in l
 - Shadow rays from water end at a random point up to 14 m beside the lamp and ignore everything within the last 6 m. A real lamp group is wider than the point that stands for it; without this rule one mast draws a hard dark wedge over the glitter. Buildings, piers and ships still shade.
 - Wall region 3 is the Hong Kong home with drawn air conditioners and their shadow, region 4 the first storeys above shops (offices, clinics, schools; which rooms are lit is by rule).
 
+- Water takes no light from floodlights that shine at a wall and none from train head lamps; the lamp chains on bridge cables count 0.4 of their light there (chosen by eye). Road lamps higher than 30 m get a true shadow ray, so that a bridge deck hides them from the water below (28 December).
+
 ### Building sites, small glass faces (`works.py`, `slivers.py`)
 - `works.py`: outline of the site from OpenStreetMap (landuse construction or brownfield, q 1). Hoarding, trenches, pipes, diggers, heaps, site offices, lighting mast and lamps inside are set by rule (q 3), without names. Road markings, crossings and paint inside the outline are dropped, because the maps still show the state before the works.
 - `slivers.py`: glass faces of the official meshes within 600 m that are narrower than 1.7 m, or lower than 3.4 m, shorter than 8 m and more than 6 m above the ground, get a plain dark panel instead of lit rooms. Shape unchanged, surface by rule (q 3).
@@ -145,6 +147,7 @@ Grassland of the land cover on hillsides is rough grass (class 12: tufts, dry st
 
 ### Ground classes
 Areas are painted by their priority `pr`; rows added later stand at the end of the table. Classes 60 and 62 (dike ground, verges between ponds) are grass with bare soil, 61 (yards) worn concrete slabs. Classes 13, 27, 34-38, 40, 42, 43, 45, 47, 49, 50, 52 and 54 keep the colour of the land-cover map. Any other class without a material is named in the log ("GROUND CLASSES WITHOUT A MATERIAL").
+Water cells of the 10 m land cover outside the water polygons are errors (shade, dark roofs). Within 24 m of real water they are paved, further inland they take the ground beside them; before 28 December they left a grey patch with a bluish seam.
 
 ### Large signs seen straight on
 Camera key `signcap`: upper limit of the light of large letters and boards seen directly from the camera, so that colour and text stay readable; mirrors in water, glass and asphalt keep the full strength.
@@ -281,3 +284,5 @@ Before this step only heights were compared, so a sign could hang in the air whe
 - Signs: 309 on 151 footprint buildings moved with the base of the building. Photo tiles and Hong Kong models have fixed heights, so their signs stay. 22 signs lie behind the slope of an uphill wall and are not seen.
 - A new run of `lights.py` and `signs.py` reads the repaired ground itself; `ground_shift.py` is then not needed.
 - Outside Hong Kong the ground was repaired at 23:24 UTC (shores of lakes, rivers and the sea). `src/lumen/ground_shift_main.py` did the same there: 4,573 lamps on changed ground, 389 on road decks and 35 others (mostly navigation lights at sea level) stay, 612 got the mast height of their road class because their old base came from a neighbouring 30 m cell; 3 signs moved with their house. List: `data/derived/ground_shift_main_1226.npz`.
+- Helper lights (kind 2, radius 0.02) stand in tree crowns above lamps (key `lamptone.crown`, on in the shared mainland settings of `src/views/mood.py`) and in front of lit shops (key `shopspill`). They only light leaves and pavement. The camera never saw them, but until 28 December 2026 the water mirrored them as yellow-green streaks. Water now has a light tree of its own without them (`treew` in `scene.rs`), in every view, no key needed. The streaks were taken out of the delivered nights sz_houhai, gz_canton_tower and gz_haixinsha afterwards; sz_futian_aerial and sz_st_regis had none.
+- The row of promenade lamps on mainland shores depends on the list of quay pieces, so any change to the shore rules moves these lamps. A later patch of a finished night needs the builder and the lamp table of its own day; check the lamp positions against the picture before pasting water.

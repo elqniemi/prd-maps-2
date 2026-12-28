@@ -48,9 +48,35 @@ def launch(pm):
     h=pm(hx(0x2d4f63)); wh=pm(hx(0xe6e3d8)); dk=pm(hx(0x75695c)); gl=pm((.03,.03,.03),(1.3,1.05,.62)); L=hull(pm,14.,4.2,1.25,h,dk,bow=.38); cabin(L,-4.6,1.8,3.1,1.3,1.7,wh,gl,rake=.1); cabin(L,1.2,3.6,2.4,1.3,2.9,wh,gl,rake=.35,glass=.38); L.append(box(2.2,-.05,4.2,2.3,.05,7.4,pm(hx(0x9aa0a4))))
     for x in(-4,-1.5,1): L+=[box(x-.35,s*2.1-.1,.2,x+.35,s*2.1+.14,1.,pm(hx(0x1c1c1c))) for s in(-1,1)]
     return join(L)
-NAMES=['yacht','yacht_lit','yacht_s','sailboat','sailboat_b','sampan','launch']
-def boats(pm): return [yacht(pm),yacht(pm,21.,5.6,1),yacht(pm,11.,3.6,0,0xe4e8ea),sailboat(pm),sailboat(pm,9.,2.9,11.5,0x32506e),sampan(pm),launch(pm)]
-LEN=dict(yacht=17,yacht_lit=21,yacht_s=11,sailboat=11,sailboat_b=9,sampan=8,launch=14)
+def catferry(pm):
+    """plain passenger catamaran, 28 x 8 m, for ferry routes outside the Star Ferry lines: two slim hulls, bridging deck, one long saloon, wheelhouse; generic shape without name or company colours"""
+    wh=pm(hx(0xe9ebea)); gy=pm(hx(0x5f7078)); dk=pm(hx(0x8d9294)); gl=pm((.03,.03,.03),(.26,.19,.10)); g=pm(hx(0x9aa0a4)); L=[]
+    def rk(v): k=np.clip((v[...,0]-3.)/11.,0,1)**2; v[...,0]+=k*(.75*np.clip(v[...,2]+.4,0,None)-1.3); return v      # stem raked forward
+    for s in(-1,1):
+        for h_ in(hull(pm,28.,2.3,1.9,wh,dk,bow=.42,n=14),hull(pm,28.06,2.34,.42,gy,gy,bow=.42,n=14)):      # white topsides over a dark waterline
+            for q in h_: v=rk(np.array(q[0],float)); v[...,1]+=s*2.85; L.append((v,*q[1:]))
+    L.append(box(-13.2,-3.9,1.45,10.6,3.9,2.05,wh)); cabin(L,-9.8,9.2,7.6,2.05,2.35,wh,gl,rake=2.2); cabin(L,1.4,5.6,4.6,4.5,2.1,wh,gl,rake=.9,glass=.5)
+    L.append(box(2.4,-.09,6.7,2.58,.09,9.6,g)); L.append(box(1.9,-1.1,8.5,3.1,1.1,8.62,g)); L.append(box(2.42,-.08,9.6,2.56,.08,9.78,pm((.4,.4,.4),(9.,8.6,7.8))))     # mast with radar bar and masthead light
+    for s in(-1,1): L.append(box(-8.6,s*2.5-.5,4.5,-6.2,s*2.5+.5,5.3,wh)); L.append(box(-13.1,s*3.75-.03,2.85,-9.9,s*3.75+.03,2.9,g)); L+=[box(x-.03,s*3.75-.03,2.05,x+.03,s*3.75+.03,2.88,g) for x in np.linspace(-13,-10,5)]
+    # windows: single panes with slightly different light behind them, posts between, doors, side lights
+    rn=np.random.default_rng(3); E=np.array([.26,.19,.10])   # dim enough that the single panes stay apart at night
+    for x0,x1,w,z,h,rake,glass,st in((-9.8,9.2,7.6,2.05,2.35,2.2,.55,1.55),(1.4,5.6,4.6,4.5,2.1,.9,.5,1.0)):
+        a=z+h*(1-glass)*.75; b=z+h*.9; f=lambda t: x1-rake*(t-z)/h; X=np.linspace(x0+.25,f(b)-.1,int(round((f(b)-x0-.35)/st))+1); y=w/2+.012; yy=lambda q: y-(w*.07)*np.clip((q-x0)/(f(a)-x0),0,1)
+        for i in range(len(X)-1):
+            g_=pm((.03,.03,.03),tuple(np.round(E*rn.choice([.62,.8,1.,1.15]),2)))
+            for s in(-1,1): q=[[X[i]+.09,s*yy(X[i]+.09),a+.06],[X[i+1]-.09,s*yy(X[i+1]-.09),a+.06],[X[i+1]-.09,s*yy(X[i+1]-.09),b-.04],[X[i]+.09,s*yy(X[i]+.09),b-.04]]; L.append(quad(*(q if s<0 else q[::-1]),g_))
+        for x in X:
+            for s in(-1,1): L.append(box(x-.09,s*yy(x)-.03,a,x+.09,s*yy(x)+.03,b,wh))
+        for t_ in np.linspace(-.42,.42,5): L.append(quad([f(a)+.02,t_*w-.05,a],[f(a)+.02,t_*w+.05,a],[f(b)+.02,t_*w+.05,b],[f(b)+.02,t_*w-.05,b],wh))
+    for x0,w,z,h,glass in((-9.8,7.6,2.05,2.35,.55),(1.4,4.6,4.5,2.1,.5)):      # posts and panes of the windows in the rear wall
+        a=z+h*(1-glass)*.75; b=z+h*.9; Y=np.linspace(-w/2+.35,w/2-.35,6 if w>6 else 4)
+        for i in range(len(Y)-1): L.append(quad([x0-.015,Y[i+1]-.08,a+.06],[x0-.015,Y[i]+.08,a+.06],[x0-.015,Y[i]+.08,b-.04],[x0-.015,Y[i+1]-.08,b-.04],pm((.03,.03,.03),tuple(np.round(E*rn.choice([.62,.8,1.,1.15]),2)))))
+        for y in(-w/2+.12,*Y,w/2-.12): L.append(box(x0-.05,y-.1,a-.05,x0+.02,y+.1,b+.05,wh))
+    for s in(-1,1): L.append(box(-8.3,s*3.82-.03,2.15,-7.3,s*3.82+.03,4.05,dk)); L.append(box(4.0,s*2.42-.08,6.05,4.25,s*2.42+.08,6.25,pm((.1,.1,.1),(.1,1.6,.5) if s<0 else (1.9,.08,.05))))
+    return join(L)
+NAMES=['yacht','yacht_lit','yacht_s','sailboat','sailboat_b','sampan','launch','catferry']
+def boats(pm): return [yacht(pm),yacht(pm,21.,5.6,1),yacht(pm,11.,3.6,0,0xe4e8ea),sailboat(pm),sailboat(pm,9.,2.9,11.5,0x32506e),sampan(pm),launch(pm),catferry(pm)]
+LEN=dict(yacht=17,yacht_lit=21,yacht_s=11,sailboat=11,sailboat_b=9,sampan=8,launch=14,catferry=28)
 def moorings(V,ll2xy,O,wet,names,SEA):
     """rows x,y,z,rotation,mesh,length if under way,carries lamps for all mooring areas of the view; wet(x0,y1,res,w,h) gives water cells"""
     from scipy.ndimage import binary_erosion

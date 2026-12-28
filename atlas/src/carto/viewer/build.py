@@ -7,7 +7,7 @@
   build.py thin             leaves out fine pictures that show nothing beyond the coarser level (open water); after coarse
   build.py coarse           levels that were not rendered, made from the finer ones; after the last call of tiles
 VIEWER_BOX = first,last column,first,last row (tiles only); VIEWER_FREE = GB of disk that stay free (5); VIEWER_OUT = other output folder, VIEWER_Q = AVIF quality of the pictures (48)"""
-import json, os, sys, re, math, glob, collections, subprocess, shutil, numpy as np
+import contextlib, json, os, sys, re, math, glob, collections, subprocess, shutil, numpy as np
 H = os.path.dirname(os.path.abspath(__file__))+'/'; sys.path.insert(0, H+'..')
 from PIL import Image
 import grade
@@ -35,8 +35,11 @@ def save(im, l, z, x, y):
         if not a.any(): return False
         if a.min() == 255: im = im.convert('RGB')
     e = 'avif' if im.mode == 'RGB' else 'webp'; f = path(l, z, x, y, e); os.makedirs(os.path.dirname(f), exist_ok=True)
-    im.save(f+'.part', 'AVIF', quality=Q, speed=8, max_threads=1) if e == 'avif' else im.save(f+'.part', 'WEBP', quality=86, method=3)
-    os.replace(f+'.part', f); o = path(l, z, x, y, 'webp' if e == 'avif' else 'avif'); os.path.exists(o) and os.remove(o); return True
+    w = f'{f}.{os.getpid()}.part'                          # two processes may meet at one tile
+    im.save(w, 'AVIF', quality=Q, speed=8, max_threads=1) if e == 'avif' else im.save(w, 'WEBP', quality=86, method=3)
+    os.replace(w, f); o = path(l, z, x, y, 'webp' if e == 'avif' else 'avif')
+    with contextlib.suppress(FileNotFoundError): os.remove(o)
+    return True
 def have(L, z, e=('avif', 'webp')):
     d = f'{OUT}tiles/{L}/{z}'
     return {tuple(int(v) for v in f[:-5].split('_')) for f in os.listdir(d) if f.endswith(e)} if os.path.isdir(d) else set()
@@ -69,7 +72,7 @@ def tube(g, b, l, ok=False, night=0):
 def tiles(names):
     from tiles import Layers, lift, age
     done = collections.defaultdict(set)
-    def mark(f, L, ids): os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(dict(L=L, ids=ids), open(f+'.part', 'w')); os.replace(f+'.part', f)
+    def mark(f, L, ids): os.makedirs(os.path.dirname(f), exist_ok=True); w = f'{f}.{os.getpid()}.part'; json.dump(dict(L=L, ids=ids), open(w, 'w')); os.replace(w, f)
     for n, s, d, m in sorted(dirs(), key=lambda q: q[3]['m_per_px']):
         if n not in names: continue
         K = Layers(n); K.store = n == 'overview'; lift.ON = n not in lift.NOT; SLOTS = [('d', f'{s}'), ('n', f'{s}n')]+[(q, q) for q in (NET2+ARROW if n != 'overview' else ())]
@@ -153,6 +156,7 @@ def thin():
                 if np.percentile(d, 99.9) > THIN: break
             else: [drop(l, z, x, y) for l in ('bd', 'bn')]; out.add((x, y)); n += 1
         json.dump(sorted(out), open(TMP+f'thin_{z}.json', 'w')); print('level', z, 'left out', n, 'in all', len(out), 'kept', len(T)-n, flush=True)
+SHEETS = (258, 279, 175, 190), (225, 255, 148, 169), (126, 147, 106, 120), (188, 198, 202, 216), (262, 271, 163, 176), (237, 246, 167, 180), (111, 121, 121, 135), (191, 205, 106, 116)      # city sheets in the order in which their names go first: columns, rows of 819.2 m
 def windows(z):
     """label windows of a level, page m from the grid origin: whole region from level 2, blocks with pictures below"""
     if z >= 2:
@@ -161,16 +165,10 @@ def windows(z):
         nx, ny = math.ceil((e[2]-e[0])/b), math.ceil((e[3]-e[1])/b); X, Y = np.linspace(e[0], e[2], nx+1), np.linspace(e[1], e[3], ny+1); t = N*G0*2**z; pic = have('bd', z) | bare(z)
         full = lambda q: any(x*t < q[2] and (x+1)*t > q[0] and y*t < q[3] and (y+1)*t > q[1] for x, y in pic)          # blocks without a picture need no names
         return [q for q in ((f'{i}_{j}', *map(float, (X[i], Y[j], X[i+1], Y[j+1]))) for j in range(ny) for i in range(nx)) if full(q[1:])]
-    s = N*4*G0; cells = {(int(x*G0*2**z*N//s), int(y*G0*2**z*N//s)) for x, y in have('bd', z) | bare(z)}; out = []; seen = set()
-    for c in sorted(cells):
-        if c in seen: continue
-        st = [c]; g = []; seen.add(c)
-        while st:
-            a = st.pop(); g.append(a)
-            for e in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                b = (a[0]+e[0], a[1]+e[1])
-                if b in cells and b not in seen: seen.add(b); st.append(b)
-        g = np.array(g); out.append((f'w{c[0]}_{c[1]}', *(float(v) for v in (g[:, 0].min()*s, g[:, 1].min()*s, (g[:, 0].max()+1)*s, (g[:, 1].max()+1)*s))))
+    s = N*4*G0; cells = {(x*2**z//4, y*2**z//4) for x, y in have('bd', z) | bare(z)}; out = []; at = lambda c, w: round(w[1]/s) <= c[0] < round(w[3]/s) and round(w[2]/s) <= c[1] < round(w[4]/s)
+    for c0, c1, r0, r1 in SHEETS:                                                              # one window per sheet: a sheet that comes later beside another one leaves the block of that one as it is
+        g = np.array(sorted(c for c in cells if c0-1 <= c[0] <= c1+1 and r0-1 <= c[1] <= r1+1 and not any(at(c, w) for w in out)))
+        if len(g): out.append((f'w{g[0][0]}_{g[0][1]}', *(float(v) for v in (g[:, 0].min()*s, g[:, 1].min()*s, (g[:, 0].max()+1)*s, (g[:, 1].max()+1)*s))))
     return out
 def layer_dirs(z):
     """height maps for hiding names behind buildings: the grid nearest in scale, then the one with most tiles"""

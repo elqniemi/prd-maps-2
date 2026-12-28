@@ -150,6 +150,13 @@ def paint(res,n,ox,oy,detail):
         w_=rasterize([(g_,1) for g_,k_ in wp if k_ in(1,2)],(hh_,ww_),transform=from_origin(x0,y1,lr,lr),dtype='u1')>0
         if w_.any(): k_=(~w_)&(distance_transform_edt(~w_)*lr<24)&(lc!=2)&(lc!=6)&maximum_filter(np.asarray(lc==6),2*int(45/lr)+1); base[k_]=(168,163,153,0); del k_
         del w_
+    if V.get('shore',1) and res<=8: # water of the land cover outside the water polygons is a wrong cell (shade, dark roofs): near real water it is paved, inland it takes the ground beside it; done before the borders are mixed, so that no blue seam stays
+        f1_=base[...,3]==1
+        if f1_.any() and not f1_.all():
+            from scipy.ndimage import distance_transform_edt
+            w_=rasterize([(g_,1) for g_,_ in wp],(hh_,ww_),transform=from_origin(x0,y1,lr,lr),dtype='u1')>0 if wp else np.zeros((hh_,ww_),bool); nw_=distance_transform_edt(~w_)*lr<24 if w_.any() else w_
+            ji_=distance_transform_edt(f1_,return_distances=False,return_indices=True); p_=f1_&nw_; q_=f1_&~nw_; base[q_]=base[ji_[0][q_],ji_[1][q_]]; base[p_]=(168,163,153,0); del ji_,w_,nw_,p_,q_
+        del f1_
     if res<3.5: # borders of the 10 m land cover are bent by noise and frayed, as in the maps, so that no cells show
         def ax_(t):   # lattice cell and smooth weight along one axis
             i_=np.floor(t).astype('i4'); f_=(t-i_).astype('f4'); return i_,f_*f_*(3-2*f_)
@@ -267,8 +274,9 @@ for i,(res,n,fw) in enumerate(gm):
     if i==1: GN=(m,a[...,3].copy())
     if i==0: GF=(m,a[...,3].copy())
     del a
-if float(V.get('h',99))<12: # road paint and kerbs right in front of a camera at eye height
-    m,a=paint(.03,2816,*(C+hv*36),True); m['file']='grn.gz'; pack(a,OUT+'/grn.gz'); lev.insert(0,m); log('ground near'); del a
+gn=V.get('groundnear') or ([.03,2816,36] if float(V.get('h',99))<12 else None)
+if gn: # road paint and kerbs right in front of a camera at eye height, or [cell m, cells, metres ahead] for a low view over streets
+    m,a=paint(gn[0],gn[1],*(C+hv*gn[2]),True); m['file']='grn.gz'; pack(a,OUT+'/grn.gz'); lev.insert(0,m); log('ground near'); del a
 XING=[]
 def crossings(far=420.):
     """fields of the crossings near the camera in scene axes: yellow bars of the survey, else the box of the mapped point"""
@@ -755,10 +763,11 @@ i_roof=i
 if len(i):
     # axis of the longest wall
     lw=np.lexsort((el_,w)); last=np.r_[np.nonzero(np.diff(w[lw]))[0],len(lw)-1]; ax=np.zeros((len(B),2)); ax[w[lw[last]]]=wl['d'][lw[last]]; area=np.abs(ar)/2; con=pm.many(np.clip(np.where((o_f:=wc.max(1)-wc.min(1))[:,None]>.22,wc.mean(1,keepdims=True)*.9+.02,wc*.95),0,1),np.zeros_like(wc),np.zeros(len(wc)))
+    import glob as gl_; CVB_=[int(np.load(f)['bld']) for f in gl_.glob(D+'views_models/cover_*.npz')]   # station blocks with tracks and an official roof over them: no roof plant
     gm_=pm(hx(0x9aa0a2)); gd=pm(hx(0x6d7274)); gw=pm(hx(0xd9dad6))
     for kk,(prob,sx,hz,mat,off) in enumerate([(1.,(3.2,2.4),2.2,None,0),(.75,(2.2,2.6),1.4,'w',1),(.8,(1.6,1.1),1.1,'g',2),(.7,(1.4,1.0),.9,'g',3),(.6,(.9,2.4),1.0,'d',4),(.5,(2.,.35),.45,'d',5)]):
         m=i[rn.random(len(i))<prob]; s=np.sqrt(area[m]); lim=np.minimum(s*.30,14); ofs=(rn.random((len(m),2))*2-1)*lim[:,None]*(.35 if kk==0 else 1); p=cen[m]+ax[m]*ofs[:,:1]+np.stack([-ax[m][:,1],ax[m][:,0]],1)*ofs[:,1:]; sc_=np.clip(s/22,.45,1.6); tall=np.where(kk==0,np.clip(H[m]/60,.6,2.0),1.)
-        hh=np.stack([sx[0]*sc_,sx[1]*sc_,hz*tall],1); obox(np.c_[p,zb[m]+H[m]+hh[:,2]],hh,ax[m][:,0],ax[m][:,1],con[m] if mat is None else {'w':gw,'g':gm_,'d':gd}[mat])
+        hh=np.stack([sx[0]*sc_,sx[1]*sc_,hz*tall],1); ko_=~np.isin(bid[m],CVB_); obox(np.c_[p,zb[m]+H[m]+hh[:,2]][ko_],hh[ko_],ax[m][ko_,0],ax[m][ko_,1],con[m][ko_] if mat is None else {'w':gw,'g':gm_,'d':gd}[mat])
 @nb.njit
 def hsh(x):
     M=np.uint64(0xffffffff); x&=M; x^=x>>np.uint64(16); x=(x*np.uint64(0x7feb352d))&M; x^=x>>np.uint64(15); x=(x*np.uint64(0x846ca68b))&M; return x^(x>>np.uint64(16))
@@ -922,8 +931,8 @@ log('lamps',len(q),'on bridges',sum(len(k_) for k_ in BRL))
 txt=pq.read_table(D+'signs.parquet').to_pydict(); import re
 SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师|^.{2,4}(中醫|中医|牙科|跌打|骨傷|醫務所|診所)',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
 ins_=np.load(D+'signs_inside.npy'); k_=(SG['tid']>=0)&(ins_[np.maximum(SG['tid'],0)]>0); a_=k_&(SG['q']==1); a_&=~((np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<V.get('boardnear',400))&(SG['w']*SG['h']>.8)&(SG['kind']<4)); SG['tid'][a_]=-1; log('names of shops inside buildings: left out',int((k_&~a_).sum()),'surveyed panels without the name',int(a_.sum())); SG=SG[~(k_&~a_)]
-if V.get('noscreens'): SG=SG[~((SG['kind']==3)&(SG['tid']<0))]   # display surfaces without a known content, placed by rule
-if V.get('nosign'): SG=SG[[t<0 or not re.search('|'.join(V['nosign']),(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # names left out in this view
+if V.get('noscreens'): SG=SG[~(((SG['kind']==3)&(SG['tid']<0))|(SG['flags']&32>0))]   # display surfaces without a known content, placed by rule
+if V.get('nosign'): SG=SG[[t<0 or not re.search('|'.join(V['nosign']),((txt['zh'][t] or '')+' '+(txt['en'][t] or '')).strip()) for t in SG['tid'].tolist()]]   # names left out in this view
 MN_=[]   # names that the official model itself shows on its walls: plain letters in their place and size
 for sl_,x_,y_,zb_,ro_ in LMW:
     for r_ in landmark_walls.NAMES.get(sl_,()):
@@ -1237,9 +1246,10 @@ for i in qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-TR,C[1]-TR,
         if k==0: continue
         u_=np.sort(rn.random(k)*s[-1]); u_=u_[np.r_[True,np.diff(u_)>9]]; X,Y=np.interp(u_,s,p[:,0]),np.interp(u_,s,p[:,1]); j=np.clip(np.searchsorted(s,u_)-1,0,len(l)-1); t=(p[j+1,:2]-p[j,:2])/np.maximum(l[j],.01)[:,None]; X-=t[:,1]*o_; Y+=t[:,0]*o_; zz=np.interp(u_,s,p[:,2]) if np.isfinite(p[:,2]).all() and not lif[i]&128 else zat(X,Y); tr.append(np.c_[X,Y,zz,np.arctan2(t[:,1],t[:,0])+(0 if fwd else np.pi),np.full(len(X),c)])
 fr=[i for i in qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-8000,C[1]-8000,C[0]+8000,C[1]+8000) if lic[i]==34]; bo=[]
+import pyarrow.parquet as pq; t_=pq.read_table(D+'ln_names.parquet',columns=['i','osm_way_id'],filters=[('osm_way_id','in',[224759247,4187007])]).to_pydict(); STAR=set(t_['i'])     # the two Star Ferry lines (Central to Tsim Sha Tsui, Wan Chai to Tsim Sha Tsui): only there the green and white double-ended boats, elsewhere a plain catamaran
 for i in fr:
     p=np.asarray(LV[LI['v0'][i]:LI['v0'][i]+LI['nv'][i],:2]).astype('f8')-O; l=np.hypot(*np.diff(p,axis=0).T); s=np.r_[0,np.cumsum(l)]
-    for u_ in np.arange(rn.uniform(150,900),s[-1]-120,rn.uniform(900,2600)*(1 if V.get('boats',24) else 99)): j=min(np.searchsorted(s,u_)-1,len(l)-1); X=np.array([np.interp(u_,s,p[:,0]),np.interp(u_,s,p[:,1])]); t=p[j+1]-p[j]; bo.append((*X,SEA,np.arctan2(t[1],t[0]),14 if rn.random()<.8 else 15))
+    for u_ in np.arange(rn.uniform(150,900),s[-1]-120,rn.uniform(900,2600)*(1 if V.get('boats',24) else 99)): j=min(np.searchsorted(s,u_)-1,len(l)-1); X=np.array([np.interp(u_,s,p[:,0]),np.interp(u_,s,p[:,1])]); t=p[j+1]-p[j]; bo.append((*X,SEA,np.arctan2(t[1],t[0]),(14 if i in STAR else names.index('catferry')) if rn.random()<.8 else 15))
 if bo or V.get('boats_at'):
     bo=bo or [(1e7,1e7,SEA,0,14)]
     b=np.array(bo); k=infr(b[:,0],b[:,1],10.)&(zat(b[:,0],b[:,1])<3)&(np.hypot(b[:,0]-C[0],b[:,1]-C[1])>120); b=b[k]; keep=[]
@@ -1362,7 +1372,9 @@ if tr:
         q=np.zeros(m_.sum(),LG[0].dtype); f_=ln_/2+.12; q['p']=np.c_[t[:,0]+hx_[0]*f_-hx_[1]*sd_,t[:,1]+hx_[1]*f_+hx_[0]*sd_,t[:,2]+.68][m_]; q['n']=np.c_[hx_[0],hx_[1],np.full(len(t),-.12)][m_]; q['e']=np.array([1.05,1,.9])*(10. if sd_==0 else 5.); q['k']=1; q['r']=.12 if sd_==0 else .07; LG.append(q)
     log('vehicles',len(t))
 if IN:
-    IN=np.concatenate(IN); d_=np.linalg.norm(IN['p']-[C[0],C[1],cz],axis=1); fn_=names.index('fine0'); mp_=np.arange(len(names)); a_=V.get('fineleaves',260.)   # small leaves close by, feathered palms
+    IN=np.concatenate(IN)
+    for a_ in V.get('treesout',()): q_=np.array(ll2xy(*a_[:2]),float).ravel()-O; IN=IN[np.hypot(IN['p'][:,0]-q_[0],IN['p'][:,1]-q_[1])>a_[2]]   # single trees left out: [lon,lat,radius]
+    d_=np.linalg.norm(IN['p']-[C[0],C[1],cz],axis=1); fn_=names.index('fine0'); mp_=np.arange(len(names)); a_=V.get('fineleaves',260.)   # small leaves close by, feathered palms
     for i_,j_ in {0:0,1:1,2:0,3:2,4:2,5:3,6:4,names.index('near_broad'):0,names.index('near_broad')+1:1,names.index('near_round'):2,names.index('near_tall'):3,names.index('near_cone'):4}.items(): mp_[i_]=fn_+j_
     q_=(d_<a_)&(IN['s']>4.5); IN['m'][q_]=mp_[IN['m'][q_]]; q_=(d_<700)&(IN['m']==7); IN['m'][q_]=names.index('near_palm'); IN.tofile(OUT+'/inst.bin'); log('trees with small leaves',int(((IN['m']>=fn_)&(IN['m']<fn_+5)).sum()))
 np.concatenate(LG).tofile(OUT+'/lights.bin')

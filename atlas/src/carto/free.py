@@ -1,5 +1,5 @@
 """free.py [write] SHEET …|SHEET:NAME,NAME [far=MM] [page=1189x841] : station names and direction signs that stand on a landmark model get a free place beside it, found by the same functions that placed them (place.py); every other label stays where it is.
-Towers must be free from foot to mast; of broad buildings a label may hide up to an eighth. Without `write` it only lists. Runs L and R (R0 has no plates). With write it corrects the lists of the run and the joined one."""
+Towers must be free from foot to mast; of broad buildings a label may hide up to an eighth. Without `write` it only lists. Runs L and R (R0 has no plates). With write it corrects the lists of the runs; join them afterwards with `sheet.py place SHEET X`."""
 import collections, json, math, os, re, sys, numpy as np
 import place as M, quiet
 from move import taken

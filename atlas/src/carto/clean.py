@@ -17,6 +17,13 @@ def chars(t, reg=0):
         if has(c, reg): out.append(c); continue
         out += [d for d in unicodedata.normalize('NFKD', c) if not unicodedata.combining(d) and has(d, reg)]
     return re.sub(r'(?<=[a-z\u4e00-\u9fff])TM$', '', re.sub(r'\s*·\s*', '·', ' '.join(''.join(out).split()))) or None
+_HAN = re.compile('[\u3005-\u3007\u2e80-\u2fdf\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]')
+@functools.lru_cache(4000)
+def _other(c): return c.isalpha() and not _HAN.match(c) and not unicodedata.name(c, '').startswith(('LATIN', 'FULLWIDTH LATIN', 'MODIFIER', 'FEMININE', 'MASCULINE'))
+def script(z, e):
+    """names are Chinese, or in Latin letters: words of any other script behind the Chinese name go, a second name with one goes as a whole"""
+    if z and any(map(_other, z)): z = ' '.join(w for w in z.split(' ') if _HAN.search(w) or not any(map(_other, w))) or None
+    return z, None if e and any(_other(c) or _HAN.match(c) for c in e) and (z or any(map(_other, e))) else e
 # misspelt in the source: whole words
 SPELL = dict(p.split('=') for p in '''Tortise=Tortoise Reservior=Reservoir Govermment=Government Treatrment=Treatment Treatmaent=Treatment Parimary=Primary Seconday=Secondary Enviromental=Environmental Enviornmental=Environmental
  Buidling=Building Builing=Building Builiding=Building Kimited=Limited Limtied=Limited Jobilee=Jubilee Caverdish=Cavendish Cornwal=Cornwall Resiednce=Residence Cheeful=Cheerful Municpal=Municipal Childen=Children Siiting=Sitting
@@ -54,7 +61,7 @@ def points(T):
     for r in T:
         reg = r['reg']
         if not r['zh'] and _low(r['en']) and re.search('[A-Za-z]', r['en'] or ''): continue      # written small: a description
-        z, e = chars(r['zh'], reg), chars(r['en'], reg)
+        z, e = script(chars(r['zh'], reg), chars(r['en'], reg))
         if z and _NOZ.search(z) or e and _NOE.search(e) or reg and _ROCK.search((z if z and re.search('[A-Za-z]{4}', z) else '')+(e or '')) and not (z and (e or '').startswith('Pillbox')): continue
         if r['src'] == 'natural=rock' and not z: continue
         z = chinese(z, reg); e = english(e)
@@ -70,7 +77,7 @@ def lines(T):
     out = []
     for r in T:
         if r['tun'] or r['typ'] == 'river' and _NOL.search((r['zh'] or '')+(r['en'] or '' if not r['zh'] else '')): continue      # under ground; numbered or sided branches of hiking catalogues
-        z, e = chinese(chars(r['zh'], r['reg']), r['reg']), english(chars(r['en'], r['reg'])); z = re.sub('支叉$', '', z) if z else z
+        z, e = chinese(chars(r['zh'], r['reg']), r['reg']), english(chars(r['en'], r['reg'])); z, e = script(z, e); z = re.sub('支叉$', '', z) if z else z
         if r['typ'] == 'river' and e and re.search(r'\b(Gap|Pass|Scheme)$', e): e = None      # name of the pass beside it
         if z and z.startswith('南湾南路') and e == 'Wanzai South Road': e = None      # the source gives it the English name of 湾仔南路
         if z or e: out.append(dict(r, zh=z, en=e))
@@ -83,7 +90,7 @@ BADGE = dict(MOT='氹仔線|Taipa Line', MOH='橫琴線|Hengqin Line', MOSP='石
 def stations(T):
     for x in T['stations']: x['zh'], x['en'] = chars(x['zh'], 0) or x['zh'], re.sub(r' \((Metro|Railway)\)$', '', chars(x['en'], 0) or '') or None
     for x in T['stations']:
-        x['zh'], x['en'] = FULL.get(x['zh'], (x['zh'], x['en']))
+        x['zh'], x['en'] = script(*FULL.get(x['zh'], (x['zh'], x['en'])))
         for l in x['lines']:
             for v in l.get('leaving') or []:
                 for k in ('term', 'next'): v[k+'_zh'], v[k+'_en'] = FULL.get(v.get(k+'_zh'), (v.get(k+'_zh'), v.get(k+'_en')))

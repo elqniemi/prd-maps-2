@@ -1,7 +1,7 @@
 """bridge_detail.py [slug…]: finer versions of bridge models for the large perspective pictures. Reads data/models/<slug>.npz, writes data/derived/views_models/<slug>.npz
 (used by src/lumen/build_scene.py in place of the model; the maps keep the model itself). Every suspension bridge: main cables as round tubes with 24 sides on the
-same centre line and with the same radius. Tsing Ma Bridge also: saddle covers with a smooth arc, plain deck edge (steel on the main span, concrete on the approach)
-with panel joints instead of the smeared photograph, grey railings. Panel spacing is rule (18 m = hanger spacing, 6.8 m on the approach)."""
+same centre line and with the same radius. Tsing Ma Bridge also: saddle covers with a smooth arc, one plain
+metal cladding with panel joints along the whole deck side instead of the smeared photograph, grey railings. Panel spacing is rule (4.5 m, a quarter of the hanger spacing)."""
 import sys,os,numpy as np,shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -60,17 +60,16 @@ def tsing_ma(M):
     t=M.t; nn=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]); nn/=np.maximum(np.linalg.norm(nn,axis=1),1e-9)[:,None]; s=(t[...,:2]-W)@u; l=(t[...,:2]-W)@n; Ls=(E-W)@u; zl,zh=t[...,2].min(1),t[...,2].max(1); far=np.minimum(np.abs(s.mean(1)),np.abs(s.mean(1)-Ls))
     # deck level along the axis from the railings; deck = photographed faces between 8 m below and 4 m above it, no road surface
     r=(M.c==(146,131,110)).all(1)&(M.ti<0); print('  railing faces',int(r.sum())); M.c[r]=(172,176,178)
-    road=(nn[:,2]>.9)&(M.ti>=0)&(zh>50)&(np.abs(l).max(1)<30); b=np.floor(s.mean(1)/60).astype(int); ub=np.unique(b[road]); zd=np.array([np.percentile(t[road&(b==x)][...,2],80) for x in ub]); zz=np.interp(s.mean(1),ub*60+30,zd)
+    b=np.floor(s[r]/40).ravel(); zr=t[r][...,2].ravel(); ub=np.unique(b); zz=np.interp(s.mean(1),ub*40+20,[np.percentile(zr[b==x],10) for x in ub])     # foot of the railings = level of the deck (flat faces of lamps and gantries would raise it by 14 m)
     a=np.ptp(t,axis=1); po=(M.ti>=0)&(a[:,2]>6)&(a[:,2]<16)&(np.hypot(a[:,0],a[:,1])<.6)&(zl>50)
     if po.any(): # lamp posts of the model: one grey, their heads are the places of the lamps
         c_=np.c_[s[po].mean(1),l[po].mean(1),zh[po]]; g=connected_components(coo_matrix(np.hypot(c_[:,None,0]-c_[None,:,0],c_[:,None,1]-c_[None,:,1])<4.),directed=False); M.lamps=np.array([[*(W+u*q[:,0].mean()+n*q[:,1].mean()),q[:,2].max(),*(-n*np.sign(q[:,1].mean()))] for q in(c_[g[1]==j] for j in range(g[0])) if abs(q[:,1].mean())>12],'f4'); M.plain(po,(140,145,148)); print('  lamp posts',len(M.lamps))
-    k=(M.ti>=0)&(zl>zz-17)&(zh<zz+4.5)&~((nn[:,2]>.9)&(zl>zz-2.5)&(np.abs(l).max(1)<16.8))&(np.abs(l).max(1)<45); span=(s.mean(1)>2)&(s.mean(1)<Ls-2); M.plain(k&span,(182,187,190)); M.plain(k&~span,(186,184,177)); print('  deck edge faces plain',int(k.sum()),'on the span',int((k&span).sum()))
+    # one cladding along the whole side, spans and approach: the official picture shows the same panels with joints below on all of it; above it carries hanger shadows of an aerial photograph and, on the approach, a repeating stain
+    k=(M.ti>=0)&(zl>zz-11)&(zh<zz+3.5)&~((nn[:,2]>.9)&(zl>zz-2.5)&(np.abs(l).max(1)<16.8))&(np.abs(l).max(1)<45); M.plain(k,(183,186,186)); print('  deck edge faces plain',int(k.sum()),'photographed faces left beside the road',int(((M.ti>=0)&(zl>zz-11)&(zh<zz+3.5)&(np.abs(nn[:,2])<.9)&(np.abs(l).max(1)>14)).sum()))
     side=k&(np.abs(nn[:,2])<.97); T_=t[side]; S_=(T_[...,:2]-W)@u; N_=nn[side]; out=[]
-    for x0,x1,st in((0.,Ls,18.),(-900.,0.,6.8),(Ls,Ls+700.,6.8)):
-        for x in np.arange(x0+st/2,x1,st):
-            j=np.nonzero((S_.min(1)<x+.07)&(S_.max(1)>x-.07))[0]
-            if len(j): 
-                for i in j: q=clip(T_[i:i+1],W@u+x-.07,W@u+x+.07,u); out.append((q+N_[i]*.03,q-N_[i]*.03))
+    for x in np.arange(-900.+2.25,Ls+700,4.5):     # joints: a quarter of the hanger spacing (rule)
+        j=np.nonzero((S_.min(1)<x+.05)&(S_.max(1)>x-.05))[0]
+        for i in j: q=clip(T_[i:i+1],W@u+x-.05,W@u+x+.05,u); out.append((q+N_[i]*.03,q-N_[i]*.03))
     J=np.concatenate([a for p_ in out for a in p_]); M.add(J,(120,122,122),0); print('  joints',len(J),'faces')
 if __name__=='__main__':
     for g in sys.argv[1:] or SUS:
