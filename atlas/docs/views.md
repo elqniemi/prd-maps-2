@@ -193,3 +193,6 @@ Under the Sai Van, Tsing Ma and Kap Shui Mun bridges the railway tracks were up 
 - Viaducts from the official models keep their real width (at Kwun Tong 9 to 17 m, solid between the tracks where the siding lies). New on them: the concrete strips under the rails as on the other viaducts (by rule), rails at least 0.20 m above the measured deck, no parapet across a neighbouring track. Between the end of the official deck (x 54,115) and the station (x 54,160) no official surface was found; the deck there is ours, by rule.
 - Night over a lit viaduct: 24 samples per pixel leave cloudy noise beside the rails and on the train roof (weak light from many lamps and train windows). Kwun Tong has 96 samples there (x 2560-4096, y 1280-3840), set in with a soft border.
 - View key `noscreens` also leaves out the advertising panels that `adverts` puts beside real names. `nosign` compares the name without leading blanks (names that exist only in English were missed before 28 December).
+
+### Lost numbers in names (28 December)
+The clean-up of the names in `src/lumen/signs.py` had taken the leading number of some names for a house number: 9 signs of 7天连锁酒店 (7 Days Inn) read 天连锁酒店. `build_scene.py` puts the 7 back while it reads `signs.parquet`. 24 names are only 号楼 (a block number without the number); none of them stands within 3.5 km of the mainland cameras.

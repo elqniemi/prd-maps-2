@@ -1,6 +1,6 @@
 # Maps and viewer: what is open
 
-State 28 December, 22:15 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
+State 28 December, 23:12 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
 
 ## Why files are written once more
 
@@ -16,12 +16,12 @@ State 28 December, 22:15 UTC. Commands run from the project folder. `docs/carto.
 | Sha Tin | 16 PDF, 8 pictures | final |
 | Foshan | 16 PDF, 8 pictures | final |
 | Dongguan | 16 PDF, 8 pictures | final |
-| Extension (`shenzhen-xl`) | 16, 8 | open; the green roof tiles are in place, the others wait |
+| Extension (`shenzhen-xl`) | 16, 8 | being written |
 | Guangzhou | 16, 8 | open, needs its parked tiles and the new ones |
-| Harbour (`hk-harbour`) | 16, 8 | being written |
+| Harbour (`hk-harbour`) | 16 PDF, 8 pictures | final |
 | Wall | 140 PDF | open; its 8000 px pictures stay as they are |
 | Overview | 14 PDF, 10 pictures | open, needs its parked tiles and the new ones |
-| Viewer | | Tuen Mun, Sha Tin, extension, harbour and Guangzhou in it with tiles before the last change; Foshan in work; Dongguan and Macau missing |
+| Viewer | | all city sheets in it; Tuen Mun, Foshan, Dongguan, Macau with their new tiles; Sha Tin, extension, harbour follow; then Guangzhou, wall, overview and the closing steps |
 
 The files that are not final are complete and usable. They only show the older names and the road pieces.
 
@@ -38,7 +38,7 @@ One section after the other, 1 to 5. Three hours for all 140 files on one core (
 
 1. Old tiles of the section: `python3 src/carto/need.py` writes `data/tmp_carto/need/wall.json`, the list of files that must be in `out/tiles/wall` and `out/tiles/wall_far`. Do not run `take.py` for the wall before its files are swapped: the old tiles are needed for the comparison.
 2. `bash src/carto/joint.sh blocks SECTION 0` (day) and `… 1` (night).
-3. For every stored file: `bash src/carto/joint.sh file STORED.pdf OUT.pdf`. "FILE" means written, "NO CHANGE" means the stored file is right as it is, "STOP" means that the stored file did not match exactly; then nothing is written.
+3. For every stored file: `bash src/carto/joint.sh file STORED.pdf OUT.pdf`. Before step 2, `python3 src/carto/madecmp.py SECTION` must end with "absent 0" and "differ 0": the old tiles are complete and are those the stored files were drawn from. "FILE" means written, "NO CHANGE" means the stored file is right as it is, "STOP" means that the stored file did not match exactly; then nothing is written.
 4. `bash src/carto/joint.sh drop SECTION 0` and `… 1`.
 
 With all tiles of a section at hand the panels can also be drawn new: `python3 src/carto/take.py sectionN`, `python3 src/carto/take.py wall_far`, then `bash src/carto/wall.sh SECTION set MODE NIGHT PLANNED`.

@@ -54,12 +54,12 @@ Deleted on (UTC, 7 days after the upload):
 | what | day |
 |---|---|
 | the first files of all (map tiles, finished PDFs) | from 3 January 2027, 04:23 |
-| packages 4, assets, 1, 2, 3 (in this order) | 4 January 2027, from 21:42 |
+| packages 4, assets, 2, 3, 1 (in this order) | 4 January 2027, from 21:42 to 22:30 |
 | `prd_handover_5_update.zip`, `prd_atlas_complete.zip` | 7 days after their time in the link list |
 
 The first column of the link list is the time of the upload; seven days later the file is gone.
 
-Every package holds a list with the SHA-256 of its files (`MANIFEST*.tsv`). `fetch.sh` unpacks the packages in the order of this table; a later one replaces files of an earlier one, but not files that you have changed since.
+Every package holds a list with the SHA-256 of its files (`MANIFEST*.tsv`). `fetch.sh` unpacks the packages in the order of the first table; a later one replaces files of an earlier one, but not files that you have changed since.
 
 `prd_handover_5_update.zip` also brings `data/handover/old_scripts/`: the one-off scripts of the work, kept as a record. Nothing in this guide needs them.
 

@@ -8,7 +8,7 @@ The tool for everything here is `src/renderer/retile.py`. Its lists are in `src/
 
 ## State
 
-As of 28 December 2026, 22:34 UTC: 116 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
+As of 28 December 2026, 22:43 UTC: 165 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
 
 | folder | kind | tiles | drawn | of these compared | open groups |
 |---|---|---|---|---|---|
@@ -21,7 +21,7 @@ As of 28 December 2026, 22:34 UTC: 116 of 765 tiles drawn. `cut` = tiles with st
 | shenzhen-xl | base | 9 | 9 | 9 | none |
 | shenzhen-xl | cut | 9 | 9 | 4 | none |
 | shenzhen | base | 53 | 53 | 12 | none |
-| shenzhen | cut | 53 | 4 | 0 | shenzhen_cut.4 to shenzhen_cut.52 (13 groups) |
+| shenzhen | cut | 53 | 53 | 0 | none |
 | wall_s4 | base | 105 | 0 | 0 | wall_s4_base.0 to wall_s4_base.102 (18 groups) |
 | wall_s4 | cut | 51 | 0 | 0 | wall_s4_cut.0 to wall_s4_cut.48 (9 groups) |
 | wall_s3 | base | 102 | 0 | 0 | wall_s3_base.0 to wall_s3_base.96 (17 groups) |

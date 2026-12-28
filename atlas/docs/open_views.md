@@ -1,21 +1,32 @@
 # Views: what is final, what is open, how to finish
 
-State: 28 December 2026, 21:15 UTC. This file is updated after every finished view.
+State: 28 December 2026, 22:50 UTC. This file is updated after every finished view.
 
 ## Final (out/views/final, PNG and JPG, 7680 x 3840 unless noted)
 | view | light |
 |---|---|
 | hk_peak_front (10,000 px wide), hk_west_kowloon, hk_mongkok, hk_tst_promenade, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct | day, night |
-| gz_canton_tower, gz_haixinsha, sz_houhai, sz_futian_aerial, mo_peninsula | day, night |
+| gz_canton_tower, gz_haixinsha, sz_houhai, sz_futian_aerial, mo_peninsula, mo_cotai | day, night |
 | hk_braemar_wide, hk_braemar_hill, hk_braemar_hill_night, hk_causeway_bay, sz_st_regis | night |
 
 ## Open, in this order
 | view | what is missing | state |
 |---|---|---|
-| mo_cotai | final day, night | camera done, scene being built |
-| sz_luohu | 2000 px preview with the last changes, final day, night | camera done |
-| hk_north_point | building models 11-SE-7A, 7D; preview; final day, night | camera done; 11-SE-2C and 7B done |
-| hk_sha_tin | building models 7-SE-6D, 6C, 11A; preview; final day, night | camera done |
+| sz_luohu | final day, night | previews accepted, final being traced |
+| hk_north_point | preview; final day, night | camera done, all four sheets done |
+| hk_sha_tin | building models 7-SE-11A; preview; final day, night | camera done; 7-SE-6D and 6C done |
+
+## Optional, not an error
+Finals traced before 27 December 11:04, when the rule for signs inside houses (`src/lumen/signs_inside.py`) and later the newer lamps came. They are delivered and stay valid; a new trace gives nearly the same picture with other vehicles, and in hk_mongkok_day without one sign (同一中醫診所).
+
+| picture | traced |
+|---|---|
+| hk_mongkok day | 27 Dec 01:10 |
+| hk_mongkok night | 27 Dec 01:51 |
+| hk_tst_promenade day (quay wall repaired on 28 Dec) | 27 Dec 09:15 |
+| hk_tst_promenade night | 27 Dec 09:22 |
+
+To trace one again: `src/views/tools/scene.sh hk_mongkok 7680`, then `LT=3 KEEPTILES=1 src/views/run.sh -k -w 7680 -l day -d 12 -n 24 -o $PWD/data/tmp_views/fin hk_mongkok` (`-l night` or `-l both` for the others), then steps 5 to 7 below. First in line, if time is left: hk_mongkok day.
 
 Not planned any more, cameras exist: hk_kwai_chung, sz_lianhuashan, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping, pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha. They run with the same commands, but their pictures were never checked.
 
@@ -59,7 +70,6 @@ Build the scene again (`src/lumen/build_scene.py` into a new folder, then swap i
 - The horizon: no steps, no bright seams between hills and sky.
 
 Per view
-- mo_cotai: headlights on the far avenue (x 4030-4130, y 1800-2150) must stay single points; no sheds along the avenue; the two houses at the lower edge must be gone; the foot of the Parisian's tower.
 - sz_luohu: river bank at the lower left without pale patches; two masts on Shun Hing Square; roofs of the port buildings.
 - hk_north_point: the new models stand flush with the neighbouring sheets; no double walls; water and sky as dark as in the Peak night picture.
 - hk_sha_tin: the same, and the trains on the East Rail and Tuen Ma lines at the places in `train_at`.

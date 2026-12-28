@@ -11,6 +11,7 @@ def chars(t, reg=0):
     if not t: return None
     if re.search('[\u3400-\u9fff]', t): t = t.translate({k: v for k, v in _C.items() if k not in _Q})      # Chinese quotation marks stay
     t = unicodedata.normalize('NFC', t.translate(_C) if not re.search('[\u3400-\u9fff]', t) else t)
+    if not re.search('[\u3400-\u9fff]', t): t = re.sub('[\u2160-\u217f]', lambda m: unicodedata.normalize('NFKC', m[0]), t)      # Roman numbers as letters
     if any(unicodedata.category(c) == 'Co' for c in t): return None      # a character is lost
     t = ''.join(c for c in t if unicodedata.category(c) not in ('Cc', 'Cf', 'Cn', 'Cs')); out = []
     for c in t:

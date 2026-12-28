@@ -104,7 +104,7 @@ def part(a, L):
     if late: print(late, 'files written just now are left for a later package')
     Y = [rx(g) for g in a.last]; o.sort(key=lambda q: any(r.match(q[0]) for r in Y)); return o
 def index(a):
-    shutil.rmtree(a.state+'.d', ignore_errors=True)
+    os.makedirs(os.path.dirname(os.path.abspath(a.state)), exist_ok=True); shutil.rmtree(a.state+'.d', ignore_errors=True)
     L, O = files(a.classes, a.only); L = part(a, L); W = ('MANIFEST.tsv', 'paths.lst') if not a.name else (f'MANIFEST_{a.name}.tsv', f'paths_{a.name}.lst'); bad = names([TOPDIR+n for n, _, _ in L]+[TOPDIR+n for n in W])
     if bad: print(*bad[:40], sep='\n'); sys.exit(f'{len(bad)} findings in the names, nothing read, no index written')
     E = []; bad = []; tok = []; t0 = time.time(); done = 0; Z = {e['n']: e for e in json.load(open(a.known))['files']} if a.known else {}

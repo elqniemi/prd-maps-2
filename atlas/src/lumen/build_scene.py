@@ -10,7 +10,7 @@ from proj import ll2xy,EXTENT,A; import mapbox_earcut as earcut; import meshes; 
 D=A+'/data/derived/'; X0,Y0,X1,Y1=EXTENT; t0=time.time()
 def stamp():
     import hashlib,glob; h=hashlib.sha1(json.dumps([dict(json.load(open(sys.argv[1])).get('default',{}),**json.load(open(sys.argv[1]))[sys.argv[2]]),sys.argv[sys.argv.index('--w')+1] if '--w' in sys.argv else 0],sort_keys=True).encode())
-    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/bridge_light.py',A+'/src/lumen/model_light.py',A+'/src/lumen/walldir.py',A+'/src/lumen/brackets.py',A+'/src/lumen/factory_walls.py',A+'/src/lumen/halves.py',A+'/src/lumen/landmark_walls.py',A+'/src/lumen/noshop.py',D+'signs_inside.npy',D+'noshop.parquet',A+'/src/lumen/boats.py',A+'/src/lumen/portitems.py',A+'/src/lumen/fronts.py',A+'/src/lumen/fronts.json',A+'/src/lumen/fronts_rule.json',A+'/src/lumen/works.py',A+'/src/lumen/slivers.py',A+'/src/lumen/seamarks.py',A+'/src/lumen/vessels.py',A+'/src/lumen/relief.py',A+'/src/views/extras.py',A+'/src/lumen/deckfit.py',*sorted(glob.glob(D+'views_models/*.npz')),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','rail_phys.npy')]]:
+    for f in [os.path.abspath(__file__),A+'/src/lumen/courts.py',A+'/src/lumen/tiledeck.py',A+'/src/lumen/bridge_light.py',A+'/src/lumen/model_light.py',A+'/src/lumen/walldir.py',A+'/src/lumen/brackets.py',A+'/src/lumen/factory_walls.py',A+'/src/lumen/halves.py',A+'/src/lumen/landmark_walls.py',A+'/src/lumen/noshop.py',D+'signs_inside.npy',D+'noshop.parquet',A+'/src/lumen/boats.py',A+'/src/lumen/portitems.py',A+'/src/lumen/fronts.py',A+'/src/lumen/fronts.json',A+'/src/lumen/fronts_rule.json',A+'/src/lumen/works.py',A+'/src/lumen/slivers.py',A+'/src/lumen/seamarks.py',A+'/src/lumen/vessels.py',A+'/src/lumen/relief.py',A+'/src/views/extras.py',A+'/src/lumen/deckfit.py',*sorted(glob.glob(D+'views_models/*.npz')),A+'/src/views/rail_mesh.py',A+'/src/views/people.py',A+'/src/views/vehicles.py',A+'/src/views/bridge_spans.py',D+'bridge_nopier.json',D+'water_poly.parquet',*[os.path.join(os.path.dirname(os.path.abspath(__file__)),q) for q in('meshes.py','street.py','hks.py','curtain.py')],*sorted(glob.glob(A+'/data/models/index_??.json')),*[D+n for n in('dem_30.tif','dem_hk5.tif','landcover_10.tif','canopy_4.tif','ln_items.npy','ar_items.npy','pt_items.npy','hks_ar_items.npy','hks_ln_items.npy','rail_phys.npy')]]:
         if os.path.exists(f): q=os.stat(f); h.update(f'{f}{int(q.st_mtime)}{q.st_size}'.encode())
     v_=json.load(open(sys.argv[1])); v_=dict(v_.get('default',{}),**v_[sys.argv[2]]); x_,y_=map(float,ll2xy(v_['lon'],v_['lat'])); R_=float(v_.get('range',12000))+500   # the large tables count only with their rows inside the range of the view
     for n,a,b in(('bld_items.npy','x0','y0'),('signs.npy','x','y'),('lights.npy','x','y')):
@@ -428,7 +428,7 @@ def homes_at(t,every=False):
     n_=np.lexsort((ds_,a_)); a_,b_=a_[n_],b_[n_]; f_=np.r_[True,a_[1:]!=a_[:-1]]; a_,b_=a_[f_],b_[f_]; m_=ho_[b_]; o_[a_[m_]]=k_[b_[m_]]; return o_
 vr=max(R,6000)+1500; vc,vw=int((O[0]-vr-X0)//30),int((Y1-O[1]-vr)//30); vn=int(2*vr/30); VI=rasterio.open(D+'night_30.tif').read(1,window=Window(vc,vw,vn,vn),boundless=True,fill_value=0); vat=lambda x,y: VI[((Y1-O[1]-y)/30-vw).astype(int).clip(0,vn-1),((x+O[0]-X0)/30-vc).astype(int).clip(0,vn-1)]
 sys.path.insert(0,A+'/src/lumen'); import carpack,bridge_light,model_light,walldir,deckfit,noshop,landmark_walls,brackets,halves; LMW=[]; PODB=[]; NOSHOP=noshop.Mask(C[0]+O[0]-6000,C[1]+O[1]-6000,C[0]+O[0]+6000,C[1]+O[1]+6000); UTIL=noshop.Mask(C[0]+O[0]-9000,C[1]+O[1]-9000,C[0]+O[0]+9000,C[1]+O[1]+9000,'utility'); VENUE=noshop.Mask(C[0]+O[0]-9000,C[1]+O[1]-9000,C[0]+O[0]+9000,C[1]+O[1]+9000,('amenity=theatre','building=theatre')); NUT=[0]; NVE=[0]; DKT=[]; DKM=[]; BAYS=[[0.,0.,1.,0.,0.,0.,0.,0.]]; MPOST=[]; BRL=[]; NMAST=[0]; NQU=[0]; TWR=[]; lmid=json.load(open(D+'bld_lm.json')) if os.path.exists(D+'bld_lm.json') else {}; have=set(); tex=[]; XT=[]; XA=[]; TT=[]; ntt=0; MD=A+'/data/models/'; nlm=0; nsav=0
-LWALL={}; VT_=[e_ for e_ in (json.load(open(D+'views_models/index_views.json')) if V.get('viewtiles') else []) if e_['slug'][8:].replace('_','-').upper() in V['viewtiles']]; VTR=sorted({i_ for e_ in VT_ for i_ in e_['rows']})     # official tiles that only the views use (src/views/view_tiles.py), and the footprints they replace
+import tiledeck; TDK=tiledeck.Decks(); LWALL={}; VT_=[e_ for e_ in (json.load(open(D+'views_models/index_views.json')) if V.get('viewtiles') else []) if e_['slug'][8:].replace('_','-').upper() in V['viewtiles']]; VTR=sorted({i_ for e_ in VT_ for i_ in e_['rows']})     # official tiles that only the views use (src/views/view_tiles.py), and the footprints they replace
 for ip in sorted(glob.glob(MD+'index*.json'))+(['views'] if VT_ else []):
     try: L=VT_ if ip=='views' else json.load(open(ip))
     except Exception as e: log(ip,e); continue
@@ -447,7 +447,9 @@ for ip in sorted(glob.glob(MD+'index*.json'))+(['views'] if VT_ else []):
             g_=np.round(v/cell).astype(np.int64); g_-=g_.min(0); s_=g_.max(0)+1; key=(g_[:,0]*s_[1]+g_[:,1])*s_[2]+g_[:,2]; _,fi_,iv_=np.unique(key,return_index=True,return_inverse=True); f2_=iv_.ravel()[f_]; kp=(f2_[:,0]!=f2_[:,1])&(f2_[:,1]!=f2_[:,2])&(f2_[:,0]!=f2_[:,2]); srt=np.sort(f2_,1); _,un=np.unique((srt[:,0].astype(np.int64)*len(fi_)+srt[:,1])*len(fi_)+srt[:,2],return_index=True); u_=np.zeros(len(f_),bool); u_[un]=True; kp&=u_; li_=(z['e'].max(1)>0) if 'e' in z.files and len(z['e'])==len(f_) else np.zeros(len(f_),bool); li_|=m==3; kp|=li_; nsav+=int((~kp).sum()); f2_=np.where(li_[:,None],f_+len(fi_),f2_); v=np.concatenate([v[fi_],v]); f_=f2_[kp]; c=c[kp]; m=m[kp]
         else: kp=None
         hall_=None; ro=np.radians(e.get('rot',0) or 0); X=v[:,0]*np.cos(ro)-v[:,1]*np.sin(ro)+x; Y=v[:,0]*np.sin(ro)+v[:,1]*np.cos(ro)+y; zb=0. if str(e.get('zref','')).startswith(('abs','msl')) else e.get('z0'); zb=float(max(zat(x,y)[0],0)) if zb is None else zb; LMW.append((e['slug'],x,y,zb,ro)) if e['slug'] in landmark_walls.W and np.hypot(x-C[0],y-C[1])<400 else None
-        P=np.stack([X,Y,v[:,2]+zb],1); t=P[f_]; PODB.append((e['slug'],X.min(),Y.min(),X.max(),Y.max(),zb)) if e['slug'].startswith('mo_') and 'bridge' not in e['slug'] else None
+        P=np.stack([X,Y,v[:,2]+zb],1); t=P[f_]
+        if any(e['slug']==e_['slug'] for e_ in VT_): c=np.array(c); c[TDK.add(t,c)]=(102,103,106)
+        PODB.append((e['slug'],X.min(),Y.min(),X.max(),Y.max(),zb)) if e['slug'].startswith('mo_') and 'bridge' not in e['slug'] else None
         if 'lamps' in z.files and len(z['lamps']): q_=z['lamps'].astype(float); MPOST.append(np.c_[q_[:,0]*np.cos(ro)-q_[:,1]*np.sin(ro)+x,q_[:,0]*np.sin(ro)+q_[:,1]*np.cos(ro)+y,q_[:,2]+zb,q_[:,3]*np.cos(ro)-q_[:,4]*np.sin(ro),q_[:,3]*np.sin(ro)+q_[:,4]*np.cos(ro)])
         cl=(c/255.); cl=np.where(cl<=.04045,cl/12.92,((cl+.055)/1.055)**2.4); E_=(z['e'] if kp is None or len(z['e'])!=len(kp) else z['e'][kp]) if 'e' in z.files else np.zeros((0,3)); em=E_.astype('f4') if len(E_)==len(f_) else np.zeros((len(f_),3),'f4'); em[(m==3)&(em.sum(1)==0)]=np.array([.6,.5,.36]); sd=int(e.get('id',0) or 0)*7919%100000+1; tile='tile' in e['slug'] or e.get('kind')=='tile'
         if e['slug']=='hk_hkcec' and em.any(): # light the whole glass front, not single triangles of it, and the shell roof softly (levels by rule)
@@ -819,7 +821,12 @@ if len(m):
 import factory_walls; m=np.nonzero((bd[w]<V.get('factory',260.))&(el_>4)&(cc[w]==6)&(((mp-C)*nrm).sum(1)<0)&(UTIL(cen[:,0]+O[0],cen[:,1]+O[1])[w]<0))[0]
 if len(m): log('parts on factory walls',factory_walls.draw([(*wa[j][:2],zb[w[j]],*wl['d'][j][:2],el_[j],(H-rh)[w[j]],bl['seed'][w[j]]) for j in m],pm,obox))
 # ---------------------------------------------------------------- bridges and flyovers
-ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]; cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); sidew=[]; deck=[];side=[];slope=[];line=[]; DRR=[]; DKP=[]
+ids=qbox([lib[0]-O[0],lib[1]-O[1],lib[2]-O[0],lib[3]-O[1]],C[0]-R,C[1]-R,C[0]+R,C[1]+R); nd=0; sys.path.insert(3,A+'/src/views'); import bridge_spans; DKZ=[]
+if TDK.ready(): # road viaducts of the official tiles
+    if not hasattr(bridge_spans,'inspan0'): bridge_spans.inspan0=bridge_spans.inspan
+    bridge_spans.inspan=lambda x_,y_,z_=None,what='pier': bridge_spans.inspan0(x_,y_,z_,what)|(False if z_ is None else np.isfinite(TDK.top(np.asarray(x_,float)-O[0],np.asarray(y_,float)-O[1],z_)))
+    k_=np.hypot(*(TDK.T.mean(1)[:,:2]-C).T)<2600; DKT.append(TDK.T[k_]); DKM.append(TDK.T[k_]); log('road structures of the official tiles, faces',len(TDK.T))
+cn=pm(hx(0xa9a69f)); asp_=pm(hx(0x66676a)); sd=pm(hx(0xb7b4ac)); sidew=[]; deck=[];side=[];slope=[];line=[]; DRR=[]; DKP=[]
 for i in ids:
     c=int(lic[i]); 
     if not lif[i]&1 or c not in LSTY or c in(24,25,30,31,32,33): continue
@@ -831,7 +838,7 @@ for i in ids:
         if len(p)<2: continue
         q_=(p[:-1]+p[1:])/2; KD=~bridge_spans.inspan(q_[:,0]+O[0],q_[:,1]+O[1],q_[:,2],'deck'); DKZ.append(q_[~KD])
         if DKM and c in(1,2,3,4,5,6,14,15,16) and not KD.all(): # carriageway on the deck of the model
-            k_=np.r_[~KD,False]|np.r_[False,~KD]; j_=np.nonzero(k_)[0]; [DRR.append((p[g_],max(float(liw[i]),3.),c,bool(lif[i]&4))) for g_ in np.split(j_,np.nonzero(np.diff(j_)>1)[0]+1) if len(g_)>1]
+            k_=np.r_[~KD,False]|np.r_[False,~KD]; j_=np.nonzero(k_)[0]; [(DRR.append((p[g_],max(float(liw[i]),3.),c,bool(lif[i]&4))),TDK.u and DKP.append(np.c_[p[g_],np.full(len(g_),max(float(liw[i]),3.)/2)])) for g_ in np.split(j_,np.nonzero(np.diff(j_)>1)[0]+1) if len(g_)>1]
         if not KD.any(): continue
     fill=lif[i]&64>0   # raised road on fill: grass slopes down to the ground in place of parapets and piers
     if fill: p[:,2]=np.maximum(p[:,2],zat(p[:,0],p[:,1])+.08)
@@ -944,7 +951,7 @@ if V.get('streetglow') and len(L): # light of the streets on the walls: lamps, s
         LG.append(Q_); log('small coloured lights',len(Q_))
 log('lamps',len(q),'on bridges',sum(len(k_) for k_ in BRL))
 # ---------------------------------------------------------------- signs
-txt=pq.read_table(D+'signs.parquet').to_pydict(); import re
+txt=pq.read_table(D+'signs.parquet').to_pydict(); import re; txt['zh']=['7'+z_ if z_ and z_.startswith('天连锁酒店') else z_ for z_ in txt['zh']]   # the clean-up of the names had taken the 7 of 7天连锁酒店 (7 Days Inn) for a number
 SG=SG[[t<0 or not re.search(r'\bDr\b|\bDoctor\b|Solicitor|醫生|医生|醫師|医师|牙醫|牙医|律師|律师|^.{2,4}(中醫|中医|牙科|跌打|骨傷|醫務所|診所)',(txt['zh'][t] or '')+' '+(txt['en'][t] or '')) for t in SG['tid'].tolist()]]   # no practices under the name of a private person
 ins_=np.load(D+'signs_inside.npy'); k_=(SG['tid']>=0)&(ins_[np.maximum(SG['tid'],0)]>0); a_=k_&(SG['q']==1); a_&=~((np.hypot(SG['x']-O[0]-C[0],SG['y']-O[1]-C[1])<V.get('boardnear',400))&(SG['w']*SG['h']>.8)&(SG['kind']<4)); SG['tid'][a_]=-1; log('names of shops inside buildings: left out',int((k_&~a_).sum()),'surveyed panels without the name',int(a_.sum())); SG=SG[~(k_&~a_)]
 if len(HIDB): # signs of a building that is left out go with it
@@ -1375,7 +1382,8 @@ if tr:
         for i in np.nonzero(bridge_spans.inspan(t[:,0]+O[0],t[:,1]+O[1],t[:,2],'deck'))[0]:
             q_=DK.fit(t[i,0],t[i,1],t[i,2],np.cos(t[i,3]),np.sin(t[i,3]),1.75,6.)
             if q_: t[i,:3]=q_; nf_+=1
-        log('vehicles fitted to a bridge deck',nf_)
+            elif TDK.u and np.isfinite(TDK.top(*t[i:i+1,:3].T)[0]): t[i,2]=np.nan     # no carriageway of the model at this place: no vehicle in the parapet
+        t=t[np.isfinite(t[:,2])]; log('vehicles fitted to a bridge deck',nf_)
     if RTR: # nothing drives where a tram stands
         g_=np.concatenate(RTR); tq=np.concatenate([g_['p']-g_['n']*u_ for u_ in((0,8) if region else(0,8,16,24,32))]); dd,_=cKDTree(tq*[1,1,2.]).query(t[:,:3]*[1,1,2.]); t=t[dd>9]
     k=infr(t[:,0],t[:,1],10.,mx=TR)&(np.hypot(t[:,0]-C[0],t[:,1]-C[1])>max(7.,float(V.get('carsfrom',0)))); t=t[k]; r=rn.random(len(t)); me=np.where(r<.62,8,np.where(r<.76,9 if vleft else 8,np.where(r<.86,10,np.where(r<.915,(12 if vleft else 11),np.where(r<.95,8,13))))); q_=np.isin(rgat(t[:,0],t[:,1]),(1,2))!=vleft; me=np.where(q_&(me==9),8,np.where(q_&np.isin(me,(11,12)),10,me)); log('kinds of vehicles for',['mainland','Hong Kong','Macau'][rgv],np.bincount(me-8,minlength=6).tolist(),'in the other traffic area',int(q_.sum())); me=np.where(np.isin(t[:,4],(6,7))&(me>=11),8,me)
