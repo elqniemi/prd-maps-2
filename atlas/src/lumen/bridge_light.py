@@ -52,8 +52,9 @@ def relight(slug,P,f,m,ti,em,zat):
             if i1-i0>4:
                 for sg in(-1,1): flood(((a1 if sg>0 else a0)+sg*12.,(i0+i1)/2),d0+1.5,(-sg,0),12.,H,i1-i0-6,E*.9)
         G=legs(foot,d0-8) if d0-foot>18 else []
+        D=float(np.clip((d0-foot)*.35,8,22))      # close under a leg the light runs almost along the wall and every bend of it shows as a hard edge
         for a0,a1,b0,b1 in G[:4]:
-            for sg in(-1,1): flood(((a1 if sg>0 else a0)+sg*8.,(b0+b1)/2),foot,(-sg,0),8.,d0-foot-3,b1-b0+3,E*.55); flood(((a0+a1)/2,(b1 if sg>0 else b0)+sg*8.),foot,(0,-sg),8.,d0-foot-3,a1-a0+3,E*.55)
+            for sg in(-1,1): flood(((a1 if sg>0 else a0)+sg*D,(b0+b1)/2),foot,(-sg,0),D,d0-foot-3,b1-b0+3,E*.55); flood(((a0+a1)/2,(b1 if sg>0 else b0)+sg*D),foot,(0,-sg),D,d0-foot-3,a1-a0+3,E*.55)
     Q=np.concatenate(Q) if Q else np.zeros(0,DT); print('bridge light',slug,'towers',nt,'floodlights',int((Q['k']==1).sum()),'cable lamps',int((Q['k']==2).sum())); return em,Q
 if __name__=='__main__':
     import json,glob

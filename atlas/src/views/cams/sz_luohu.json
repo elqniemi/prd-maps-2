@@ -60,5 +60,13 @@
  "people": 2200,
  "parkcrowd": 0.55,
  "wind_night": 0.2,
- "noscreens": 1
+ "noscreens": 1,
+ "modelgain_add": {
+  "sz_luohu_port": 0.15
+ },
+ "ambient": 1.6,
+ "podium_bld": [
+  1470989,
+  1471040
+ ]
 }

@@ -31,5 +31,20 @@
  ],
  "veil": 0.85,
  "ambient": 2.0,
- "wind_night": 0.2
+ "wind_night": 0.2,
+ "noscreens": 1,
+ "nosign": [
+  "新濠天地",
+  "氹仔彩蝶坊",
+  "永利"
+ ],
+ "hide": [
+  [
+   113.543506,
+   22.188402,
+   12
+  ]
+ ],
+ "headgain": 0.35,
+ "glare_night": 0.06
 }

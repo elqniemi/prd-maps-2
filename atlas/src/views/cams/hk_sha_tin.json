@@ -30,5 +30,25 @@
   0.04,
   0.044
  ],
- "noscreens": 1
+ "noscreens": 1,
+ "mood": "skyline",
+ "eve": [
+  0.5,
+  0,
+  0.45,
+  268
+ ],
+ "veil": 0.85,
+ "ambient": 3,
+ "vis_day": 130000,
+ "people": 2600,
+ "parkcrowd": 0.55,
+ "glare_night": 0.06,
+ "headgain": 0.35,
+ "accentcol": 1,
+ "viewtiles": [
+  "7-SE-6D",
+  "7-SE-6C",
+  "7-SE-11A"
+ ]
 }

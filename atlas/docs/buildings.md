@@ -125,6 +125,14 @@ Machine-detected footprints in the mainland container terminals are mostly conta
 - 4,094 rows hidden on 26 Dec 2026, 18:03 UTC: `data/derived/bld_port_boxes.npy`, kind 4, tiles in `bld_port_boxes_tiles.json`, swap with `fields.py swap bld_items_1226 list=bld_port_boxes.npy`. `bld_hidden.npy` now has 5,773 rows: 5,756 hidden and 17 measured heights.
 - Pictures: `out/proof/port_boxes_stay.png`, `out/proof/port_boxes_hidden_sample.png` (red = the row, orange = other candidates, blue = other buildings).
 
+### Pieces of road and viaduct (hide list for the renderer)
+`src/buildings/roads.py` (`scan`, `groups`, `sheet`, `list`) finds machine-detected footprints that lie on a mapped main or secondary road (OSM lines with their drawn width, no tunnels). `bld_items.npy` is not changed; the renderer leaves out the rows in `data/derived/bld_hide.npy` (973 row numbers, int32, sorted).
+- `bld_hide.parquet` has per row: `oid`, source, centre, area, height, `on_road` and `reason`. 971 rows come from GlobalBuildingAtlas and have no `oid`; after a rebuild they are found by centre and area.
+- Reason 1 (874 rows): at least 60 % on a motorway, trunk or primary road that runs through the footprint. 2 (4): construction corridor in Foshan, chosen by hand. 3 (31): secondary roads on the city sheets, clear cases of 86 looked at. 4 (64): rest of the wall, at least 60 % on a mapped bridge or viaduct.
+- Looked at on Sentinel-2 Q1 and Q2 2026: all of 2, 3 and 4; of reason 1 a random 20, the 20 largest on the city sheets and the 20 that are clearly brighter than their road. The other rows of reason 1 rest on the rule.
+- Decisions are in `src/buildings/roads_check.json`. Doubtful cases stay buildings: all 27 on two-way roads at ground level, 8 more of the first group (white roofs over the road, possible noise enclosures) and 52 on secondary roads of the city sheets.
+- 4566636 lies only 38 % on the road; ground shows on the rest. Tiles: `bld_hide_tiles.json` (`hidden_tiles.py`), pictures: `out/proof/road_hide_*.jpg`.
+
 ## Heights measured near KK100
 17 buildings in Luohu (`src/buildings/measured.json`) have heights from own observation, about 4 m uncertainty. `h_source` in `bld_ids.parquet` still names the older source of these rows.
 

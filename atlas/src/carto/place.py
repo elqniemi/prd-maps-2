@@ -832,7 +832,7 @@ class Placer:
         if not h: return
         if s.c.get('screen') and s.S > 30: h = min(h, {'city': 4.4, 'district': 2.9, 'town': 2., 'quarter': 1.8, 'peak': 1.55, 'water': 1.55, 'river': 1.6, 'strait': 1.8, 'bay': 1.6}.get(kd, 1.7))
         if en and not r['reg']: en = plain(en)
-        if en and len(en) > 6: en = re.sub(r'\s*[(（].*$', '', en) or en
+        if en and len(en) > 6: en = clean.bracket(en)
         if zh and kd in ('quarter', 'hood') and zh.endswith('街道') and len(zh) > 3: zh = zh[:-2]
         if zh: zh = zh.translate(FULLW)
         if zh and len(zh) > 14 and kd in ('estate', 'works', 'bld', 'campus'): return
@@ -980,7 +980,7 @@ class Placer:
           for f in (.6, .75, .45, .9, 1., .3, .15, 0) if gone else (0, .15, .3, .5, .7, .9):       # highest part in sight
             if s.visible(x, y+dn(f), z-(z-r['g'])*f, 9., cut)[0]: y += dn(f); break
           else: return 'hidden'
-        zh, en = r['zh'], r['en']; reg = 1 if r['reg'] else 0; s.sc = (1 if cut else 2) if s.cuts else 0; en = en and (re.sub(r'\s*[(（].*$', '', en) or en)
+        zh, en = r['zh'], r['en']; reg = 1 if r['reg'] else 0; s.sc = (1 if cut else 2) if s.cuts else 0; en = en and (clean.bracket(en))
         for f in (1., .85, .72, .62):
             h = 3.*s.tx*f; ens = []
             if en: n = 1 if width(en, h*.72, reg, 'M') < h*9 or ' ' not in en else 2; ens = wrap(en, n, lambda t: width(t, h*.72, reg, 'M'))
@@ -1220,6 +1220,7 @@ class Placer:
             if n: bad[o['k']] += 1; print('over opening', o['k'], o['id'], next((v for v in o['p'] if v[0] == 't'), ['']*7)[6], n)
         if s.cuts: print('over openings', dict(bad))
         with open(s.c['out']+'/labels.jsonl', 'w') as f:
+            import rename; s.out = rename.signs(s.out)
             for o in s.out: o['p'] = json.loads(json.dumps(o['p'], default=float), parse_float=lambda v: round(float(v), 3)); f.write(json.dumps(o, ensure_ascii=False, separators=(',', ':'))+'\n')
         print(collections.Counter(o['k'] for o in s.out).most_common()); print('tags without room', getattr(s, 'losttag', [])); print('no room', s.lost.most_common(), sorted(s.lostn, key=lambda v: str(v)[-2:], reverse=True)[:60])
 # stations of one line in the middle of a centre: they count like an interchange when names compete for room on small scales

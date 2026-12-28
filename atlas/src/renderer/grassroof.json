@@ -1,0 +1,13 @@
+[
+{"csuid": "1857936580T20050818", "name": "Hong Kong Wetland Park Visitor Centre", "source": "Architectural Services Department and the park: landscaped roof, a lawn that visitors walk up"},
+{"oid": "c46ad95d-efc8-4c8e-80d9-e15138e666bf", "name": "Link CentralWalk", "source": "src/buildings/planted.json"},
+{"oid": "8646bb6f-c3f8-4647-8dfc-b7b5b34c6c45", "name": "Tuen Mun North Fresh Water Service Reservoir", "source": "src/buildings/planted.json"},
+{"oid": "41c72e1c-f823-4c00-bd3f-ad747d059b71", "name": "Sha Tin North Service Reservoir", "source": "src/buildings/planted.json"},
+{"oid": "0887a82f-f3dd-44f8-a5d0-792a5cf6a4ad", "name": "Tseung Kwan O Primary Fresh Water Service Reservoir", "source": "OpenStreetMap: roof:surface=grass"},
+{"oid": "f7491763-2785-40a3-9530-37dfd392906f", "name": "Au Tau No.2 Fresh Water Primary Service Reservoir", "source": "OpenStreetMap: roof:surface=grass"},
+{"oid": "af2afe74-ac04-42b4-ac89-e48bcf837897", "name": "Tseung Kwan O West Low Level Service Reservoir", "source": "OpenStreetMap: roof:surface=grass"},
+{"oid": "9fbf5170-44ea-40f7-99cf-c46dd1a474f4", "name": "Junk Bay High Level Fresh Water Service Reservoir", "source": "OpenStreetMap: roof:surface=grass"},
+{"oid": "0ec12b37-e174-4c39-8f34-f2908c0b71e5", "name": "Pai Tau Hang Fresh Water Service Reservoir", "source": "OpenStreetMap: roof:surface=grass"},
+{"csuid": "3506619073P20251117", "name": "Yan Cheung Road Park (building below it)", "source": "OpenStreetMap: park mapped on the roof (area 3155274054)", "roof": "park"},
+{"csuid": "3347011614P20060312", "name": "South Horizons Phase IV Park (podium of phase 4)", "source": "OpenStreetMap: park mapped on the roof (area 2895674708)", "roof": "park"}
+]

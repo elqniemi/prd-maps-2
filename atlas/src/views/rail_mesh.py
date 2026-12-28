@@ -93,7 +93,7 @@ def covers(C,O,infr):
     for f in sorted(glob.glob(A+'/data/derived/views_models/cover_*.npz')):
         z=np.load(f); r=z['ring']-O; c=r.mean(0)
         if np.hypot(*(c-C[:2]))>5000 or not infr(c[:1],c[1:2],150.,0.)[0]: continue
-        t=z['t'].astype('f8').copy(); t[...,:2]-=O; o.append(dict(t=t,P=shapely.Polygon(r).buffer(0),under=float(z['under']),bld=int(z['bld'])))
+        t=z['t'].astype('f8').copy(); t[...,:2]-=O; o.append(dict(t=t,P=shapely.Polygon(r).buffer(0),under=float(z['under']),bld=int(z['bld']),roof=z['roof'] if 'roof' in z else None))
     return o
 def islands(O):
     """surveyed platform outlines of Hong Kong stations: english name -> polygons"""
@@ -334,7 +334,8 @@ def rails(X):
                 else: vv=None
                 if vv: w=np.concatenate(vv); t=np.asarray(earcut.triangulate_float64(w,np.cumsum([len(k) for k in vv]).astype('u4'))).reshape(-1,3); T.append(np.c_[w,np.full(len(w),z+.012)][t]); K.append(np.full(len(t),m['edge']))
     for c in CV:                                                  # official roof, plain grey; posts by rule (q 3): one row, 12 m apart, along the middle of the platform
-        T.append(c['t']); K.append(np.full(len(c['t']),m['roof']))
+        T.append(c['t']); K.append(np.full(len(c['t']),m['roof']) if c['roof'] is None else np.where(c['roof'],m['roof'],m['conc']))
+        if c['roof'] is not None: continue                        # whole official station with its own posts
         for pl in [k for v in ISL.values() for k in v if shapely.Polygon(k.exterior).intersection(c['P']).area>.8*k.area]:
             e_=np.array(pl.exterior.minimum_rotated_rectangle.exterior.coords); l_=np.hypot(*np.diff(e_,axis=0).T); j=int(np.argmax(l_[:2])); d_=(e_[j+1]-e_[j])/l_[j]; o_=e_[:4].mean(0); n_=np.array([-d_[1],d_[0]]); q_=[]
             for u in np.arange(-l_[j]/2+6,l_[j]/2-5,12.):

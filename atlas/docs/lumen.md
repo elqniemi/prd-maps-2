@@ -286,3 +286,12 @@ Before this step only heights were compared, so a sign could hang in the air whe
 - Outside Hong Kong the ground was repaired at 23:24 UTC (shores of lakes, rivers and the sea). `src/lumen/ground_shift_main.py` did the same there: 4,573 lamps on changed ground, 389 on road decks and 35 others (mostly navigation lights at sea level) stay, 612 got the mast height of their road class because their old base came from a neighbouring 30 m cell; 3 signs moved with their house. List: `data/derived/ground_shift_main_1226.npz`.
 - Helper lights (kind 2, radius 0.02) stand in tree crowns above lamps (key `lamptone.crown`, on in the shared mainland settings of `src/views/mood.py`) and in front of lit shops (key `shopspill`). They only light leaves and pavement. The camera never saw them, but until 28 December 2026 the water mirrored them as yellow-green streaks. Water now has a light tree of its own without them (`treew` in `scene.rs`), in every view, no key needed. The streaks were taken out of the delivered nights sz_houhai, gz_canton_tower and gz_haixinsha afterwards; sz_futian_aerial and sz_st_regis had none.
 - The row of promenade lamps on mainland shores depends on the list of quay pieces, so any change to the shore rules moves these lamps. A later patch of a finished night needs the builder and the lamp table of its own day; check the lamp positions against the picture before pasting water.
+- Foot lamps of lit bridge towers stand 0.35 times the height up to the deck away from the legs, at least 8 m, at most 22 m, so that the light runs evenly down the leg (rule, q 3; `bridge_light.py`). The stray light around a floodlight stops growing at 12 m distance (`light.rs`), so distant legs no longer get a flat veil.
+
+### Materials and lamps added on 28 December 2026
+- Material 14, coated glass: tinted mirror (reflection 0.38 straight on) over a body of 0.55 of its colour. Used for the Grand Lisboa.
+- Shop fascia panels without lettering shine warm or neutral white at night, no longer in the colour of the panel.
+- Lamp posts are drawn up to the distance at which 0.3 m fill one pixel, between 900 and 2,500 m.
+- `headgain`: strength of the headlights (0.4). Bus stop plates have no light of their own.
+- Bus stops and shelters that fall on a carriageway or on the central reserve move to the nearest free kerb, else they are left out.
+- `hide` removes the signs of the buildings too.

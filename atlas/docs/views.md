@@ -16,6 +16,7 @@ One camera file per view, day and night (about 20:30), real-city mode: no networ
 | `src/views/run.sh` | builds the scene, renders and resolves; can be interrupted and continued |
 | `src/views/houhai_fine.py` | finer sports centre and pebble halls for the Houhai view |
 | `src/views/haixinsha_fine.py` | finer sails of the Haixinsha grandstand for the views |
+| `src/views/grand_lisboa.py`, `fountains.py`, `luohu_port_roof.py`, `station_roof.py`, `station_cover.py` | finer models for the views only, see below |
 | `src/views/front_table.py` | writes the lights of own observation (`src/lumen/fronts.json`) for one camera |
 | `src/views/sheet.py` | contact sheets for review |
 
@@ -23,7 +24,7 @@ One camera file per view, day and night (about 20:30), real-city mode: no networ
 
 ## Camera keys
 lon, lat; `h` metres above ground or `z` metres above sea level; `look` [lon, lat, z above sea level]; `hfov` horizontal angle in degrees; `aspect`; `level` 1 = horizontal lens axis
-(vertical edges stay vertical), `cy` = height of the horizon in the picture (0 top, 1 bottom); `range` m; `sun` [azimuth, altitude]; `wet` 0…1 wet streets; `hide` [[lon, lat, radius]…].
+(vertical edges stay vertical), `cy` = height of the horizon in the picture (0 top, 1 bottom); `range` m; `sun` [azimuth, altitude]; `wet` 0…1 wet streets; `hide` [[lon, lat, radius]…]: these buildings and their signs are left out.
 Railway: `rail_detail` m, `train_gap` factor for the spacing, `train_at` [[lon, lat]…] = a train stands at this point. `led_lamps` m: lamps nearer than this are warm white LED instead of sodium.
 Sky and haze: `vis_day` m (haze coefficient = 3 / vis_day; default 120000 here, 62000 in the renderer), `clouds`, `clouds_night`, `dusk` 0…1 (0 full night, 1 blue hour), `body` colour of the water. The builder does not pass the first four on, run.sh writes them into scene.json.
 `carsfrom` m: no road vehicles nearer than this.
@@ -71,7 +72,11 @@ Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set b
 | `figures` | radius of the detailed pedestrian figures (95 m) |
 | `people`, `parkcrowd` | radius of the people (m), least density on foot paths of parks and promenades |
 | `traffic` | how far vehicles go (m), see docs/lumen.md |
+| `podium_bld` | rows of `bld_items.npy`: large flat roofs of mapped buildings that carry roof plant by rule |
 | `atlas` | width of the lettering atlas in pixels |
+| `viewtiles` | sheets of the official 3D map that are used in this view only, e.g. `["11-SE-2C"]` (see below) |
+| `headgain` | strength of the headlights of vehicles (0.4; Che Kung 0.35, Cotai 0.3) |
+| `noscreens` | 1 = no display surface without a source (set in every camera) |
 | `exp`, `ev`, `con`, `lift`, `lsat`, `glare` + `_day` / `_night` | development of the picture |
 
 `src/views/crops.py name W day|night x,y ... [--spp] [--size] [--keep]` renders parts of a large picture at full size, finished exactly like the whole. `KEEPTILES=1 run.sh` keeps the tiles of a finished picture, so that the development can be changed without tracing again.
@@ -126,8 +131,18 @@ Checks before every final:
 - `src/views/front_check.py <view> <scene>`: light fronts must lie on a wall.
 - The whole picture is looked over at 100 % in strips.
 
+## Official building models for the views only
+`python3 src/views/view_tiles.py VIEW SHEET [MB]` loads one more sheet of the Lands Department's 3D Visualisation Map and writes `data/derived/views_models/hk_tile_<sheet>.npz`, its texture pages and an entry in `index_views.json`
+(field `rows`: footprints of `bld_items.npy` that the models replace). `data/models` stays as it is, so the maps do not change. The facade photographs are loaded for the buildings that take up most of the picture, up to 300 MB for a sheet and 90 MB for a building;
+the others get the wall colour of their photograph and drawn windows. The raw files are deleted after each sheet, and nothing is loaded while less than 6 GB are free. `LOAD=1` does only the downloads.
+North Point and Quarry Bay: 11-SE-2C, 7A, 7B, 7D. Sha Tin: 7-SE-6C, 6D, 11A.
+
 ## Luohu station
 `src/views/station_roof.py` writes a finer model of the Shenzhen railway station for the views only (`data/derived/views_models/sz_station.npz`); the map keeps its simpler model. The outline comes from OpenStreetMap. The seven roof bays, glazed ridges, girders, gutters and the height of the hall are by rule (q 3): no public source for the roof was found.
+
+`src/views/luohu_port_roof.py` writes a finer copy of the port building (`sz_luohu_port.npz`): rows of cover tiles, hips and a border on the red roofs. The roofs are mapped as tiled pyramid roofs; spacing and height of the rows are by rule (q 3).
+Shun Hing Square has two masts, 23.6 m to each side of the middle. From this camera they stand almost behind each other.
+No source describes the roofs of Luohu Commercial City (OSM: retail, 6 levels) and of the transport building beside the port; what stands on them is by rule.
 
 ## Houhai: sports centre and pebble halls
 `src/landmarks_sz/m_nanshan.py` builds both; `src/views/houhai_fine.py` writes finer versions for this view (data/derived/views_models). Outlines: OpenStreetMap; height of the sports centre 52 m (press), of the halls about 30 m (estimate). Where the glass of the sports centre ends and white skin begins is a rule (q 3), no plan found. At night the halls carry no light of their own, because no source shows any; street light falls on them.
@@ -136,20 +151,31 @@ Checks before every final:
 No measured light data for these buildings; levels are assumptions after public photographs (q 3). Sails: floodlight from the foot and from one side, neutral white. Landmark models at 0.5 of their drawn light, museum 0.065, library 0.17, IFC 0.07 (key `modelgain`). Crowns without a source are neutral white and not brighter than the Canton Tower picture has them. No coloured lamps, no screens of unknown content.
 
 ## Status
-28 December 2026, 12:31 UTC.
-- Finished and accepted: hk_braemar_wide (night), hk_braemar_hill (dusk and night), sz_st_regis (night), hk_mongkok, hk_peak_front (10,000 px), hk_west_kowloon and sz_houhai day and night, sz_futian_aerial day and night, hk_causeway_bay (night), hk_tst_promenade, gz_canton_tower and gz_haixinsha day and night.
-- Finished, to be accepted: hk_kwun_tong_b day and night.
-- In work: hk_tsing_ma.
-- Next, in this order: hk_che_kung_viaduct, mo_peninsula, mo_cotai, shore of hk_tst_promenade (day), sz_luohu.
-- Set, final to come: hk_north_point, hk_sha_tin, hk_kwai_chung, sz_lianhuashan, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping.
-- To be decided: pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha.
+28 December 2026, 19:30 UTC.
+- Finished and accepted: hk_braemar_wide (night), hk_braemar_hill (dusk and night), sz_st_regis (night), hk_mongkok, hk_peak_front (10,000 px), hk_west_kowloon and sz_houhai day and night, sz_futian_aerial day and night, hk_causeway_bay (night), hk_tst_promenade, gz_canton_tower and gz_haixinsha, hk_kwun_tong_b, hk_tsing_ma and hk_che_kung_viaduct day and night.
+- Next, in this order: mo_peninsula, mo_cotai (finals released), shore of hk_tst_promenade (day), sz_luohu, hk_north_point, hk_sha_tin (preview first).
+- Set, but not drawn: hk_kwai_chung, sz_lianhuashan, sz_north_station, gz_pazhou, gz_tianhe, gz_shamian, fs_dongping, pr_shenzhong_bridge, zh_fishponds, pr_humen_bridge, sz_xiasha. Their camera files stay.
 - Dropped: `cams/dropped/` (sz_qianhai, jm_kaiping, fs_zumiao, replaced by fs_dongping).
+
+## Macau
+- Grand Lisboa: `src/views/grand_lisboa.py` writes a finer copy for the views (`data/derived/views_models/mo_grand_lisboa.npz`); the map keeps its model. Petals, shaft bands and dome are gold-toned mirrored glass in panes. That the tower is clad in such glass comes from summaries of the pages of the Skyscraper Center and Archello found by a search; the size of the panes and the exact tone are chosen (q 3). The light pattern at night is unchanged.
+- The round building in the middle of the roundabout Praca de Ferreira do Amaral (OSM way 544119836, only `building=yes` and a height of 21.6 m) and its 16 signs are left out: no source says what it is, and an artwork is mapped in the middle.
+- Cotai: 15 small and middle-sized blocks along the avenue and beside the Parisian are left out, because the data give only a footprint and an estimated height.
+- Names left out because they stand on the wrong building: "新濠天地" and "氹仔彩蝶坊" on the peninsula; Wynn Palace mall and "Pony & Plume" on the Londoner; a pastry shop on a foot of the Parisian's tower.
+- Bank of China tower: `src/views/roof_dark.py` writes a copy in which only the outer walls of the crown are lit, not the inner sides of the parapet and the boxes on the roof.
+- The letters on the roof edge of the Wynn tower are left out on the peninsula: they face away from the camera, half behind the parapet, and only their light would be seen.
+- Fountains of the Wynn lakes: `src/views/fountains.py` writes finer copies of the two Wynn models, in which the jets are columns of drops instead of cones. Places, number and heights of the jets are a rule (q 3).
+- Vehicles: left-hand traffic, white buses and minibuses, black taxis with a cream roof.
+- Hotel models at night: every window and every wall has one light level (mean over the connected faces of one plane, colour and material). The light of the Grand Lisboa keeps its pattern.
 
 ## Vessels
 The green and white double-ended ferry stands only on the two mapped Star Ferry lines (OSM ways 224759247 Central to Tsim Sha Tsui, 4187007 Wan Chai to Tsim Sha Tsui) and where a camera file sets it. On all other ferry routes `boats.py` draws a plain white passenger catamaran, 28 x 8 m, without name or company colours (generic shape, q 3).
 
-The catamaran is a generic shape (28 x 8 m, q 3) without name or company colours. Container ships placed with the key `extras` carry dim side lights and a dark wheelhouse, as under way.
+Container ships placed with the key `extras` carry dim side lights and a dark wheelhouse, as under way.
 Camera key `treesout`: single trees left out, [lon, lat, radius in m].
+
+## Bus stops
+A stop or shelter whose mapped point lies on the side of the central reserve of a dual carriageway or on a carriageway moves to the nearest free kerb (rule in `src/lumen/street.py`, since 28 December; accepted pictures drawn before may still show one on the reserve). Stop plates give no light of their own.
 
 ## Known limits
 Street level shows every simplification; therefore only Mong Kok and Causeway Bay are street views. Bare lots stay bare where no buildings are mapped (Qianhai, West Kowloon east of M+).
@@ -157,6 +183,7 @@ Under the Sai Van, Tsing Ma and Kap Shui Mun bridges the railway tracks were up 
 
 ## Elevated stations in Hong Kong
 - Roof of Kwun Tong station: `src/views/station_cover.py` takes it unchanged from the building model of the station in the Lands Department 3D Visualisation Map (sheet 11-NE-18D, model B413781926201063C0): 3,223 m2, underside 21.92, edge 22.7, raised strip 23.21 m above mean sea level. The model fills the room under the roof with a solid body, so the inner part of the underside and the edge at both ends are closed by hand at the same heights. Colour plain grey (own choice). Not in the source and drawn by rule (q 3): one row of plain posts, 12 m apart, along the middle of the platform. The Lands Department building outline and the indoor map give no roof height.
+- Sha Tin Wai station is drawn whole (`station_cover.py` mode `whole`) from sheet 7-SE-11C, model B381302642401063C0: 1,595 faces, open under the roof with its own posts, highest point 25.1 m above mean sea level. Faces above 19.5 m count as roof (grey), the rest is plain concrete; colours are our own choice (q 3). Our block of the station (building row 855213) is left out.
 - Platforms: `rail_mesh.py` draws the whole surveyed outline (`hk_station_levels.json`) where there is one, before only a strip of 3.6 m behind each platform edge. Kwun Tong is one island platform of 1,831 m2; openings for stairs and lifts stay open.
 - No masts under a roof; the contact wire runs just below it.
 - Viaducts from the official models keep their real width (at Kwun Tong 9 to 17 m, solid between the tracks where the siding lies). New on them: the concrete strips under the rails as on the other viaducts (by rule), rails at least 0.20 m above the measured deck, no parapet across a neighbouring track. Between the end of the official deck (x 54,115) and the station (x 54,160) no official surface was found; the deck there is ours, by rule.

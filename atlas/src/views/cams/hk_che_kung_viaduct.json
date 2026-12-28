@@ -28,6 +28,8 @@
    22.37465
   ]
  ],
- "fineleaves": 450,
+ "fineleaves": 2500,
+ "headgain": 0.35,
+ "glare_night": 0.06,
  "noscreens": 1
 }

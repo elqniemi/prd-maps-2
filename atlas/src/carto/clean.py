@@ -1,6 +1,6 @@
 """Cleans names before they are placed: characters the font lacks or sets too wide, spelling, notes and catalogue numbers that are no names, names under ground.
 All sheets, the wall, the overview and the viewer read their names through points(), lines() and stations()."""
-import re, unicodedata, functools
+import re, os, json, unicodedata, functools
 from text import _f100
 _C = str.maketrans({'’': "'", '‘': "'", 'ʼ': "'", '´': "'", '`': "'", '′': "'", '“': '"', '”': '"', '⋅': '·', '•': '·', '・': '·', '‧': '·', '∙': '·', '●': '·', '‐': '-', '‑': '-', '−': '-', '\u00a0': ' ', '\u3000': ' ', '\t': ' ', '\n': ' ', '™': None, '®': None, '啓': '啟', '\ue40c': '衞', '\ue05f': '綜'})
 _Q = {ord(c) for c in '‘’“”'}
@@ -25,18 +25,49 @@ def script(z, e):
     if z and any(map(_other, z)): z = ' '.join(w for w in z.split(' ') if _HAN.search(w) or not any(map(_other, w))) or None
     return z, None if e and any(_other(c) or _HAN.match(c) for c in e) and (z or any(map(_other, e))) else e
 # misspelt in the source: whole words
-SPELL = dict(p.split('=') for p in '''Tortise=Tortoise Reservior=Reservoir Govermment=Government Treatrment=Treatment Treatmaent=Treatment Parimary=Primary Seconday=Secondary Enviromental=Environmental Enviornmental=Environmental
+SPELL = dict(p.split('=') for p in '''Guangzhuo=Guangzhou Guandong=Guangdong Dongguang=Dongguan Futien=Futian Pennisula=Peninsula Labortory=Laboratory Shoping=Shopping Telent=Talent Mansio=Mansion Automative=Automotive Buiding=Building Tortise=Tortoise Reservior=Reservoir Govermment=Government Treatrment=Treatment Treatmaent=Treatment Parimary=Primary Seconday=Secondary Enviromental=Environmental Enviornmental=Environmental
  Buidling=Building Builing=Building Builiding=Building Kimited=Limited Limtied=Limited Jobilee=Jubilee Caverdish=Cavendish Cornwal=Cornwall Resiednce=Residence Cheeful=Cheerful Municpal=Municipal Childen=Children Siiting=Sitting
  Stting=Sitting Hennesy=Hennessy Unitied=United Sponsered=Sponsored Buddhish=Buddhist Buddist=Buddhist Nusery=Nursery Emmauel=Emmanuel Misson=Mission Tample=Temple Catholice=Catholic Bapist=Baptist Arberdeen=Aberdeen Pavillion=Pavilion
  Pavillon=Pavilion Vidlet=Violet Magnolla=Magnolia Intergrated=Integrated Masion=Mansion Dormintory=Dormitory Convertion=Convention Adminstration=Administration Administeration=Administration Headquaters=Headquarters Industrlal=Industrial
  Rehabilitaion=Rehabilitation Luthern=Lutheran Hopsital=Hospital Hosptial=Hospital Technoloy=Technology Chruch=Church Chaple=Chapel Metropolitian=Metropolitan Vechicle=Vehicle Memeorial=Memorial Stutents=Students Kindergarden=Kindergarten
  Ancilliary=Ancillary Quartersy=Quarters Assoication=Association Holines=Holiness Chmmber=Chamber Examinatiion=Examination Commerical=Commercial Bradury=Bradbury Habour=Harbour Dragor=Dragon Farden=Garden Secton=Section Barbeque=Barbecue
- Chueng=Cheung Shueng=Sheung HongKong=Hong_Kong KaiFong=Kaifong PetrolChina=PetroChina WareHouse=Warehouse MountainBike=Mountain_Bike MuiWo=Mui_Wo ChiSeng=Chi_Seng TongTak=Tong_Tak Shaukeiwan=Shau_Kei_Wan Shaukiwan=Shau_Kei_Wan Csw=Cheung_Sha_Wan'''.split())
+ Chueng=Cheung Shueng=Sheung HongKong=Hong_Kong KaiFong=Kaifong PetrolChina=PetroChina WareHouse=Warehouse MountainBike=Mountain_Bike MuiWo=Mui_Wo ChiSeng=Chi_Seng TongTak=Tong_Tak Shaukeiwan=Shau_Kei_Wan Shaukiwan=Shau_Kei_Wan Csw=Cheung_Sha_Wan Affilated=Affiliated Affliated=Affiliated Appartment=Apartment Aventue=Avenue Birdge=Bridge Boulervard=Boulevard Boulvard=Boulevard Bridege=Bridge Brillance=Brilliance Buisiness=Business Buliding=Building
+ Chlidren's=Children's Combustiveis=Combustíveis Commerial=Commercial Commiunity=Community Commiunityy=Community Costuoms=Customs Cotal=Cotai Cultral=Cultural Demonstraion=Demonstration Easr=East Edificío=Edifício
+ Educaiton=Education Engineerers=Engineers Expermiental=Experimental Expessway=Expressway Gardennn=Garden Gardenv=Garden Genral=General Houbour=Harbour Industy=Industry Institude=Institute Intechange=Interchange
+ Inteligent=Intelligent Internation=International Internetional=International Kindegarden=Kindergarten Labotaroties=Laboratories Marítimio=Marítimo Midtwon=Midtown Neibourhood=Neighbourhood Nouth=North Panarama=Panorama
+ Pentacostal=Pentecostal Pinapple=Pineapple Plaze=Plaza Praca=Praça Raod=Road Recreatation=Recreation Resevoir=Reservoir Reshersal=Rehearsal Restdential=Residential Roadc=Road Rpad=Road Sideroad=Side_Road Sqaure=Square
+ Steet=Street Techology=Technology Tempary=Temporary Traning=Training Universitiy=University Unversity=University Vilage=Village Widsom=Wisdom'''.split())
 _W = re.compile(r'\b('+'|'.join(SPELL)+r')\b')
 WHOLE = {'Tung chun Court': 'Tung Chun Court', "Raphael's Catholic Cemetery (Cheung Sha Wan)": "St. Raphael's Catholic Cemetery", 'NWFB and Citybus Wong Chuk Hang Depot': 'Citybus Wong Chuk Hang Depot', 'Citybus/NWFB Wong Chuk Hang Depot': 'Citybus Wong Chuk Hang Depot',
          'Union Square towers': 'Union Square', 'Shun Hing Square (Diwang)': 'Shun Hing Square', 'OCT Tower (KPF)': 'OCT Tower', 'Ping An Bank Building (former SDB)': 'Ping An Bank Building',
          'Wanzi Port': 'Wanzai Port', 'Wanzi South Road': 'Wanzai South Road', 'Wānzǐ South Road': 'Wanzai South Road', 'Wanzi Seafood Street': 'Wanzai Seafood Street'}      # 湾仔, Zhuhai: the pinyin is Wanzai, as the station Wanzai North
 WHOLEZ = {'城巴新巴黃竹坑車廠': '城巴黃竹坑車廠', '黄大仙信俗文化馆': '黃大仙信俗文化館', '佳宝集團中心': '佳寶集團中心', '逸豪洒店': '逸豪酒店', '港莲二村': '港蓮二村', '青州湾码头': '青洲灣碼頭', '中英街警世钟': '中英街警世鐘', '中国石化': '中國石化', '十三皇宫': '十三皇宮'}
+# corrected second names, each only on its own side of the border: Chinese name|name in the source -> name, or null for the Chinese name alone (misspelt proper names, Cantonese or old spellings on the mainland)
+NAMES = [json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'names.json')))[k] for k in ('mainland', 'hong_kong_macau')]
+PLACES = {'area', 'quarter', 'hood', 'village', 'hamlet', 'locality', 'district', 'town', 'city', 'island'}
+_COMM = re.compile(r'(?i)\b(residential|community|communities|neighbou?rhood|committee|village|administrative|service|cent(?:er|re)|sub-?district)\b')
+_HALF = re.compile(r'(?i)(.{2,}?)(?:\s*[/·–-]\s*|\s+)(\1)'); TWICE = {'中国联通佛山佛山分公司': '中国联通佛山分公司', '开创大道大道辅路': '开创大道辅路', '云庆璐': '云庆路'}
+_STR = re.compile(r'\b(Road|Street|Avenue|Lane|Highway)(?: \1\b)+')
+def once(t):
+    """a name that is the same text twice: one of them (OMA OMA is called so)"""
+    m = _HALF.fullmatch(t.strip()); return t if not m or t.upper() == 'OMA OMA' else m[2] if m[1].isupper() else m[1]
+def name(z, e, kind='', reg=0):
+    """second name after the corrections; areas of the mainland called 社区 have it without the word for it; reg: 0 mainland, 1 Hong Kong and Macau"""
+    N = NAMES[1 if reg else 0]
+    z = z and once(TWICE.get(z, z)); e = e and _STR.sub(r'\1', once(e))
+    if z and e and z+'|'+e in N: return z, N[z+'|'+e]
+    fix = lambda t: _W.sub(lambda m: SPELL[m[1]].replace('_', ' '), t); e = fix(e) if e else e; z = fix(z) if z else z
+    if z and e and z.casefold() == e.casefold(): z, e = (e if z.isupper() else z), None
+    if z and e and z+'|'+e in N: return z, N[z+'|'+e]
+    if e and z and kind in PLACES and z.endswith(('社区', '社区居委会')): e = ' '.join(_COMM.sub('', e).split()) or None; e = e and e[:1].upper()+e[1:]
+    if e and z and kind == 'estate' and z.endswith('社区') and re.fullmatch(r"[A-Z][a-z']+ (Community|Neighbou?rhood)", e): e = e.split()[0]
+    return z, e
+_FORM = re.compile(r'(?i)[\s,.&-]*((co|ltd|limited|kimited|company|corporation|inc|industries)\b[\s,.]*)*')
+def bracket(t):
+    """without the bracket at the end of a name; one in the middle goes only when nothing but the form of the company follows"""
+    m = re.match(r'(.*?)\s*[(（]([^()（）]*)[)）]\s*(.*)$', t)
+    if not m or t.count('(') > 1 and ')' in m[3] or _FORM.fullmatch(m[3]): return re.sub(r'\s*[(（].*$', '', t) or t
+    return f'{m[1]} ({m[2]}) {m[3]}'.strip()
 def english(t):
     if not t: return t
     t = re.sub(r'^(.{5,}?)\1+$', r'\1', t); t = _W.sub(lambda m: SPELL[m[1]].replace('_', ' '), t); t = WHOLE.get(t, t)
@@ -54,14 +85,30 @@ _ROCK = re.compile(r"(?i)^pillbox\b|\b(crag|buttress|outcrop|flakes|slab)\b|^spl
 _PART = re.compile(r'^(第?[一二三四五六七八九十]|第?\d{1,2}|[A-Z]\d?|东|西|南|北|中|主|副|裙|新|旧|前|后|後|東|左|右)?(号|號|栋|棟|座)?\s*(学生|教师|行政|门诊|住院|急诊|医技|综合|教学|实验|办公|理科|文科|高中|初中|男生|女生|科研|辦公|教學|大學)*(区|區|期|座|栋|棟|幢|塔|楼|樓|大楼|大樓|翼|门|門|门楼|宿舍|宿舍楼)$|^(食堂|饭堂|仓库|车间|办公室|岗亭|门|会所|操场|游泳池|泳池|篮球场|足球场|网球场|凉亭|亭子|幼儿园|服务中心|游客中心|公园|广场)$')      # part of a place whose own name is missing: 南塔, 二期, 教学楼
 _NOL = re.compile(r'\d|[左右中]源|[左右]支|支$|(?<!花)源$|[左右][坑澗涧溪]$|左左|右右|/|供水計劃|供水计划')
 PLACE = {('打鼓嶺', 57, -61): 'hamlet'}      # took the rank of the better known place of the same name (kilometres east, north)
+TWIN = re.compile('(市中心|城中心|中心|中|市)$')
+def twin(T):
+    """names of Hong Kong and Macau made of a larger name beside them and 市中心, 中 or 市: only the larger one stays; market villages (… Shi) are places of their own"""
+    A = {}; out = set()
+    for r in T:
+        if r['reg'] and r['zh'] and r['kind'] in PLACES and not (r['en'] or '').endswith(' Shi'): A.setdefault(r['zh'], []).append(r)
+    for z, R in A.items():
+        m = TWIN.search(z)
+        if m and any(b['rank'] > r['rank'] and abs(b['x']-r['x']) < 1500 and abs(b['y']-r['y']) < 1500 for b in A.get(z[:m.start()], ()) for r in R): out.add(z)
+    return out
+@functools.lru_cache(1)
+def TWINS():
+    import pyarrow.parquet as pq
+    return twin(pq.read_table(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../data/derived/carto_pts.parquet'), columns=['kind', 'zh', 'en', 'x', 'y', 'rank', 'reg']).to_pylist())
 def _low(t): return bool(t) and not re.search(r'\b[A-Z\u00c0-\u00de]|[A-Z]', t)
 def points(T):
     """list of records with kind, zh, en, reg, x, y, src"""
-    out = []
+    out = []; W = twin(T)
     for r in T:
         reg = r['reg']
+        if reg and r['zh'] in W and r['kind'] in PLACES: continue
         if not r['zh'] and _low(r['en']) and re.search('[A-Za-z]', r['en'] or ''): continue      # written small: a description
         z, e = script(chars(r['zh'], reg), chars(r['en'], reg))
+        z, e = name(z, e, r['kind'], reg)
         if z and _NOZ.search(z) or e and _NOE.search(e) or reg and _ROCK.search((z if z and re.search('[A-Za-z]{4}', z) else '')+(e or '')) and not (z and (e or '').startswith('Pillbox')): continue
         if r['src'] == 'natural=rock' and not z: continue
         z = chinese(z, reg); e = english(e)
@@ -77,7 +124,7 @@ def lines(T):
     out = []
     for r in T:
         if r['tun'] or r['typ'] == 'river' and _NOL.search((r['zh'] or '')+(r['en'] or '' if not r['zh'] else '')): continue      # under ground; numbered or sided branches of hiking catalogues
-        z, e = chinese(chars(r['zh'], r['reg']), r['reg']), english(chars(r['en'], r['reg'])); z, e = script(z, e); z = re.sub('支叉$', '', z) if z else z
+        z, e = chinese(chars(r['zh'], r['reg']), r['reg']), english(chars(r['en'], r['reg'])); z, e = name(*script(z, e), reg=r['reg']); z = re.sub('支叉$', '', z) if z else z
         if r['typ'] == 'river' and e and re.search(r'\b(Gap|Pass|Scheme)$', e): e = None      # name of the pass beside it
         if z and z.startswith('南湾南路') and e == 'Wanzai South Road': e = None      # the source gives it the English name of 湾仔南路
         if z or e: out.append(dict(r, zh=z, en=e))

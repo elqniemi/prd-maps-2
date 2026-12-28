@@ -50,7 +50,21 @@ def street(c):
                 if ms=='stop' and any((x[i]-a_)**2+(y[i]-b_)**2<400 for a_,b_ in SP): continue   # one pole for the lines that stop side by side
                 p=shapely.Point(x[i],y[i]); g=c['RN'][RT.nearest(p)]; s=g.project(p); a=np.array(g.interpolate(s).coords[0]); b=np.array(g.interpolate(min(s+3,g.length)).coords[0])-np.array(g.interpolate(max(s-3,0)).coords[0]); l=np.hypot(*b); v=np.array([x[i],y[i]])-a; m=np.hypot(*v)
                 if l<.1 or m>30: continue
-                b/=l; o=np.array([-b[1],b[0]]); sg=1 if v@o>0 else -1; w=float(c['liw'][c['RP'][RT.nearest(p)]])/2; t=max(m,w+1.6)*sg; q_=a+o*t; r=np.arctan2(b[1],b[0])+(0 if sg>0 else np.pi)
+                b/=l; o=np.array([-b[1],b[0]]); sg=1 if v@o>0 else -1; w=float(c['liw'][c['RP'][RT.nearest(p)]])/2; t=max(m,w+1.6)*sg; q_=a+o*t
+                def bad(z_): # on a carriageway (2), or on the central reserve: a parallel carriageway close behind that side (1)
+                    e=0
+                    for j_ in RT.query(shapely.Point(z_).buffer(16.)):
+                        h_=c['RN'][j_]; d_=h_.distance(shapely.Point(z_)); w_=float(c['liw'][c['RP'][j_]])/2
+                        if d_<w_+.3: return 2
+                        if h_ is g or d_>w_+7: continue
+                        s_=h_.project(shapely.Point(z_)); f_=np.array(h_.interpolate(s_).coords[0]); e_=np.array(h_.interpolate(min(s_+3,h_.length)).coords[0])-np.array(h_.interpolate(max(s_-3,0)).coords[0]); le_=np.hypot(*e_)
+                        if le_>.1 and abs(e_@b)/le_>.94 and (f_-z_)@(z_-a)>0: e=1
+                    return e
+                if bad(q_): # the nearest free place on either kerb, first at the lateral distance of the mapped point, then further out
+                    k_=[a+o*u for v_ in np.arange(w+1.6,w+17,1.) for u in(v_*sg,-v_*sg)]; k_=[z_ for z_ in k_ if not bad(z_)]
+                    if not k_: n['stops without a free kerb']=n.get('stops without a free kerb',0)+1; continue
+                    q_=k_[0]; sg=1 if (q_-a)@o>0 else -1; n['moved to the kerb']=n.get('moved to the kerb',0)+1
+                r=np.arctan2(b[1],b[0])+(0 if sg>0 else np.pi)
                 if c['bldmask'](q_[:1],q_[1:])[0]: continue
                 inst(np.array([[*q_,zat(q_[0],q_[1])[0]]]),r,1,1,ix(ms),i%991); n[ms]=n.get(ms,0)+1; SP.append((x[i],y[i])) if ms=='stop' else None
     for x_,y_,a,*_ in c['ENT']: inst(np.array([[x_,y_,zat(x_,y_)[0]]]),np.radians(a),1,1,ix('entrance'),1); n['exits']=n.get('exits',0)+1
