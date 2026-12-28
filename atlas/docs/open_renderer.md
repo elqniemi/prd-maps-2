@@ -8,7 +8,7 @@ The tool for everything here is `src/renderer/retile.py`. Its lists are in `src/
 
 ## State
 
-As of 28 December 2026, 22:08 UTC: 59 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
+As of 28 December 2026, 22:34 UTC: 116 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
 
 | folder | kind | tiles | drawn | of these compared | open groups |
 |---|---|---|---|---|---|
@@ -20,8 +20,8 @@ As of 28 December 2026, 22:08 UTC: 59 of 765 tiles drawn. `cut` = tiles with sta
 | guangzhou | cut | 14 | 0 | 0 | guangzhou_cut.0, guangzhou_cut.4, guangzhou_cut.8, guangzhou_cut.12 |
 | shenzhen-xl | base | 9 | 9 | 9 | none |
 | shenzhen-xl | cut | 9 | 9 | 4 | none |
-| shenzhen | base | 53 | 0 | 0 | shenzhen_base.0 to shenzhen_base.52 (14 groups) |
-| shenzhen | cut | 53 | 0 | 0 | shenzhen_cut.0 to shenzhen_cut.52 (14 groups) |
+| shenzhen | base | 53 | 53 | 12 | none |
+| shenzhen | cut | 53 | 4 | 0 | shenzhen_cut.4 to shenzhen_cut.52 (13 groups) |
 | wall_s4 | base | 105 | 0 | 0 | wall_s4_base.0 to wall_s4_base.102 (18 groups) |
 | wall_s4 | cut | 51 | 0 | 0 | wall_s4_cut.0 to wall_s4_cut.48 (9 groups) |
 | wall_s3 | base | 102 | 0 | 0 | wall_s3_base.0 to wall_s3_base.96 (17 groups) |
@@ -50,19 +50,19 @@ Finished tiles lie in `data/tmp_renderer/newtiles/FOLDER/` until they are copied
 python3 configure.py && ./atlas.sh packages && ./atlas.sh build && ./atlas.sh inputs
 python3 src/renderer/snapcheck.py                        # must end without a difference
 python3 src/renderer/retile.py state
-python3 src/renderer/retile.py run --threads 8           # all open jobs, with the comparison drawings in todo.txt
-python3 src/renderer/retile.py run --threads 8 --no-old  # the same without comparison
+python3 src/renderer/retile.py run --threads 8           # all open jobs of todo.txt
+python3 src/renderer/retile.py run --threads 8 --no-old  # without the few comparison drawings (`old`) that are in the list
 python3 src/renderer/retile.py run --only wall_s3        # one folder; can be stopped at any time and started again
 python3 src/renderer/retile.py check foshan dongguan     # needs the comparison drawings
 python3 src/renderer/retile.py table foshan dongguan     # always, also without comparison
 python3 src/renderer/retile.py place foshan dongguan --go
 ```
 
-To compare a group that has no line `old GROUP` in `todo.txt`, add that line and run again. After `place` the picture blocks of the sheets are written again (docs/carto.md).
+Comparison drawings were made for the first sheets only; there nothing changed away from the named buildings. For the other tiles the table says `"compared": false` and lists every file of the tile; the check is then old tile against new tile, with the boxes of the table. To compare a group that has no line `old GROUP` in `todo.txt`, add that line and run again. After `place` the picture blocks of the sheets are written again (docs/carto.md).
 
 ## Time and needs
 
-Measured with 2 threads on 4 shared cores: about 14 seconds a tile, day and night together; all 765 tiles about 3 hours, comparison drawings another hour. It scales with the threads. Memory about 2 GB with 2 threads; prepared models need up to 1.3 GB of disk in `snap/cache` (Hong Kong only) and are cleared by the tool above 3 GB. Results: about 1 MB a tile.
+Measured with 2 threads on 4 shared cores: about 12 seconds a tile, day and night together; all 765 tiles about 2.5 hours. A comparison drawing costs the same again. It scales with the threads. Memory about 2 GB with 2 threads; prepared models need up to 1.3 GB of disk in `snap/cache` (Hong Kong only) and are cleared by the tool above 3 GB. Results: about 1 MB a tile.
 
 ## To move into place at the end
 

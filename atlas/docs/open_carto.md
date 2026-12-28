@@ -1,6 +1,6 @@
 # Maps and viewer: what is open
 
-State 28 December, 21:40 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
+State 28 December, 22:15 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
 
 ## Why files are written once more
 
@@ -14,10 +14,11 @@ State 28 December, 21:40 UTC. Commands run from the project folder. `docs/carto.
 | Macau | 16 PDF, 8 pictures | final |
 | Tuen Mun | 16 PDF, 8 pictures | final |
 | Sha Tin | 16 PDF, 8 pictures | final |
-| Foshan, Dongguan | 16, 8 each | open, waits for new tiles |
+| Foshan | 16 PDF, 8 pictures | final |
+| Dongguan | 16 PDF, 8 pictures | final |
 | Extension (`shenzhen-xl`) | 16, 8 | open; the green roof tiles are in place, the others wait |
 | Guangzhou | 16, 8 | open, needs its parked tiles and the new ones |
-| Harbour (`hk-harbour`) | 16, 8 | open, needs its parked tiles; new ones: `take.py roof` |
+| Harbour (`hk-harbour`) | 16, 8 | being written |
 | Wall | 140 PDF | open; its 8000 px pictures stay as they are |
 | Overview | 14 PDF, 10 pictures | open, needs its parked tiles and the new ones |
 | Viewer | | Tuen Mun, Sha Tin, extension, harbour and Guangzhou in it with tiles before the last change; Foshan in work; Dongguan and Macau missing |

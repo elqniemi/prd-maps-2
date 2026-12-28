@@ -49,7 +49,19 @@ python3 src/handover/code.py ~/prd-maps-2        # shows programs that are newer
 | `park_NAME_*.tar` | map tiles of one sheet or part of the wall | writing or changing this sheet |
 | `*.pdf`, `*.jpg`, `*.png` | finished products | nothing, products |
 
+Deleted on (UTC, 7 days after the upload):
+
+| what | day |
+|---|---|
+| the first files of all (map tiles, finished PDFs) | from 3 January 2027, 04:23 |
+| packages 4, assets, 1, 2, 3 (in this order) | 4 January 2027, from 21:42 |
+| `prd_handover_5_update.zip`, `prd_atlas_complete.zip` | 7 days after their time in the link list |
+
+The first column of the link list is the time of the upload; seven days later the file is gone.
+
 Every package holds a list with the SHA-256 of its files (`MANIFEST*.tsv`). `fetch.sh` unpacks the packages in the order of this table; a later one replaces files of an earlier one, but not files that you have changed since.
+
+`prd_handover_5_update.zip` also brings `data/handover/old_scripts/`: the one-off scripts of the work, kept as a record. Nothing in this guide needs them.
 
 Tile archives: `hk-harbour`, `hk-shatin`, `hk-tuenmun`, `shenzhen` and `shenzhen-xl`, `guangzhou`, `foshan`, `dongguan`, `macau` and `mac2`, `overview`; wall: `wall2`, `wall3`, `wall4`, `wall5`, `wallrest`. The extended sheet of Shenzhen needs `shenzhen` and `shenzhen-xl`. Neighbouring sheets share tiles; those lie in `prd_handover_2_tiles.zip`.
 

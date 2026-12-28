@@ -9,7 +9,7 @@ if '--to' in a: i = a.index('--to'); R = os.path.abspath(a[i+1]); del a[i:i+2]
 if not a or not os.path.isfile(a[0]): sys.exit('usage: fetch.sh LINKS.tsv [--to FOLDER] [base|complete|tiles|tiles:NAME|pdf|pictures|all|list ...]')
 if R is None:
     R = os.path.dirname(os.path.dirname(H))
-    if not os.path.exists(R+'/.root'): sys.exit('say where the project should lie: --to FOLDER (no spaces in the path)')
+    if not os.path.exists(R+'/.root') and a[1:] != ['list']: sys.exit('say where the project should lie: --to FOLDER (no spaces in the path)')
 if not re.fullmatch(r'[A-Za-z0-9_./+-]+', R): sys.exit(f'please use a folder without spaces or special characters: {R}')
 L = {}
 for l in open(a[0], encoding='utf8'):

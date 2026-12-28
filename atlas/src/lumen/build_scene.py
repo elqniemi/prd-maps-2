@@ -893,6 +893,8 @@ x,y=L['x']-O[0],L['y']-O[1]
 if V.get('roofposts'): # street lamps whose post would come up through the roof of a house: out
     import shapely; FT.flush(); FI_.flush(); t_=np.memmap(OUT+'/tri.bin','f4','r').reshape(-1,3,3); q_=np.fromfile(OUT+'/tinfo.bin','u4')[:len(t_)]>>28; q_=np.nonzero((q_==0)|(q_==2))[0]; t_=np.asarray(t_[q_],'f8'); e_=t_.mean(1); q_=np.hypot(e_[:,0]-C[0],e_[:,1]-C[1])<1800; t_=t_[q_]; n_=np.cross(t_[:,1]-t_[:,0],t_[:,2]-t_[:,0]); t_=t_[np.abs(n_[:,2])>np.maximum(.7*np.linalg.norm(n_,axis=1),.2)]
     i_=np.nonzero((L['kind']==0)&(np.hypot(x-C[0],y-C[1])<1800))[0]; a_,b_=shapely.STRtree(shapely.polygons(t_[:,:,:2])).query(shapely.points(x[i_],y[i_]),predicate='intersects'); h_=t_[b_,:,2].mean(1); g_=zat(x[i_],y[i_])[a_]; k=np.ones(len(L),bool); k[i_[a_[(h_>g_+2.5)&(h_<L['z'][i_][a_]+.4)]]]=False; L=L[k]; x=x[k]; y=y[k]; log('street lamps through a roof: left out',int((~k).sum()))
+for q_ in V.get('nolamp',()): # single lamps whose post stands inside a house and whose head sticks out of its wall: [lon, lat, radius]
+    k=np.hypot(L['x']-ll2xy(*q_[:2])[0],L['y']-ll2xy(*q_[:2])[1])>q_[2]; log('lamp left out by the camera',int((~k).sum())); L=L[k]; x=x[k]; y=y[k]
 k=infr(x,y,80.,0.,mx=LR); L=L[k];x=x[k];y=y[k]; kd=L['kind']; dd=np.hypot(x-C[0],y-C[1]); z=L['z'].astype('f8')
 if any(len(q) for q in DKZ): # lamps on a bridge with its own model stand on its deck
     from scipy.spatial import cKDTree

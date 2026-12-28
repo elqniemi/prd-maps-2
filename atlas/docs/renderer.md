@@ -194,6 +194,7 @@ The package brings the six prepared tables in their place, `snapshot.py` adds ev
 | `data/models_map/` | older HSBC and SOGO models of the maps with their index |
 | `data/tex/hk_m_plus_wall.png`, `.json` | light wall of the M+ tower |
 | `src/renderer/figures.json`, `grassroof.json`, `oldroad.py`, `fixpeople.py`, `drivesides.py`, `grassroof.py` | the corrections that `snapshot.py` applies |
+| `src/renderer/retile.py`, `retile/` | draws single tiles again after a change of the building data, compares, lists the files to take over (state and commands: docs/open_renderer.md) |
 | `src/renderer/scenes/`, `src/carto/products/tiles.json`, `tiles_core.json` and `tiles_edge.json` in `data/tmp_renderer` | scenes with the switches used for each sheet, tile lists |
 
 Only records, not read by a rebuild: `data/derived/canopy_patch_2*`, `lights_platform_dropped_rows.npy`, `platform_tiles.json`, `tiles_rivers_forest.json`. Not needed: the rest of `data/tmp_renderer`, also `snap/cache`, which fills itself.

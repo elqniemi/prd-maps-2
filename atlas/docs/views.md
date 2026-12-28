@@ -77,6 +77,7 @@ Three viewpoints (Braemar Hill wide and upright, 87th floor in Luohu) were set b
 | `viewtiles` | sheets of the official 3D map that are used in this view only, e.g. `["11-SE-2C"]` (see below) |
 | `dup` | rows of `bld_items.npy` that a landmark model already contains (same walls twice give speckled surfaces); the rows of `bld_hide.npy` (false houses, see docs/buildings.md) are left out in every view |
 | `capz` | list of [lon, lat, radius, z]: faces of a mapped footbridge that would come up through the canopy above it stay below z |
+| `nolamp` | list of [lon, lat, radius]: single street lamps left out because their post stands inside a house |
 | `roofposts` | 1 = street lamps whose post would come up through a roof are left out (Cotai) |
 | `headgain` | strength of the headlights of vehicles (0.4; Che Kung 0.35, Cotai 0.3) |
 | `noscreens` | 1 = no display surface without a source (set in every camera) |

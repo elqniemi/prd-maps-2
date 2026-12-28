@@ -1,6 +1,6 @@
 """visible.py [cam ...]: picture area of every city-tile building in the skyline cameras (src/views/cams), hidden by all other buildings and the terrain.
 Writes visible.json {id: {cam: pixels at 8K}} into the raw folder; photofetch order for the last photo round."""
-import json, sys, math, numpy as np, numba as nb, rasterio
+import os, json, sys, math, numpy as np, numba as nb, rasterio
 from kit import *
 import lsd_build as l, fetch3d as F
 V_ = '/home/user/prd-atlas/src/views/'; CAMS = ['hk_tst_promenade', 'hk_peak', 'hk_west_kowloon']; W = 3840
@@ -32,7 +32,8 @@ def boxes(D, C, R):
             ids.append(k)
     return np.concatenate(T), np.concatenate(I), ids
 def ground(C, R, s=15):
-    with rasterio.open('/home/user/prd-atlas/data/raw/terrain/hk5_land.tif') as d: w = d.window(C[0]-R, C[1]-R, C[0]+R, C[1]+R); n = int(2*R/s); z = d.read(1, window=w, out_shape=(n, n), boundless=True, fill_value=np.nan)
+    p = '/home/user/prd-atlas/data/raw/terrain/hk5_land.tif'
+    with rasterio.open(p if os.path.exists(p) else '/home/user/prd-atlas/data/derived/dem_hk5.tif') as d: w = d.window(C[0]-R, C[1]-R, C[0]+R, C[1]+R); n = int(2*R/s); z = d.read(1, window=w, out_shape=(n, n), boundless=True, fill_value=np.nan)
     z = np.where(np.isfinite(z) & (z > -50), z, 0.)-1.5; x = -R+(np.arange(n)+.5)*2*R/n; X, Y = np.meshgrid(x, -x); G = np.stack([X, Y, z], -1); a, b, c, d = G[:-1, :-1], G[:-1, 1:], G[1:, 1:], G[1:, :-1]
     return np.concatenate([np.stack([a, b, c], 2).reshape(-1, 3, 3), np.stack([a, c, d], 2).reshape(-1, 3, 3)])
 def main():

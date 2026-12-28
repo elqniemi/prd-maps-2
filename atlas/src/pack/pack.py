@@ -44,7 +44,7 @@ def rule(p):
     return '(no rule)', None, 'not listed in rules.py'
 def files(classes='crso', only=()):
     """[(name in the archive, path here, class)] in fixed order, and what is left out"""
-    L, O = [], {}; only = [rx(g) for g in only]; skip = tuple(g[:-3] for g, c, w in R.RULES if c is None and g.endswith('/**') and '*' not in g[:-3] and g != 'out/**')+(() if 'w' in classes else ('out/tiles',))
+    L, O = [], {}; only = [rx(g) for g in only]; skip = tuple(g[:-3] for g, c, w in R.RULES if c is None and g.endswith('/**') and '*' not in g[:-3] and g != 'out/**' and not any(c2 and g2.startswith(g[:-2]) for g2, c2, _ in R.RULES))+(() if 'w' in classes else ('out/tiles',))
     def add(n, p):
         g, c, w = rule(n)
         if c is None or c[0] not in classes: q = O.setdefault(g if c is None else f'class {c}', [0, 0, w]); q[0] += 1; q[1] += os.path.getsize(p); return

@@ -8,7 +8,9 @@ A = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..
 def grid(n): return 'wall' if n.startswith('section') else n if n in ('wall_far', 'overview') else 'city'
 def table(n):
     """[(folder of the grid, tile, file name, new file)] of one sheet or section"""
-    d = json.load(open(f'{NEW}table_{n}.json')); return [(k, t, f, f'{NEW}{n}/{k}/{f}') for k, T in d.items() for t, q in T.items() for f in q['copy']]
+    d = json.load(open(f'{NEW}table_{n}.json')); no = {t for t in d.get('cut', {}) if not os.path.exists(f'{A}out/tiles/{grid(n)}/cut/cut_{t}.jpg')}      # there the old picture with openings was the same as the one without: none is kept
+    if no: print('no opening there, left out:', *sorted(no))
+    return [(k, t, f, f'{NEW}{n}/{k}/{f}') for k, T in d.items() for t, q in T.items() for f in q['copy'] if not (k in ('cut', 'bare_cut') and t in no)]
 def sha(f): return hashlib.md5(open(f, 'rb').read()).hexdigest()
 def one(g, kind, f, a):
     b = f'{A}out/tiles/{g}/{kind}/{f}'; o = f'{A}data/tmp_carto/oldtiles/{g}/{kind}/{f}'

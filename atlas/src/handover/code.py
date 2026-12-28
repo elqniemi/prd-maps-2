@@ -7,7 +7,7 @@ if not os.path.exists(A+'/.root'): sys.exit('run configure.py first')
 Q = sys.argv[1].rstrip('/'); go = '--go' in sys.argv; T = [('atlas/src', 'src'), ('atlas/docs', 'docs'), ('metro-map/src', 'metro-map/v2/src/src'), ('metro-map/v1', 'metro-map/src')]
 U = '/home/'+'user/'; W = [(U+'generated-hk-twin-game', A+'/data/raw/hktwin/packs'), (U+'metro-map', A+'/metro-map'), (U+'prd-atlas', A)]; H = [(q.encode(), z.encode()) for q, z in W]
 def here(n, b):
-    if not n.endswith(clean.TEXT): return b
+    if not n.endswith(clean.TEXT) or n.startswith('src/pack/') or n == 'src/handover/code.py': return b      # these hold the neutral paths on purpose
     if n.startswith('metro-map/'): b = b.replace(b'/tmp/prd/data', (A+'/metro-map/data').encode()).replace(b'/tmp/prd/fonts', (A+'/metro-map/v2/src/fonts').encode()).replace(b'/tmp/prd', (A+'/metro-map/data/work').encode())
     else: b = b.replace(b'/tmp/prd/data/ov_division_area.parquet', (A+'/data/raw/terrain/ov_division_area.parquet').encode()).replace(b'/tmp/prd', (A+'/data/work').encode())
     for q, z in H: b = b.replace(q, z)
