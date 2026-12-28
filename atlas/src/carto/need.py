@@ -9,6 +9,9 @@ sw=lambda q:tuple(map(int,q.split('_')))[::-1]
 F,W=G('wall_far'),G('wall'); R=ROOFS
 w={sw(k) for k in d['wall']['own']}|{sw(k) for k in d['wall']['shadow']}|{tuple(map(int,q.split('_'))) for q in R.split()}
 f={sw(k) for k in d['wall_far']['own']}|{sw(k) for k in d['wall_far']['shadow']}
+for q in ('wall_s1','wall_s2','wall_s3','wall_s4','wall_s5','wall_far'):      # and whatever the renderer has really drawn
+    p=A+f'data/tmp_renderer/newtiles/table_{q}.json'
+    if os.path.exists(p): x={tuple(map(int,k.split('_'))) for T in json.load(open(p)).values() for k in T}; (f if q=='wall_far' else w).update(x)
 f={(c,r) for c,r in f if any((2*c+i,2*r+j) not in W for i in(0,1) for j in(0,1))}      # hidden under fine tiles: not on the sheet
 nb=lambda Z,G:{(c+i,r+j) for c,r in Z for i in(-1,0,1) for j in(-1,0,1)}&G
 SEC={1:(6,22),2:(20,38),3:(36,53),4:(51,69),5:(67,83)}; O={}

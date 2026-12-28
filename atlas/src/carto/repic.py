@@ -1,6 +1,6 @@
 """Exchanged tiles in finished PDFs of panels: only the picture objects that show them are made anew (docs/carto.md).
-repic.py SHEET NIGHT EDITIONS CELLS ROWS NEW.json DIR
-  EDITIONS: L1,L0,R1,…: mode and with (1) or without (0) planned lines; CELLS: C_R,C_R,… or @FILE; ROWS: letters of the panel rows, as ABC
+repic.py SHEET NIGHT EDITIONS CELLS ROWS NEW.json DIR [COLUMNS]
+  EDITIONS: L1,L0,R1,…: mode and with (1) or without (0) planned lines; CELLS: C_R,C_R,… or @FILE; ROWS: letters of the panel rows, as ABC; COLUMNS: first-last panel column, as 10-12
   NEW.json: layers.json whose folders hold the new tiles; the old ones are the present tiles
 The blocks of the pages that touch the cells are made twice as sets.py writes them, with the old and with the new tiles. DIR gets the new blocks that differ and index.json: edition, page, sum of the old block -> file of the new one.
 relabel.py puts them into the stored files, together with the names: a picture is replaced only when the old block is found in the file byte for byte."""
@@ -14,7 +14,8 @@ def both(a, sub):
     return (_jpeg(a, 0),) if sub == 0 else (_jpeg(a, 2), _jpeg(a, 0))
 sets.jpeg = both
 sha = lambda b: hashlib.sha1(b).hexdigest(); pix = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert('RGB'), 'i2')
-def make(n, night, eds, cells, rows, new, out):
+def make(n, night, eds, cells, rows, new, out, cols='1-99'):
+    lo, hi = map(int, cols.split('-'))
     night = int(night); E = [(e[:-1], int(e[-1])) for e in eds.split(',')]; Z = sorted({tuple(map(int, q.split('_'))) for q in re.split(r'[\s,]+', (open(cells[1:]).read() if cells[0] == '@' else cells).strip())})
     S = []
     for src in (None, new):
@@ -24,7 +25,7 @@ def make(n, night, eds, cells, rows, new, out):
         u = [round(v) for v in ((M['u0']+c*T-s.u0)/s.S*k, (s.v0-(M['v0']-r*T))/s.S*k)]; u += [u[0]+M['n'], u[1]+M['n']]                       # the cell in px of the picture
         for j in range(s.nr):
             if 'ABCDEFGHIJKLMNOP'[j] not in rows: continue
-            for i in range(s.nc):
+            for i in range(max(lo-1, 0), min(hi, s.nc)):
                 x, y = i*s.pw, j*s.ph; a, b, p, d = max(x-BLEED, s.ox)-s.ox, max(y-BLEED, s.oy)-s.oy, min(x+s.pw+BLEED, s.ox+s.w)-s.ox, min(y+s.ph+BLEED, s.oy+s.h)-s.oy
                 box = int(a*k), int(b*k), min(math.ceil(p*k), round(s.w*k)), min(math.ceil(d*k), round(s.h*k)); own = max(box[0], u[0]), max(box[1], u[1]), min(box[2], u[2]), min(box[3], u[3])
                 if own[0] >= own[2] or own[1] >= own[3]: continue

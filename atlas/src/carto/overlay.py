@@ -1,5 +1,5 @@
 """Old and new tiles side by side for repic.py.
-python3 overlay.py OUT section4 [wall_far] …     OUT/layers.json: the wall as in products/layers.json, with the new files of these tables (see take.py) in place of the present ones; the folders are links.
+python3 overlay.py OUT wall_s4 [wall_far] …     OUT/layers.json: the wall as in products/layers.json, with the new files of these tables (see take.py) in place of the present ones; the folders are links.
 OUT/cells.txt: the tiles of the wall that change, C_R; a tile of the outer grid counts as its four fine cells where no fine tile exists."""
 import json, os, shutil, sys, collections
 from take import A, grid, table

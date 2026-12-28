@@ -41,7 +41,7 @@ One section after the other, 1 to 5. Three hours for all 140 files on one core (
 3. For every stored file: `bash src/carto/joint.sh file STORED.pdf OUT.pdf`. Before step 2, `python3 src/carto/madecmp.py SECTION` must end with "absent 0" and "differ 0": the old tiles are complete and are those the stored files were drawn from. "FILE" means written, "NO CHANGE" means the stored file is right as it is, "STOP" means that the stored file did not match exactly; then nothing is written.
 4. `bash src/carto/joint.sh drop SECTION 0` and `… 1`.
 
-With all tiles of a section at hand the panels can also be drawn new: `python3 src/carto/take.py sectionN`, `python3 src/carto/take.py wall_far`, then `bash src/carto/wall.sh SECTION set MODE NIGHT PLANNED`.
+With all tiles of a section at hand the panels can also be drawn new: `python3 src/carto/take.py wall_sN`, `python3 src/carto/take.py wall_far`, then `bash src/carto/wall.sh SECTION set MODE NIGHT PLANNED`.
 
 ## Overview
 

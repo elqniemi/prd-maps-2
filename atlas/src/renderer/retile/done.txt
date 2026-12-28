@@ -81,3 +81,7 @@ new wall_s4_base.90
 new wall_s4_base.96
 new wall_s4_base.102
 new wall_s4_cut.0
+new wall_s4_cut.6
+new wall_s4_cut.12
+new wall_s4_cut.18
+new wall_s4_cut.24
