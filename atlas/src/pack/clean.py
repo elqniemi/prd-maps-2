@@ -31,6 +31,7 @@ def clean(name, data, mode='pack'):
         for a, b in PATCH.get(name, []):
             if s.count(a) != 1: raise SystemExit(f'{name}: the place for a change of the packed copy was not found once')
             s = s.replace(a, b)
+        s = re.sub(r'/tmp/cl[a]ude-\d+(?:/[\w.-]+)*', ROOT+'/data/work/tmp', s)
         s = re.sub(r'([?&]key=)[A-Za-z0-9%_-]{12,}', r'\1', s)      # access key in the download links of the Lands Department index files
     else:
         s = s.replace(P['twin'], P['home']+'/generated-hk-twin-game').replace(P['scratch'], '/tmp/prd')

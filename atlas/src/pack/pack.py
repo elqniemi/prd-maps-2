@@ -9,7 +9,9 @@ pack.py send STATE --to folder:DIR|http [--work DIR] [--new]    makes the archiv
                                                        STATE.journal holds number, SHA-256, ETag and offset of every part: started again, the run checks these parts and goes on after them. --new = forget the journal
 pack.py check STATE --to folder:DIR|http [--quick]     reads the object back: directory of the ZIP and some files by ranges, then the SHA-256 of every part and of the whole (--quick: without this last step)
 pack.py verify FILE.zip                                compares every entry of an archive on disk with MANIFEST.tsv inside
-CLASSES: letters of code, render, source, output; default crso.
+CLASSES: letters of code, render, source, output, work; default crso.
+More than one package for the same folder (handover): --name N gives its two lists their own names (MANIFEST_N.tsv, paths_N.lst); --not GLOB ... leaves paths out; --rest STATE ... takes only what these
+earlier indexes do not hold in the same state; --known STATE takes the check sums of files that have not changed since that index; --quiet MIN leaves files out that were written in the last MIN minutes; --skip passes over files that have changed or gone since the index (STATE.skipped).
 
 The archive is the same byte for byte as long as no file has changed: fixed order, times in UTC, no other data.
 
@@ -40,7 +42,7 @@ def rule(p):
     return '(no rule)', None, 'not listed in rules.py'
 def files(classes='crso', only=()):
     """[(name in the archive, path here, class)] in fixed order, and what is left out"""
-    L, O = [], {}; only = [rx(g) for g in only]; skip = tuple(g[:-3] for g, c, w in R.RULES if c is None and g.endswith('/**') and '*' not in g[:-3] and g != 'out/**')+('out/tiles',)
+    L, O = [], {}; only = [rx(g) for g in only]; skip = tuple(g[:-3] for g, c, w in R.RULES if c is None and g.endswith('/**') and '*' not in g[:-3] and g != 'out/**')+(() if 'w' in classes else ('out/tiles',))
     def add(n, p):
         g, c, w = rule(n)
         if c is None or c[0] not in classes: q = O.setdefault(g if c is None else f'class {c}', [0, 0, w]); q[0] += 1; q[1] += os.path.getsize(p); return
@@ -48,19 +50,19 @@ def files(classes='crso', only=()):
     def walk(b, pre, pick=None):
         for d, ds, fs in os.walk(b, followlinks=False):
             r = os.path.relpath(d, b); r = '' if r == '.' else r+'/'
-            ds[:] = sorted(x for x in ds if x not in ('__pycache__', '.git', 'target') and pre+r+x not in skip and not (pre == '' and r == 'data/' and x.startswith('tmp_')))
+            ds[:] = sorted(x for x in ds if x not in ('__pycache__', '.git', 'target') and pre+r+x not in skip and not ('w' not in classes and pre == '' and r == 'data/' and x.startswith('tmp_')))
             for f in sorted(fs):
                 if pick and not any(q.match(r+f) for q in pick): continue
                 if os.path.isfile(d+'/'+f): add(pre+r+f, d+'/'+f)
     walk(A, '')
     for g, c, w in R.RULES:
-        if g.startswith('data/tmp_') and '*' not in g and os.path.isfile(f'{A}/{g}'): add(g, f'{A}/{g}')
+        if 'w' not in classes and g.startswith('data/tmp_') and '*' not in g and os.path.isfile(f'{A}/{g}'): add(g, f'{A}/{g}')
     for n, b in R.ROOTS.items(): b = C.P['twin'] if b == '@twin' else os.path.normpath(f'{A}/{b}'); walk(b, n+'/', [rx(g) for g in R.PICK[n]] if n in R.PICK else None)
     for n, p in R.EXTRA: add(n, f'{A}/{p}')
-    for f in sorted(os.listdir(f'{A}/{R.TOP}')): L.append((f, f'{A}/{R.TOP}{f}', 'code'))
+    for f in sorted(os.listdir(f'{A}/{R.TOP}')) if 'c' in classes else []: L.append((f, f'{A}/{R.TOP}{f}', 'code'))
     L = [q for q in L if not q[0].startswith(R.TOP)]; L.sort(key=lambda q: (os.path.dirname(q[0]) != '', q[0])); N = [q[0] for q in L]; assert len(set(N)) == len(N), 'a name occurs twice'
     return L, O
-def text(n): return n.endswith(C.TEXT) and (n.split('/')[0] in ('src', 'docs', 'metro-map') or '/' not in n or n.startswith('data/raw/landmarks_hk/lsd3d/index_'))
+def text(n): return n.endswith(C.TEXT) and rule(n)[1] != 'output' and (rule(n)[1] == 'work' or n.split('/')[0] in ('src', 'docs', 'metro-map') or '/' not in n or n.startswith(('data/raw/landmarks_hk/lsd3d/index_', 'data/staging_tools/')))
 def content(n, p):
     """bytes of a text file as packed, or None = the file goes in as it is"""
     if not text(n) or os.path.getsize(p) > 60e6: return None
@@ -86,24 +88,42 @@ def selftest(a):
     ok = ['a/b.txt', 'a/B2.txt', 'a/console.txt', 'a/aux_1.png', 'a/.hidden', 'a/T(TB)/x 1.jpg', 'a/地铁/公园前（1）.tif', 'x/'+'y'*198]
     no = [(['x/'+'y'*199], 1), *[([f'a/b{c}c'], 1) for c in ':*?"<>|\\\n'], *[([w], 1) for w in ('a/CON', 'a/aux.txt', 'nul/b', 'a/Com1.tar.gz', 'a/b.', 'a /b', 'a//b')], (['a/B.txt', 'a/b.txt'], 1), (['a/x', 'A/y'], 1), (['a/É', 'a/e\u0301'], 1), (['a/b', 'a/b/c'], 1)]
     f = [(ok, 0, names(ok))] if names(ok) else []; f += [(n, k, names(n)) for n, k in no if len(names(n)) != k]; print(*f, sep='\n') if f else print(f'name check: {len(ok)} good names pass, {len(no)} bad cases found'); sys.exit(bool(f))
-def index(a):
-    L, O = files(a.classes, a.only); bad = names([TOPDIR+n for n, _, _ in L]+[TOPDIR+n for n in ('MANIFEST.tsv', 'paths.lst')])
-    if bad: print(*bad[:40], sep='\n'); sys.exit(f'{len(bad)} findings in the names, nothing read, no index written')
-    E = []; bad = []; tok = []; t0 = time.time(); done = 0
+def part(a, L):
+    """--not, --rest and --quiet: what of the list goes into this package"""
+    X = [rx(g) for g in getattr(a, 'no')]; E = {e['n']: (e['src'], e['mt']) for f in a.rest for q in [json.load(open(f))] for S in [set(open(f+'.skipped').read().split('\n')) if os.path.exists(f+'.skipped') else set()] for e in q['files'] if e['n'] not in S}; o = []; T = time.time()-a.quiet*60; late = 0
     for n, p, c in L:
-        if not os.path.exists(p): bad.append(f'{n}: gone since the list was made'); continue
-        s0 = os.stat(p); b = content(n, p); h = hashlib.sha256(); crc = 0; z = 0; tail = b''; hit = []; big = n.lower().endswith(STORED)
+        if any(r.match(n) for r in X): continue
+        try: s = os.stat(p)
+        except FileNotFoundError: continue
+        if E.get(n) == (s.st_size, s.st_mtime_ns): continue
+        if a.quiet and s.st_mtime > T: late += 1; continue
+        o.append((n, p, c))
+    if late: print(late, 'files written just now are left for a later package')
+    return o
+def index(a):
+    L, O = files(a.classes, a.only); L = part(a, L); W = ('MANIFEST.tsv', 'paths.lst') if not a.name else (f'MANIFEST_{a.name}.tsv', f'paths_{a.name}.lst'); bad = names([TOPDIR+n for n, _, _ in L]+[TOPDIR+n for n in W])
+    if bad: print(*bad[:40], sep='\n'); sys.exit(f'{len(bad)} findings in the names, nothing read, no index written')
+    E = []; bad = []; tok = []; t0 = time.time(); done = 0; Z = {e['n']: e for e in json.load(open(a.known))['files']} if a.known else {}
+    for n, p, c in L:
+        if not os.path.exists(p):
+            if not a.skip: bad.append(f'{n}: gone since the list was made')
+            continue
+        s0 = os.stat(p); e = Z.get(n)
+        if e and not text(n) and (e['src'], e['mt'], e['c']) == (s0.st_size, s0.st_mtime_ns, c): E.append(dict(e, p=p)); done += e['size']; continue
+        b = content(n, p); h = hashlib.sha256(); crc = 0; z = 0; tail = b''; hit = []; big = n.lower().endswith(STORED)
         for q in ([b] if b is not None else blocks(p, 1 << 22)):
             h.update(q); crc = zlib.crc32(q, crc); z += len(q); w = tail+q
             hit += C.leaks(n, w) if len(w) < 6e7 and (b is not None or n.endswith(C.TEXT)) else fast(w); tail = q[-80:]
         s1 = os.stat(p)
-        if (s0.st_size, s0.st_mtime_ns) != (s1.st_size, s1.st_mtime_ns): bad.append(f'{n}: changed while it was read')
+        if (s0.st_size, s0.st_mtime_ns) != (s1.st_size, s1.st_mtime_ns):
+            if a.skip: continue
+            bad.append(f'{n}: changed while it was read')
         if hit: bad.append(f'{n}: private name ({hit[0][0]})')
         if b is not None and C.ROOT.encode() in b and ('/' in n or n == 'SPEC.md') and not n.startswith('src/pack/'): tok.append(n)
         x = 0o755 if s0.st_mode & 0o100 or n.endswith('.sh') else 0o644; E.append(dict(n=n, p=p, c=c, size=z, crc=crc, sha=h.hexdigest(), mt=s0.st_mtime_ns, src=s0.st_size, x=x)); done += z
         if len(E) % 1000 == 0: print(f'{len(E)} of {len(L)} files, {done/1e9:.1f} GB, {time.time()-t0:.0f} s', flush=True)
     if bad: print(*bad[:40], sep='\n'); sys.exit(f'{len(bad)} findings, no index written')
-    m = ''.join(f"{e['sha']}\t{e['size']}\t{e['mt']}\t{e['n']}\n" for e in E); own = [('MANIFEST.tsv', ('# SHA-256, size, time (ns since 1970, UTC), file\n'+m).encode()), ('paths.lst', ('\n'.join(tok)+'\n').encode())]
+    m = ''.join(f"{e['sha']}\t{e['size']}\t{e['mt']}\t{e['n']}\n" for e in E); own = [(W[0], ('# SHA-256, size, time (ns since 1970, UTC), file\n'+m).encode()), (W[1], ('\n'.join(tok)+'\n').encode())]
     json.dump(dict(made=int(time.time()), files=E, own=[(n, b.decode()) for n, b in own]), open(a.state, 'w'), ensure_ascii=False); print(f'{len(E)} files, {done/1e9:.2f} GB, {len(tok)} with the path token, {time.time()-t0:.0f} s')
 FAST = [q.encode() for q in ((C.P['scratch'], C.P['twin'], C.P['home']+'/') if C.P else ())]
 def fast(w): return [('fixed path', 0) for q in FAST if q in w][:1]
@@ -211,14 +231,19 @@ class Out:
         if r.get('size') not in (None, s.pos): raise Stop(f"the object has {r['size']} bytes, expected {s.pos}")
         s.j.add(done=True, size=s.pos, sha=s.h.hexdigest(), parts=s.n); print(f'{s.a.key}: {s.pos/1e9:.3f} GB, {s.n} parts, SHA-256 {s.h.hexdigest()}')
 def send(a):
-    S = json.load(open(a.state)); o = Out(a); D = []
+    S = json.load(open(a.state)); o = Out(a); D = []; K = a.state+'.skipped'
+    if a.new and os.path.exists(K): os.remove(K)
+    G0 = set(open(K).read().split('\n')) if os.path.exists(K) else set()
     if o.j.done: print('finished before:', o.j.done['size'], 'bytes, SHA-256', o.j.done['sha']); return
     o.start(sum(e['size']+2*len((TOPDIR+e['n']).encode())+200 for e in S['files'])+sum(len(b) for _, b in S['own'])*2+10000)      # upper estimate: nothing compressed
     for e in [dict(n=n, b=b.encode(), mt=S['made']*10**9, x=0o644) for n, b in S['own']]+S['files']:
         n = e['n']; b = e.get('b')
         if b is None:
-            s = os.stat(e['p'])
-            if (s.st_size, s.st_mtime_ns) != (e['src'], e['mt']): sys.exit(f'{n} has changed since the index: run index again')
+            if n in G0: continue
+            s = os.stat(e['p']) if os.path.exists(e['p']) else None
+            if s is None or (s.st_size, s.st_mtime_ns) != (e['src'], e['mt']):
+                if a.skip: open(K, 'a').write(n+'\n'); print('changed, left out:', n); continue
+                sys.exit(f'{n} has changed since the index: run index again')
             b = content(n, e['p']); size, crc = e['size'], e['crc']
         else: size, crc = len(b), zlib.crc32(b)
         if n.lower().endswith(STORED) or size < 64: m, z, G = 0, size, ([b] if b is not None else blocks(e['p']))
@@ -254,6 +279,7 @@ def check(a):
     if not j.done: sys.exit('the journal has no finished object')
     f = Ranges(up, a.key)
     if f.size != j.done['size']: sys.exit(f"the object has {f.size} bytes, expected {j.done['size']}")
+    K = a.state+'.skipped'; G0 = set(open(K).read().split('\n')) if os.path.exists(K) else set(); S['files'] = [e for e in S['files'] if e['n'] not in G0]
     z = zipfile.ZipFile(io.BufferedReader(f, 1 << 18)); I = {i.filename[len(TOPDIR):]: i for i in z.infolist()}; E = {e['n']: e for e in S['files']}; own = {n for n, _ in S['own']}
     if set(I) != set(E) | own or any((I[n].file_size, I[n].CRC) != (e['size'], e['crc']) for n, e in E.items()): sys.exit('the directory of the ZIP does not match the index')
     print(f'directory: {len(I)} entries, names, sizes and CRC-32 as in the index'); K = sorted((n for n in E if E[n]['size'] < 3e7), key=lambda n: hashlib.md5(n.encode()).digest())[:12]+[max(E, key=lambda n: E[n]['size'] if E[n]['size'] < 1e8 else 0), S['files'][-1]['n']]
@@ -276,13 +302,13 @@ def verify(a):
         if s.hexdigest() != h or k != int(n): bad += 1; print('wrong', f)
     print(len(M), 'files compared,', bad, 'wrong;', len(z.namelist())-len(M), 'more entries'); sys.exit(bad > 0)
 def plan(a):
-    L, O = files(a.classes, a.only); T = {}
+    L, O = files(a.classes, a.only); L = part(a, L); T = {}
     for n, p, c in L: q = T.setdefault((c, '/'.join(n.split('/')[:-1][:3 if n.startswith(('data/raw', 'out')) else 2]) or 'top'), [0, 0]); q[0] += 1; q[1] += os.path.getsize(p)
     for (c, t), q in sorted(T.items()): print(f'{c:7} {t:32} {q[0]:6d} files {q[1]/1e6:9.1f} MB')
     print(f'total {len(L)} files, {sum(q[1] for q in T.values())/1e9:.2f} GB\nleft out:'); [print(f'  {g:40} {n:6d} files {s/1e6:9.1f} MB  {w}') for g, (n, s, w) in sorted(O.items())]
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('cmd', choices='plan index send check abort verify selftest'.split()); p.add_argument('state', nargs='?')
     p.add_argument('-p', dest='classes', default='crso'); p.add_argument('--only', nargs='*', default=[]); p.add_argument('--to', default=''); p.add_argument('--key', default=NAME+'.zip'); p.add_argument('--work', default=A+'/data/tmp_pack')
-    p.add_argument('--part', type=int, default=64 << 20); p.add_argument('--new', action='store_true'); p.add_argument('--quick', action='store_true'); a = p.parse_args()
+    p.add_argument('--part', type=int, default=64 << 20); p.add_argument('--new', action='store_true'); p.add_argument('--quick', action='store_true'); p.add_argument('--name', default=''); p.add_argument('--not', dest='no', nargs='*', default=[]); p.add_argument('--rest', nargs='*', default=[]); p.add_argument('--quiet', type=int, default=0); p.add_argument('--skip', action='store_true'); p.add_argument('--known', default=''); a = p.parse_args()
     try: dict(plan=plan, index=index, send=send, check=check, abort=abort, verify=verify, selftest=selftest)[a.cmd](a)
     except Stop as e: sys.exit(str(e))

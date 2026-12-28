@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """configure.py            sets the folder of this file as the root everywhere (the archive holds the token /PRDROOT instead of a path), makes the work folders and restores the file times.
                         Run it once after unpacking, and again after moving the folder. The path must not contain spaces.
-configure.py verify     compares every file with MANIFEST.tsv; files that carry the root are compared as if they still had the token
+configure.py verify     compares every file with MANIFEST.tsv and the lists of the other packages (MANIFEST_NAME.tsv; for a file in two lists the newest one counts); files that carry the root are compared as if they still had the token
 configure.py reset      puts the token back"""
-import hashlib, os, re, sys
+import glob, hashlib, os, re, sys
 R = os.path.dirname(os.path.realpath(__file__)); T = '/PRDROOT'; F = R+'/.root'; mode = sys.argv[1] if len(sys.argv) > 1 else 'set'; os.chdir(R)
 if not re.fullmatch(r'[A-Za-z0-9_./+-]+', R): sys.exit(f'please use a folder without spaces or special characters: {R}')
-old = open(F).read().strip() if os.path.exists(F) else T; L = [l for l in open('paths.lst').read().split('\n') if l]
-M = [l.rstrip('\n').split('\t') for l in open('MANIFEST.tsv', encoding='utf8') if l[0] != '#']
+old = open(F).read().strip() if os.path.exists(F) else T; L = sorted({l for q in glob.glob('paths*.lst') for l in open(q).read().split('\n') if l})
+D = {}      # packages in the order in which they were made
+for q in sorted(glob.glob('MANIFEST*.tsv'), key=os.path.getmtime):
+    for l in open(q, encoding='utf8'):
+        if l[0] != '#': w = l.rstrip('\n').split('\t'); D[w[3]] = w
+M = list(D.values())
 def put(a, b):
     for f in L:
         if not os.path.exists(f): continue

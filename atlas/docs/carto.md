@@ -28,6 +28,12 @@ src/carto/run.sh free.py [write] guangzhou                   # shows (or moves) 
 src/carto/run.sh rename.py NAME … | FILE.jsonl …          # today's corrections of clean.py and names.json in finished lists; no other name moves; join afterwards with `sheet.py place SHEET X`
 src/carto/run.sh relabel.py STORED.pdf OLD.jsonl OUT.pdf   # the same names in a finished PDF, without tiles; OLD.jsonl = the joined list the file was made with
 src/carto/run.sh relabel.py picture FILE.pdf OUT.jpg       # 8000 px picture of a whole sheet from its PDF
+python3 src/carto/take.py NAME                             # new tiles of the renderer into out/tiles, the old ones kept in data/tmp_carto/oldtiles
+python3 src/carto/tilecheck.py NAME [OUT.png]              # before that: places where new tiles differ outside the boxes of the renderer's table
+bash src/carto/city.sh NAME                                # all 24 print files of a city sheet
+bash src/carto/overview.sh                                 # all print files of the overview
+bash src/carto/joint.sh                                    # wall: corrected names and exchanged tiles in stored files, one read and one write per file
+bash src/carto/viewer_sheet.sh C0,C1,R0,R1                 # a city sheet into the viewer
 src/carto/run.sh merge.py out/final/NAME/panels_… [MB]   # joins single panels into PDFs below that size, 190 without a number; finals.sh takes 5000, one file per edition
 src/carto/wall.sh SECTION small|viewer|set MODE NIGHT [PLANNED]     # the wall, one of five sections of three panel columns; its tiles may go afterwards, then sheet.py jpg wall … 8000
 src/carto/make.sh viewer
@@ -52,7 +58,8 @@ NIGHT and PLANNED are 0 or 1.
 | `islands.py` | names the point extract lacks because the feature is an area; six positions and names by hand (`BY_HAND`) |
 | `place.py` | placement; writes the display list |
 | `clean.py` | corrects and sifts the mapped names before every placement (sheets, wall, overview, viewer) |
-| `names.json` | single corrections: "Chinese\|name in the source" to the right second name, or `null` for the Chinese name alone |
+| `names.json` | single corrections: "Chinese\|name in the source" to the right second name, or `null` for the Chinese name alone; one part for the mainland, one for Hong Kong and Macau, because the same Chinese name stands on both sides. The side of a finished label is read from its letter forms |
+| `repic.py`, `overlay.py`, `need.py` | exchanged tiles in stored PDFs of panels. The picture blocks that show a changed tile are made with the old and with the new tile; the old one must be in the file byte for byte, then the new one takes its place. All other pictures stay untouched. Called by `joint.sh` |
 | `rename.py` | brings finished lists up to date; a longer name that would touch a neighbour gives way to the Chinese name alone. `signs()`: of direction signs of one station with the same line, text and direction within two sign widths one stays, and a leader line goes with its sign (also used by `place.py`) |
 | `relabel.py` | names, halos, plates, leader lines and frame of a page are vector drawing after its last picture. That part is drawn from the old list first and must equal the stored page step for step, otherwise nothing is written; then the new part takes its place. The picture objects are copied as they are and compared by check sum |
 | `check.py NAME…` | test of finished lists: a name for every station in every edition, characters missing in the font, names twice within 650 m |

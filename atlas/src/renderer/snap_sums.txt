@@ -7,6 +7,7 @@
 -  derived/ar_verts.npy
 440942732521681a874b755a1dab405dbc0b0d1fe57cddb6455df939a2ce05b3  derived/bld_attr.npy
 -  derived/bld_changed_1226.npy
+-  derived/bld_hide.npy
 -  derived/bld_hidden.npy
 -  derived/bld_hidden_2.npy
 -  derived/bld_items.npy

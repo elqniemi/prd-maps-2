@@ -655,7 +655,7 @@ log('official tiles for the views',[e_['slug'] for e_ in VT_],'footprints replac
 sel=np.unique(np.concatenate(sel)); BI=np.array(BI0[sel])
 for f_,k_ in(('h','bld_h'),('cls','bld_cls')): # heights and classes measured for this view (docs/views.md)
     for i_,v_ in V.get(k_,{}).items(): BI[f_][sel==int(i_)]=v_
-log('building candidates',len(sel),'dark walls of homes',NHOME[0],'leaning walls drawn as storeys',NSTEP[0]); bx=[np.asarray(BI[k])-O[i%2] for i,k in enumerate(('x0','y0','x1','y1'))]; mx,my=(bx[0]+bx[2])/2,(bx[1]+bx[3])/2; br=np.hypot(bx[2]-bx[0],bx[3]-bx[1])/2; k=infr(mx,my,60.,0.)|infr(mx,my,60.,br); k&=~np.isin(np.asarray(BI['lm']),list(skipid)) if skipid else True; k&=~np.isin(sel,[int(z_['bld']) for z_ in map(np.load,__import__('glob').glob(D+'views_models/cover_*.npz')) if 'whole' in z_]); k&=~np.isin(sel,VTR);   # stations drawn whole from the official model
+log('building candidates',len(sel),'dark walls of homes',NHOME[0],'leaning walls drawn as storeys',NSTEP[0]); bx=[np.asarray(BI[k])-O[i%2] for i,k in enumerate(('x0','y0','x1','y1'))]; mx,my=(bx[0]+bx[2])/2,(bx[1]+bx[3])/2; br=np.hypot(bx[2]-bx[0],bx[3]-bx[1])/2; k=infr(mx,my,60.,0.)|infr(mx,my,60.,br); k&=~np.isin(np.asarray(BI['lm']),list(skipid)) if skipid else True; k&=~np.isin(sel,[int(z_['bld']) for z_ in map(np.load,__import__('glob').glob(D+'views_models/cover_*.npz')) if 'whole' in z_]); k&=~np.isin(sel,VTR+list(V.get('dup',()))+(np.load(D+'bld_hide.npy').tolist() if os.path.exists(D+'bld_hide.npy') else []));   # stations drawn whole from the official model
 bid=np.nonzero(k)[0]; bd=np.hypot(mx[bid]-C[0],my[bid]-C[1]); bh=np.asarray(BI['h'])[bid]; k=(bh>1.2)&((bd<5000)|(bh>9)|(br[bid]>18)); hide=V.get('hide',[]); bid=bid[k]; bd=bd[k]
 if any(len(q) for q in TWR): # footprints of bridge towers are no houses: the bridge model stands there
     from scipy.spatial import cKDTree
@@ -889,7 +889,11 @@ if 'lamptone' in V and len(L): # newer lamps than the mapped sodium light: neutr
     m_=(L['kind']==0)&~pk_&~(sm_&(u_>.10)&(u_<.16)); l_=L['r']*.2126+L['g']*.7152+L['b']*.0722
     for a_,k_ in enumerate('rgb'): L[k_]=np.where(m_,c_[:,a_]*l_,L[k_])
     L['power']=np.where(pk_,L['power']*lt_.get('park',.4),L['power']); g_=m_&(ch_>2.5)&(np.hypot(L['x']-O[0]-C[0],L['y']-O[1]-C[1])<3500); CGL=np.c_[L['x']-O[0],L['y']-O[1],ch_][g_],L['power'][g_]/60./12.6*lt_.get('crown',.35); keep=~pk_|(u_<lt_.get('parkshare',.4)); L=L[keep]; log('lamps: white',int(m_.sum()),'under park trees',int(pk_.sum()),'crowns lit from below',int(g_.sum()))
-x,y=L['x']-O[0],L['y']-O[1]; k=infr(x,y,80.,0.,mx=LR); L=L[k];x=x[k];y=y[k]; kd=L['kind']; dd=np.hypot(x-C[0],y-C[1]); z=L['z'].astype('f8')
+x,y=L['x']-O[0],L['y']-O[1]
+if V.get('roofposts'): # street lamps whose post would come up through the roof of a house: out
+    import shapely; FT.flush(); FI_.flush(); t_=np.memmap(OUT+'/tri.bin','f4','r').reshape(-1,3,3); q_=np.fromfile(OUT+'/tinfo.bin','u4')[:len(t_)]>>28; q_=np.nonzero((q_==0)|(q_==2))[0]; t_=np.asarray(t_[q_],'f8'); e_=t_.mean(1); q_=np.hypot(e_[:,0]-C[0],e_[:,1]-C[1])<1800; t_=t_[q_]; n_=np.cross(t_[:,1]-t_[:,0],t_[:,2]-t_[:,0]); t_=t_[np.abs(n_[:,2])>np.maximum(.7*np.linalg.norm(n_,axis=1),.2)]
+    i_=np.nonzero((L['kind']==0)&(np.hypot(x-C[0],y-C[1])<1800))[0]; a_,b_=shapely.STRtree(shapely.polygons(t_[:,:,:2])).query(shapely.points(x[i_],y[i_]),predicate='intersects'); h_=t_[b_,:,2].mean(1); g_=zat(x[i_],y[i_])[a_]; k=np.ones(len(L),bool); k[i_[a_[(h_>g_+2.5)&(h_<L['z'][i_][a_]+.4)]]]=False; L=L[k]; x=x[k]; y=y[k]; log('street lamps through a roof: left out',int((~k).sum()))
+k=infr(x,y,80.,0.,mx=LR); L=L[k];x=x[k];y=y[k]; kd=L['kind']; dd=np.hypot(x-C[0],y-C[1]); z=L['z'].astype('f8')
 if any(len(q) for q in DKZ): # lamps on a bridge with its own model stand on its deck
     from scipy.spatial import cKDTree
     dk=np.concatenate(DKZ); dq_,iq_=cKDTree(dk[:,:2]).query(np.c_[x,y],distance_upper_bound=30.); on=np.isfinite(dq_)&bridge_spans.inspan(x+O[0],y+O[1],None,'deck'); zd_=dk[np.minimum(iq_,len(dk)-1),2]; on&=(kd==0)&(z<zd_+7.); z[on]=zd_[on]+9.; 

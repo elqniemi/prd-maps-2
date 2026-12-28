@@ -7,9 +7,9 @@ from tiles import age
 from sheet import _pdf
 def jpeg(a, sub, q=int(os.environ.get('CARTO_Q', 91))):
     f = io.BytesIO(); Image.fromarray(a).save(f, 'JPEG', quality=q, subsampling=sub, optimize=True); return f.getvalue()
-def cell(s, C, R, E, night, box):
-    """blocks of one tile, on the wall of the 2 × 2 fine tiles in tile C, R of the coarse grid: for every edition [(x, y, w, h in px of the picture, JPEG)]; box: part wanted"""
-    L = s.layers(); F = L.far; n = L.m['n']; g = L.m['g']; x0, y0 = round((s.u0-L.m['u0'])/g), round((L.m['v0']-s.v0)/g); m = 2 if F else 1; out = [[] for _ in E]; coarse = {}
+def cell(s, C, R, E, night, box, page=None):
+    """blocks of one tile, on the wall of the 2 × 2 fine tiles in tile C, R of the coarse grid: for every edition [(x, y, w, h in px of the picture, JPEG)]; box: part wanted, page: part of the picture on the page if more than box"""
+    L = s.layers(); F = L.far; n = L.m['n']; g = L.m['g']; x0, y0 = round((s.u0-L.m['u0'])/g), round((L.m['v0']-s.v0)/g); m = 2 if F else 1; out = [[] for _ in E]; coarse = {}; page = page or box
     def finished(o, c, r, keys):
         """{key: finished tile}; the ground is made once"""
         held, T = {}, {}
@@ -34,7 +34,7 @@ def cell(s, C, R, E, night, box):
                 if k not in done:
                     if k is None: v = VOID[night]; z = np.empty((d-b, p-a, 3), 'u1'); z[:] = [int(v[u:u+2], 16) for u in (1, 3, 5)]
                     else: z = T[k][b-Y:d-Y, a-X:p-X]
-                    sub = 0 if L.ribbons(s.u0+a*g, s.v0-b*g, p-a, d-b, g, *E[e]) else 2; z = np.pad(z, ((0, 2*(d < box[3])), (0, 2*(p < box[2])), (0, 0)), 'edge')      # 2 px more, covered by the next block, so that no viewer shows a hairline
+                    sub = 0 if L.ribbons(s.u0+a*g, s.v0-b*g, p-a, d-b, g, *E[e]) else 2; z = np.pad(z, ((0, 2*(d < page[3])), (0, 2*(p < page[2])), (0, 0)), 'edge')      # 2 px more, covered by the next block, so that no viewer shows a hairline
                     done[k] = a, b, z.shape[1], z.shape[0], jpeg(z, sub)
                 out[e].append(done[k])
     return out

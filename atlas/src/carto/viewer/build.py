@@ -146,16 +146,21 @@ def thin():
     """leaves out the finest pictures of open water: day and night differ from the enlarged coarser picture by less than the eye sees, and no line layer lies on them; that picture must have been made from them"""
     from PIL import ImageFilter
     for z in (0, 1, 2):
-        done = {tuple(q) for f in glob.glob(TMP+f'mark/bd/{z+1}_*') for q in json.load(open(f))['ids']}; T = have('bd', z)-have('cd', z); kids = {(x//2, y//2) for x, y in have('bd', z-1)} if z else set(); ln = kids.union(*(have('b'+l, z) for l in NET2+ARROW)); up = have('bd', z+1); out = bare(z)-T; n = 0
+        done = {tuple(q) for f in glob.glob(TMP+f'mark/bd/{z+1}_*') for q in json.load(open(f))['ids']}; T = have('bd', z)-have('cd', z); kids = {(x//2, y//2) for x, y in have('bd', z-1)} if z else set(); ln = kids.union(*(have('b'+l, z) for l in NET2+ARROW)); up = have('bd', z+1); out = bare(z)-T; n = 0; m = TMP+f'thin_seen_{z}.json'; seen_ = json.load(open(m)) if os.path.exists(m) else {}; k_ = 0      # pictures that stay, with the time of both: not compared again
         for x, y in sorted(T-ln):
             if (x//2, y//2) not in up or (x//2, y//2) in done: continue
+            tm = [round(os.path.getmtime(w), 1) for l in ('bd', 'bn') for w in (where(l, z, x, y), where(l, z+1, x//2, y//2)) if w]
+            if seen_.get(f'{x}_{y}') == tm: continue
             for l in ('bd', 'bn'):
                 f, g = where(l, z, x, y), where(l, z+1, x//2, y//2)
                 if not f or not g: break
                 a = Image.open(f).convert('RGB'); c = Image.open(g).convert('RGB').crop((x % 2*N//2, y % 2*N//2, x % 2*N//2+N//2, y % 2*N//2+N//2)).resize((N, N), Image.BILINEAR); d = np.abs(np.asarray(a, 'i2')-np.asarray(c, 'i2')).max(-1)
-                if np.percentile(d, 99.9) > THIN: break
+                if np.percentile(d, 99.9) > THIN:
+                    seen_[f'{x}_{y}'] = tm; k_ += 1
+                    if k_ % 500 == 0: json.dump(seen_, open(m+'.t', 'w')); os.replace(m+'.t', m)
+                    break
             else: [drop(l, z, x, y) for l in ('bd', 'bn')]; out.add((x, y)); n += 1
-        json.dump(sorted(out), open(TMP+f'thin_{z}.json', 'w')); print('level', z, 'left out', n, 'in all', len(out), 'kept', len(T)-n, flush=True)
+        json.dump(seen_, open(m+'.t', 'w')); os.replace(m+'.t', m); json.dump(sorted(out), open(TMP+f'thin_{z}.json', 'w')); print('level', z, 'left out', n, 'in all', len(out), 'kept', len(T)-n, flush=True)
 SHEETS = (258, 279, 175, 190), (225, 255, 148, 169), (126, 147, 106, 120), (188, 198, 202, 216), (262, 271, 163, 176), (237, 246, 167, 180), (111, 121, 121, 135), (191, 205, 106, 116)      # city sheets in the order in which their names go first: columns, rows of 819.2 m
 def windows(z):
     """label windows of a level, page m from the grid origin: whole region from level 2, blocks with pictures below"""

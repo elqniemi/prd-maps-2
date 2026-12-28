@@ -1,5 +1,5 @@
 """relabel.py picture STORED.pdf OUT.jpg : 8000 px picture of a whole sheet from its file
-relabel.py STORED.pdf OLD.jsonl OUT.pdf [OLD.pkl NEW.pkl] : a finished file with the names of today (SHEET/labels.jsonl), its pictures untouched; with the two block lists of repic.py also with the exchanged tiles.
+relabel.py STORED.pdf OLD.jsonl OUT.pdf [DIR …] : a finished file with the names of today (SHEET/labels.jsonl), its pictures untouched; with folders of repic.py also with the exchanged tiles.
 Names, halos, plates and frame are vector drawing after the last picture of a page. That part alone is written anew; the picture objects are copied byte for byte.
 OLD.jsonl: the list the file was made with. Nothing is written unless the part drawn from this list equals the stored one on every page, drawing step for drawing step. A file without a changed name stays as it is."""
 import sys, os, re, io, json, zlib, hashlib, tempfile, pikepdf
@@ -47,7 +47,7 @@ def text_font():
     from text import font
     return font(0, 'M', 10.)
 def raw(p): return {k: hashlib.sha1(v.read_raw_bytes()).hexdigest() for k, v in p.Resources.XObject.items() if v.get('/Subtype') == '/Image'}
-def run(src, old, out, was_=None, now_=None):
+def run(src, old, out, *dirs):
     global TMP_; TMP_ = os.path.dirname(os.path.abspath(out)); n, mode, night, pl, panels = edition(src); s = Sheet(n); s.layers = lambda b=Blank(): b
     new_ = s.labels(mode, pl); keep = s.lab; O = [o for o in sel([json.loads(l) for l in open(old)], mode, pl)] if mode != 'RX' else []
     ks = {json.dumps(o, sort_keys=True) for o in new_}; ko = {json.dumps(o, sort_keys=True) for o in O}; D = [o for o in O if json.dumps(o, sort_keys=True) not in ks]+[o for o in new_ if json.dumps(o, sort_keys=True) not in ko]
@@ -60,7 +60,7 @@ def run(src, old, out, was_=None, now_=None):
             hit = [o for o in D if o['b'][0] < box[2]+2 and o['b'][2] > box[0]-2 and o['b'][1] < box[3]+2 and o['b'][3] > box[1]-2]
             todo.append((i, nm, len(hit)))
         H = {}
-        if was_: import repic; H = repic.changes(was_, now_, {t[1] for t in todo}, os.path.basename(src))
+        if dirs: import repic; H = {p: v for p, v in repic.changes(dirs, f'{mode}{pl}').items() if p in {t[1] for t in todo}}
         if not any(t[2] for t in todo) and not H: print(os.path.basename(src), 'NO CHANGE'); return 0
         f = draw_pages(s, mode, night, pl, O, [t[1] for t in todo])
         with pikepdf.open(f) as b:
@@ -94,4 +94,4 @@ def picture(src, out, w=8000):
     import subprocess
     t = tempfile.mktemp(dir=os.path.dirname(os.path.abspath(src))); subprocess.run(['pdftoppm', '-r', '72', '-scale-to', str(2*w), '-singlefile', src, t], check=True); im = Image.open(t+'.ppm'); im = im.reduce(2); os.remove(t+'.ppm')
     im.save(out+'.part', 'JPEG', quality=93); os.replace(out+'.part', out); print('PICTURE', os.path.basename(out), im.size, flush=True)
-if __name__ == '__main__': picture(*sys.argv[2:4]) if sys.argv[1] == 'picture' else run(*sys.argv[1:6])
+if __name__ == '__main__': picture(*sys.argv[2:4]) if sys.argv[1] == 'picture' else run(*sys.argv[1:])

@@ -21,6 +21,7 @@ trimesh==5.2.6
 matplotlib==3.11.2
 pymupdf==2.3
 pypdf==6.21.4
+pikepdf==10.19.0
 pypinyin==0.56.0
 opencc-python-reimplemented==0.1.7
 requests==2.34.2
