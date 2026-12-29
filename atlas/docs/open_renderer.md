@@ -1,6 +1,6 @@
-# Open work: single map tiles drawn again (false houses on roads, grass roofs)
+# Single map tiles drawn again (false houses on roads, grass roofs)
 
-Two corrections of 28 December change 765 tiles; the other 6,000 or so stay as they are.
+Nothing is open any more. Two corrections of 28 December changed about 770 tiles; the others stayed as they were. All of them are drawn (29 December, 01:54 UTC) and written into the sheets by the carto module (wall 02:14, overview 02:53 UTC). The live inputs and the program hold both corrections since 02:55 UTC. This page keeps the lists and commands, in case a tile is needed again.
 - 973 rows of the building table are really stretches of road or viaduct: `data/derived/bld_hide.npy` (rows), `bld_hide.parquet` (places).
 - Eleven buildings get grass on the roof: `src/renderer/grassroof.json`, entered by `src/renderer/grassroof.py` (see docs/renderer.md).
 
@@ -8,7 +8,7 @@ The tool for everything here is `src/renderer/retile.py`. Its lists are in `src/
 
 ## State
 
-As of 29 December 2026, 00:54 UTC: 696 of 773 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
+As of 29 December 2026, 01:55 UTC: 773 of 773 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
 
 | folder | kind | tiles | drawn | of these compared | open groups |
 |---|---|---|---|---|---|
@@ -31,11 +31,11 @@ As of 29 December 2026, 00:54 UTC: 696 of 773 tiles drawn. `cut` = tiles with st
 | wall_s5 | base | 5 | 5 | 0 | none |
 | wall_s1 | base | 30 | 30 | 0 | none |
 | wall_far | base | 25 | 25 | 0 | none |
-| overview | base | 77 | 0 | 0 | overview_base.0 to overview_base.72 (13 groups) |
+| overview | base | 77 | 77 | 0 | none |
 
 Green roofs on the city sheets (Tuen Mun, Sha Tin, harbour, extension: 10 base tiles, 3 with openings) are drawn, compared and lie in `data/tmp_renderer/wetland/`, file list in `wetland/table_green_city.json`. The green roofs on the wall and the overview are part of the groups above.
 
-Finished tiles lie in `data/tmp_renderer/newtiles/FOLDER/` until they are copied to `out/tiles/`. `newtiles/table_FOLDER.json` lists the files to take over and, per tile, the boxes in which something may change.
+`newtiles/table_all.tsv` lists all tiles in one table: sheets (by their real edges), tile, folder, building, files; `python3 src/renderer/retile/list.py` writes it again, `sound.py FOLDER` opens every file of a folder. The tiles were drawn into `data/tmp_renderer/newtiles/FOLDER/` and copied from there to `out/tiles/`; the folder is freed once they are packed. `newtiles/table_FOLDER.json` lists the files to take over and, per tile, the boxes in which something may change.
 
 Three Guangzhou tiles without a false house were drawn again as well (`guangzhou_*.piers`: 128_113, 136_114, 146_117), because the stored ones were older than the layer of mapped piers.
 
@@ -43,12 +43,12 @@ Known, not changed: the pier in the lake near x -43556, y 27739 (Guangzhou, tile
 
 ## What has to come along to another machine
 
-- `data/tmp_renderer/newtiles/` without `newtiles/old/` and `data/tmp_renderer/wetland/` without `derived/` and `delivered/`. Without `newtiles/` empty `src/renderer/retile/done.txt`; then everything is drawn again.
+- `data/tmp_renderer/newtiles/` without `newtiles/old/` and `data/tmp_renderer/wetland/` without `derived/` and `delivered/`. If the tiles are in `out/tiles/` already, neither folder is needed. To draw everything again, empty `src/renderer/retile/done.txt`.
 - The usual inputs of the map renderer; `./atlas.sh inputs` builds `data/tmp_renderer/snap` from `data/derived`, `data/staging_edge`, `data/stations/mesh`, `data/models`, `data/models_map`, `data/tex`. That step already contains both corrections.
 - The program is built from `src/renderer/src`; the source holds both corrections.
 - `out/tiles/`, if only the changed tiles are to be replaced. Not needed for drawing.
 
-## Commands for the rest
+## Commands, should a tile be needed again
 
 ```
 python3 configure.py && ./atlas.sh packages && ./atlas.sh build && ./atlas.sh inputs
@@ -66,17 +66,14 @@ Comparison drawings were made for the first sheets only; there nothing changed a
 
 ## Time and needs
 
-Measured with 2 threads on 4 shared cores: about 12 seconds a tile, day and night together; all 765 tiles about 2.5 hours. A comparison drawing costs the same again. It scales with the threads. Memory about 2 GB with 2 threads; prepared models need up to 1.3 GB of disk in `snap/cache` (Hong Kong only) and are cleared by the tool above 3 GB. Results: about 1 MB a tile.
+Measured with 2 threads on 4 shared cores: about 12 seconds a tile, day and night together; all tiles about 2.5 hours. The overview takes 30 seconds a tile. A comparison drawing costs the same again. It scales with the threads. Memory about 2 GB with 2 threads; prepared models need up to 1.3 GB of disk in `snap/cache` (Hong Kong only) and are cleared by the tool above 3 GB. Results: about 1 MB a tile.
 
-## To move into place at the end
+## Inputs and program: final state
 
-On the machine where the work was done the live inputs are still without the two corrections, so that no half state is used by accident. When all tiles are in `out/tiles/`:
+Done on 29 December: `bld_hide.npy` is in `data/tmp_renderer/snap/derived`, the eleven grass roofs are in its `bld_attr.npy`, `data/tmp_renderer/atlasr_final` is the program that reads both. `python3 src/renderer/snapcheck.py`: 53 files compared, 120 looked for, 0 different.
 
-```
-ln data/derived/bld_hide.npy data/tmp_renderer/snap/derived/bld_hide.npy
-python3 src/renderer/grassroof.py data/tmp_renderer/snap/derived
-mv data/tmp_renderer/atlasr_hide data/tmp_renderer/atlasr_final
-python3 src/renderer/snapcheck.py
-```
+Checked in the same hour:
+- The input step as the package runs it (`snapshot.py` with the change of `src/pack/clean.py`, `SNAP_LINK=1`) into a fresh folder beside `snap/`, starting from the six prepared tables only: every file that the live folder has came out with the same content (79 tables and rasters, 1662 model files, 1492 station meshes), among them `bld_hide.npy` and `bld_attr.npy`, byte for byte. Four further tables come along that the renderer does not read (`lights_platform_dropped_rows`, `lights_rural_dropped_rows`, `lights_rural_tiles`, `signs_inside`). Not repeated: packing, unpacking in another folder and a new build of the program; the source has not changed since the program was built.
+- Guangzhou tile 126_106 (a removed house) drawn with `atlasr_final` from the live inputs: all six pictures byte for byte as delivered.
 
-After `./atlas.sh build` and `./atlas.sh inputs` on another machine this is already so; nothing has to be moved there.
+On another machine `./atlas.sh build` and `./atlas.sh inputs` give this state by themselves.

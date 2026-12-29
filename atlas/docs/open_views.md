@@ -1,19 +1,18 @@
 # Views: what is final, what is open, how to finish
 
-State: 29 December 2026, 00:55 UTC. This file is updated after every finished view.
+State: 29 December 2026, 02:00 UTC. This file is updated after every finished view.
 
 ## Final (out/views/final, PNG and JPG, 7680 x 3840 unless noted)
 | view | light |
 |---|---|
-| hk_peak_front (10,000 px wide), hk_west_kowloon, hk_mongkok, hk_tst_promenade, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct | day, night |
+| hk_peak_front (10,000 px wide), hk_west_kowloon, hk_mongkok, hk_tst_promenade, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct, hk_north_point | day, night |
 | gz_canton_tower, gz_haixinsha, sz_houhai, sz_futian_aerial, sz_luohu, mo_peninsula, mo_cotai | day, night |
 | hk_braemar_wide, hk_braemar_hill, hk_braemar_hill_night, hk_causeway_bay, sz_st_regis | night |
 
 ## Open, in this order
 | view | what is missing | state |
 |---|---|---|
-| hk_north_point | final day, night | accepted, final being traced |
-| hk_sha_tin | final day, night | preview accepted, all three sheets done, scene being built |
+| hk_sha_tin | final day, night | preview accepted, all three sheets done, final being traced |
 
 ## Optional, not an error
 Finals traced before 27 December 11:04, when the rule for signs inside houses (`src/lumen/signs_inside.py`) and later the newer lamps came. They are delivered and stay valid; a new trace gives nearly the same picture with other vehicles, and in hk_mongkok_day without one sign (同一中醫診所).

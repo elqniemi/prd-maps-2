@@ -135,6 +135,9 @@ The glass front of the official model has no light of its own. Rooms behind it a
 - `air_day` (m): sight through the haze, apart from `vis_day`, which sets the colour of the sky. Clouds by day have a shaded underside.
 - Footpaths on bridges in woods (Lugard Road) are at most 3.4 m wide, because the table gives every pedestrian way 6 m.
 
+### Palms
+A palm takes its place and size from a tree of the survey or of the canopy model, and those crowns are often those of broadleaf trees (up to 21 m wide). Since 29 December a palm crown is at most 7 m wide and the palm at most 18 m high (rule, q 3). Pictures finished before keep the wider palms, except hk_sha_tin.
+
 ### Wood on hillsides
 Land cover (ESA, 10 m) and the satellite image show closed green on the hills of Hong Kong Island and Kowloon; the canopy raster gives only 2 to 5 m there in places. Tree cells steeper than about 10 degrees therefore stay wood even inside mapped parks. Trees stand 5.5 m apart up to 1.5 km, 7 m up to 4 km, 10 m up to 9 km. Beyond 1.5 km, wood with less than 5.5 m measured canopy is drawn as low forest of 5 to 8.5 m, and crowns reach the ground, with their tops at that height (rule, q 3). Seen from more than about 1 km, the ground between the crowns has the colour of leaves, not of soil.
 
@@ -168,6 +171,9 @@ The models of 25 suspension and cable-stayed bridges carry an even glow on tower
 Positions, colour and strength are assumptions, not surveyed. Arch bridges keep their baked light. `python3 src/lumen/bridge_light.py` lists the lamps of every bridge.
 
 Photographed surfaces: glass reflection and lit floors are only used where the photograph shows windows, so concrete stays matt and even.
+
+### Roads on survey viaducts (`tiledeck.py`)
+Only in scenes with their own survey sheets (camera key `viewtiles`). The sheets hold the real decks of flyovers and elevated highways. Where a mapped road lies on such a deck, the rule-made deck, parapets and piers are left out; lane lines, lamps and vehicles stand on the top of the model. Undersides are level too and were once taken for the carriageway (vehicles half sunk, lines in zigzag), so the module looks at the upper faces only. Height from the model (q 1), lanes and paint by rule (q 3). A vehicle without a carriageway on the model is dropped.
 
 ### Courts, lawns, floodlight masts
 

@@ -145,6 +145,10 @@ Roads on survey viaducts (`src/lumen/tiledeck.py`, only in views with own sheets
 
 Footprints inside models: a sheet lists the footprints it replaces by building number. Some mapped outlines carry no number and stayed standing inside the model. `src/views/tools/tiledup.py VIEW -w` finds rows whose area is covered by the model over 80 % and writes them into the camera key `dup` (109 for hk_north_point, 392 for hk_sha_tin, mostly small sheds; one row in hk_sha_tin at 70 % by hand).
 
+Tools for the look at 100 % (`src/views/tools/`): `crop.sh` traces one part of a final from its scene, `whatis.py` names the footprint and the model behind a point, `strips.py` lays a band of a final out in four rows, `fresh.sh` deletes scene and tiles of a view, `place.py` puts the final in place with its JPG.
+
+`accentcol` belongs only to the pictures finished before 28 December. It had been copied into hk_north_point and hk_sha_tin and gave about 330 magenta, blue and turquoise lamps without a source; it was taken out on 29 December and the night of hk_north_point traced again. A new camera must not carry it.
+
 Photographs: a building without an outline in the survey list counts as visible (two in 11-SE-2C). The density of the texture pages now counts no picture larger than it is (`official.EXACT`, only for these sheets; the tiles of the maps keep the old estimate). Railings and louvres of photographed buildings, which are transparent pictures in the source, are plain surfaces without windows.
 
 ## Luohu station

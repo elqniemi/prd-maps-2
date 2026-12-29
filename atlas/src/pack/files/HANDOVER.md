@@ -1,8 +1,8 @@
-# Handover: finishing the maps on another machine
+# Handover: working on the maps on another machine
 
 **Download first.** Every stored file is deleted 7 days after its upload. The first ones go on 3 January 2027, 04:23 UTC. The table "What is stored" shows the packages; `fetch.sh LINKS.tsv list` shows everything that your link list holds.
 
-This project draws maps of the Pearl River Delta (Hong Kong, Shenzhen, Guangzhou, Macau and the cities between) with every building, station cut-aways, day and night, and pictures of single places. This file says what is finished, what is open and with which commands to finish it. `RECONSTRUCT.md` explains the whole project and `docs/` every module. All products are for non-commercial use only, see `SOURCES.md`.
+This project draws maps of the Pearl River Delta (Hong Kong, Shenzhen, Guangzhou, Macau and the cities between) with every building, station cut-aways, day and night, and pictures of single places. This file says what is there, how to set it up on another machine and with which commands to make each part again. `RECONSTRUCT.md` explains the whole project and `docs/` every module. All products are for non-commercial use only, see `SOURCES.md`.
 
 ## 1. What you need
 
@@ -67,28 +67,31 @@ Tile archives: `hk-harbour`, `hk-shatin`, `hk-tuenmun`, `shenzhen` and `shenzhen
 
 **Some tiles are stored twice, in an older and a newer version** (mostly in the wall archives, and in `macau` and `mac2`). `fetch.sh` and `park.py` follow one rule: the later time wins. The order of loading does not matter, and a tile that you have drawn yourself stays, because it is newer. If you unpack an archive by hand, use `tar --keep-newer-files -xf`.
 
-## 4. What is open
+## 4. State, and how to make each part again
 
-The files that are stored now are complete and can be used. Open work replaces them with corrected ones. The three documents below were written by those who did the work and are the exact state:
+**All planned products are finished and stored**: eight city sheets (128 PDFs, 64 pictures), the wall (140 PDFs), the overview (14 PDFs, 10 pictures), the metro maps (4 PDFs), 330 station plates, the views by day and by night, and the viewer. Nothing has to be run to complete the project. The sections A to G are for changes: they show how to draw each part again.
 
-| part | document | what is missing |
+The exact state, written by those who did the work: `docs/open_renderer.md` (map tiles), `docs/open_carto.md` (sheets, wall, overview, viewer), `docs/open_views.md` (views).
+
+Small known flaws, left as they are:
+
+| where | what | how to change it |
 |---|---|---|
-| single map tiles drawn again | `docs/open_renderer.md` | pieces of road that were drawn as houses, grass roofs; 765 tiles |
-| sheets, wall, overview, viewer | `docs/open_carto.md` | corrected second names and the new tiles in the PDFs |
-| views | `docs/open_views.md` | the last views, by day and by night |
+| Guangzhou sheet, pier in a lake (tile 132_109) | only the sides of the pier can be seen, the deck lies under water | `docs/open_renderer.md`, height above the water around the pier in `src/renderer/decks.py` |
+| `hk_mongkok`, `hk_tst_promenade` | the pictures were made before some later rules for signs and lamps | section F, optional |
+| `hk_north_point` by night | some lit windows on photographed walls have ragged edges | the glass is found from the photograph; no remedy known |
+| tiles drawn again on another machine | single pixels can differ slightly from the stored ones (measured on one Shenzhen tile: less than 0.03 % of the pixels by more than 8 of 255) | nothing to do; draw all tiles of a sheet with the same program when it matters |
+| buildings on the mainland | heights and outlines come from a worldwide data set, some are only estimates | better sources in `SOURCES.md`, then `docs/buildings.md` |
 
-<!-- OPEN POINTS: filled in by the owner of the project before the last package -->
+Order, if several parts change: tiles (A), then sheets (B), wall (C), overview (D), viewer (E). Views (F) do not depend on the others. The final archive (H) comes last.
 
-Order: tiles (A), then sheets (B), wall (C), overview (D), viewer (E). Views (F) do not depend on the others. The final archive (H) comes last.
-
-### A. Draw the changed map tiles
-About 3 hours with 2 threads (14 seconds a tile), 2 GB memory, 1 GB disk.
+### A. Draw map tiles again
+12 to 14 seconds a tile with 2 threads for city sheets and wall, 30 seconds for the overview; 2 GB memory.
 ```
-python3 src/renderer/retile.py state                          # what is open
-python3 src/renderer/retile.py run --threads 16 --no-old      # draws all of it; can be stopped and started again
-python3 src/renderer/retile.py table foshan dongguan guangzhou shenzhen shenzhen-xl     # tables of the files to take over; the other folders the same way
+./atlas.sh tile hk-harbour_base 268_182                       # one tile, by day and by night
+python3 src/renderer/retile.py state                          # the last round of corrections: 773 tiles, all drawn
 ```
-Check: `state` shows no open group. Look at some tiles in `data/tmp_renderer/newtiles/`: roads without boxes on them.
+The lists of that round are in `src/renderer/retile/`: `groups.json` (which tiles), `todo.txt` (jobs), `done.txt` (finished jobs). To draw a group again, take its line out of `done.txt` and call `python3 src/renderer/retile.py run --threads 16 --no-old`; then `python3 src/renderer/retile.py table NAME` writes the table for `take.py` (sections B to D). The finished tiles of the round lie in `data/tmp_renderer/newtiles/`.
 
 ### B. Write a city sheet anew
 16 PDFs and 8 pictures. 15 to 35 min on one core, 3.5 GB memory, 5 to 9 GB disk for the PDFs, 1 to 3 GB for the tiles.

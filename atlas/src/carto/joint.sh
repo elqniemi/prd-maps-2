@@ -5,7 +5,7 @@
 #       needs: the blocks, data/tmp_carto/oldlists/wall.*.jsonl (name lists the stored files were made with), data/tmp_carto/sheets/wall/labels.jsonl (names of today)
 #   bash joint.sh drop SECTION NIGHT          the blocks go
 #       JOINT_EDITIONS=L1,L0 makes only the blocks of these editions (mode, 1 with and 0 without planned lines)
-#       JOINT_LIST=old or mid tries that list first: mid for the L files without planned lines that were renewed on 28 December (sections 1 to 5 by day, 1 and 2 by night), old for all others
+#       JOINT_LIST=NAME tries data/tmp_carto/oldlists/wall.NAME.jsonl first; useful when stored files were made with different lists
 # prints FILE … (written), NO CHANGE (the stored file is right as it is) or STOP (last lines say why). About 2.5 GB memory.
 H=$(cd "$(dirname "$0")" && pwd); T=$H/../../data/tmp_carto; J=$T/joint; mkdir -p $J
 case $1 in

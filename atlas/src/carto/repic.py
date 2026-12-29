@@ -4,7 +4,7 @@ repic.py SHEET NIGHT EDITIONS CELLS ROWS NEW.json DIR [COLUMNS]
   NEW.json: layers.json whose folders hold the new tiles; the old ones are the present tiles
 The blocks of the pages that touch the cells are made twice as sets.py writes them, with the old and with the new tiles. DIR gets the new blocks that differ and index.json: edition, page, sum of the old block -> file of the new one.
 relabel.py puts them into the stored files, together with the names: a picture is replaced only when the old block is found in the file byte for byte.
-Where it is not, small.json helps: a night block is graded with the day picture of the tile as well, and that one may have been renewed after printing. Then the block of the same size that looks the same (32 × 32 px means within 5 of 255) is taken, if there is exactly one."""
+Where it is not, small.json helps: a night block is graded with the day picture of the tile as well, and that one may have been renewed after printing. Then the block of the same size that looks the same (32 × 32 px means within 12 of 255) is taken, if every other block is far from it (40 or more)."""
 import sys, os, io, re, json, math, collections, hashlib, pikepdf
 import sets, tiles; from sets import *
 from relabel import raw; from PIL import JpegImagePlugin
@@ -61,7 +61,7 @@ def put(p, H, name, f=''):
             if h in H or k in got or [int(X[k].Width), int(X[k].Height)] != q[:2]: continue
             best.append((int(np.abs(np.frombuffer(bytes.fromhex(small(X[k].read_raw_bytes())[2]), 'u1').astype('i2')-np.frombuffer(bytes.fromhex(q[2]), 'u1')).max()), k))
         best.sort()
-        if not best or best[0][0] > 5 or len(best) > 1 and best[1][0] <= 5: left += 1; continue
+        if not best or best[0][0] > 12 or len(best) > 1 and best[1][0] < 40: left += 1; continue
         k = best[0][1]; s_ = lambda b: JpegImagePlugin.get_sampling(Image.open(io.BytesIO(b))); u = s_(X[k].read_raw_bytes()); got[k] = next((b for b in v.values() if s_(b) == u), next(iter(v.values()))); print(f'  page {name or 1}: one block found by its look, largest difference {best[0][0]}', flush=True)
     if left: sys.exit(f'{f}: page {name or 1}: {left} of {len(H)+len(miss)} old pictures are not once in this file; nothing written')
     for k, v in X.items():

@@ -1404,6 +1404,7 @@ if IN:
     for a_ in V.get('treesout',()): q_=np.array(ll2xy(*a_[:2]),float).ravel()-O; IN=IN[np.hypot(IN['p'][:,0]-q_[0],IN['p'][:,1]-q_[1])>a_[2]]   # single trees left out: [lon,lat,radius]
     d_=np.linalg.norm(IN['p']-[C[0],C[1],cz],axis=1); fn_=names.index('fine0'); mp_=np.arange(len(names)); a_=V.get('fineleaves',260.)   # small leaves close by, feathered palms
     for i_,j_ in {0:0,1:1,2:0,3:2,4:2,5:3,6:4,names.index('near_broad'):0,names.index('near_broad')+1:1,names.index('near_round'):2,names.index('near_tall'):3,names.index('near_cone'):4}.items(): mp_[i_]=fn_+j_
+    pq_=IN['m']==7; log('palms',int(pq_.sum()),'with a crown wider than 7 m',int((pq_&(IN['s']>9.3)).sum())); IN['s'][pq_]=np.minimum(IN['s'][pq_],9.3); IN['z'][pq_]=np.minimum(IN['z'][pq_],18.)   # size came from the surveyed crown of a broadleaf tree; a palm crown is .75 s wide: 7 m at most, height 18 m at most
     q_=(d_<a_)&(IN['s']>4.5); IN['m'][q_]=mp_[IN['m'][q_]]; q_=(d_<700)&(IN['m']==7); IN['m'][q_]=names.index('near_palm'); IN.tofile(OUT+'/inst.bin'); log('trees with small leaves',int(((IN['m']>=fn_)&(IN['m']<fn_+5)).sum()))
 np.concatenate(LG).tofile(OUT+'/lights.bin')
 for a_ in LMW: log('display windows of',a_[0],landmark_walls.shops(*a_,pm,add))

@@ -1,11 +1,8 @@
 # Maps and viewer: what is open
 
-State 28 December, 23:12 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
+State 29 December, 02:30 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
 
-## Why files are written once more
-
-1. Corrected second names (`src/carto/names.json`, `clean.py`). The name lists in `data/tmp_carto/sheets/NAME` are final for every sheet. Do not place them anew.
-2. Pictures of about 110 city tiles, 350 wall tiles, 25 tiles of the outer wall and 72 of the overview change: pieces of road are no longer drawn as houses (`data/derived/bld_hide.npy`), and some roofs are green. The renderer puts the new tiles into `data/tmp_renderer/newtiles`, with a table for each sheet.
+The last round put corrected second names (`src/carto/names.json`, `clean.py`) and exchanged tiles (road pieces drawn as houses, green roofs) into every product. The name lists in `data/tmp_carto/sheets/NAME` are final. Do not place them anew.
 
 ## State
 
@@ -19,11 +16,9 @@ State 28 December, 23:12 UTC. Commands run from the project folder. `docs/carto.
 | Extension (`shenzhen-xl`) | 16 PDF, 8 pictures | final |
 | Guangzhou | 16 PDF, 8 pictures | final |
 | Harbour (`hk-harbour`) | 16 PDF, 8 pictures | final |
-| Wall | 140 PDF | being written: section 4, then 3, 2, 5, 1; its 8000 px pictures stay as they are |
-| Overview | 14 PDF, 10 pictures | open, needs its stored tiles (`park_overview_*.tar`) and the new ones |
-| Viewer | | all city sheets in it with their new tiles; the wall is running (29 December 01:00); then the overview and the closing steps |
-
-The files that are not final are complete and usable. They only show the older names and the road pieces.
+| Wall | 140 PDF, 8 pictures | final; the pictures are from before the last round, its changes are too small to be seen in them |
+| Overview | 14 PDF, 10 pictures | @OV@ |
+| Viewer | | @VW@ |
 
 ## A city sheet, new
 
@@ -34,11 +29,13 @@ The files that are not final are complete and usable. They only show the older n
 
 ## The wall: names and pictures in one step
 
-One section after the other, in the order 4, 3, 2, 5, 1. Three hours for all 140 files on one core (estimate), 2.5 GB memory, about 2 GB of disk for the blocks of a section.
+Done for all 140 files. This is the way for a later change of names or tiles: one section after the other, about 40 minutes and 2.5 GB memory each, 2 to 3 GB of disk for the blocks of a section. The blocks are working files; `data/tmp_carto/joint` is empty between runs and is made again by step 2. What must be kept for it: `data/tmp_carto/sheets/wall` (names of today), `data/tmp_carto/oldlists` (names the stored files were made with), `data/tmp_carto/need` and the tables beside the new tiles.
+
+`oldlists/wall.now.jsonl` is the list all 140 stored files were made with. After a change of names it must still hold that older list; when the new files are written, copy `sheets/wall/labels.jsonl` over it.
 
 1. Old tiles of the section: `python3 src/carto/need.py` writes `data/tmp_carto/need/wall.json`, the tiles that must be in `out/tiles/wall` and `out/tiles/wall_far`: of the changed tiles every file, of the night neighbours `basen_C_R.jpg` and the pictures in `net_night` and `net_day` (the light of the ribbons reaches into the next tile). Do not run `take.py` for the wall before its files are swapped: the old tiles are needed for the comparison.
 2. `bash src/carto/joint.sh blocks SECTION 0` (day) and `… 1` (night); with `ABC` or `DEFG` at the end only the blocks of the first or the second file.
-3. For every stored file: `bash src/carto/joint.sh file STORED.pdf OUT.pdf`. Before step 2, `python3 src/carto/madecmp.py SECTION` must end with "absent 0" and "differ 0": the old tiles are complete and are those the stored files were drawn from. "FILE" means written, "NO CHANGE" means the stored file is right as it is, "STOP" means that the stored file did not match exactly; then nothing is written.
+3. For every stored file: `bash src/carto/joint.sh file STORED.pdf OUT.pdf`. Before step 2, `python3 src/carto/madecmp.py SECTION` must end with "absent 0" and "differ 0": the old tiles are complete and are those the stored files were drawn from. "FILE" means written, "NO CHANGE" means the stored file is right as it is, "STOP" means that the stored file did not match; then nothing is written and the line above says on which page. A night block that is not found byte for byte is found by its look (rule at the top of `repic.py`); the line "found by its look" gives the largest difference.
 4. `bash src/carto/joint.sh drop SECTION 0` and `… 1`.
 
 With all tiles of a section at hand the panels can also be drawn new: `python3 src/carto/take.py wall_sN`, `python3 src/carto/take.py wall_far`, then `bash src/carto/wall.sh SECTION set MODE NIGHT PLANNED`.
