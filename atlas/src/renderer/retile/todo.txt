@@ -93,6 +93,8 @@ new guangzhou_cut.0
 new guangzhou_cut.4
 new guangzhou_cut.8
 new guangzhou_cut.12
+new guangzhou_base.piers
+new guangzhou_cut.piers
 new wall_far_base.0
 new wall_far_base.6
 new wall_far_base.12
@@ -123,6 +125,8 @@ new wall_s3_cut.18
 new wall_s2_base.0
 new wall_s2_base.6
 new wall_s2_base.12
+new wall_s3_base.seam
+new wall_s3_cut.seam
 new wall_s2_base.18
 new wall_s2_base.24
 new wall_s2_base.30

@@ -141,6 +141,12 @@ Checks before every final:
 the others get the wall colour of their photograph and drawn windows. The raw files are deleted after each sheet, and nothing is loaded while less than 6 GB are free. `LOAD=1` does only the downloads.
 North Point and Quarry Bay: 11-SE-2C, 7A, 7B, 7D. Sha Tin: 7-SE-6C, 6D, 11A.
 
+Roads on survey viaducts (`src/lumen/tiledeck.py`, only in views with own sheets): where a road structure of a sheet carries a mapped road, the rule-made deck, parapets and piers are left out. Lane lines, lamps and vehicles stand on the top of the model; undersides are left out of the search, as they are level too. Place and width of the lanes from OpenStreetMap, height from the model (within 2.5 m), paint by rule. A vehicle without a carriageway on the model is dropped.
+
+Footprints inside models: a sheet lists the footprints it replaces by building number. Some mapped outlines carry no number and stayed standing inside the model. `src/views/tools/tiledup.py VIEW -w` finds rows whose area is covered by the model over 80 % and writes them into the camera key `dup` (109 for hk_north_point, 392 for hk_sha_tin, mostly small sheds; one row in hk_sha_tin at 70 % by hand).
+
+Photographs: a building without an outline in the survey list counts as visible (two in 11-SE-2C). The density of the texture pages now counts no picture larger than it is (`official.EXACT`, only for these sheets; the tiles of the maps keep the old estimate). Railings and louvres of photographed buildings, which are transparent pictures in the source, are plain surfaces without windows.
+
 ## Luohu station
 `src/views/station_roof.py` writes a finer model of the Shenzhen railway station for the views only (`data/derived/views_models/sz_station.npz`); the map keeps its simpler model. The outline comes from OpenStreetMap. The seven roof bays, glazed ridges, girders, gutters and the height of the hall are by rule (q 3): no public source for the roof was found.
 

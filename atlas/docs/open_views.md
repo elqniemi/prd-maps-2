@@ -1,20 +1,19 @@
 # Views: what is final, what is open, how to finish
 
-State: 28 December 2026, 22:50 UTC. This file is updated after every finished view.
+State: 29 December 2026, 00:55 UTC. This file is updated after every finished view.
 
 ## Final (out/views/final, PNG and JPG, 7680 x 3840 unless noted)
 | view | light |
 |---|---|
 | hk_peak_front (10,000 px wide), hk_west_kowloon, hk_mongkok, hk_tst_promenade, hk_kwun_tong_b, hk_tsing_ma, hk_che_kung_viaduct | day, night |
-| gz_canton_tower, gz_haixinsha, sz_houhai, sz_futian_aerial, mo_peninsula, mo_cotai | day, night |
+| gz_canton_tower, gz_haixinsha, sz_houhai, sz_futian_aerial, sz_luohu, mo_peninsula, mo_cotai | day, night |
 | hk_braemar_wide, hk_braemar_hill, hk_braemar_hill_night, hk_causeway_bay, sz_st_regis | night |
 
 ## Open, in this order
 | view | what is missing | state |
 |---|---|---|
-| sz_luohu | final day, night | previews accepted, final being traced |
-| hk_north_point | preview; final day, night | camera done, all four sheets done |
-| hk_sha_tin | building models 7-SE-11A; preview; final day, night | camera done; 7-SE-6D and 6C done |
+| hk_north_point | final day, night | accepted, final being traced |
+| hk_sha_tin | final day, night | preview accepted, all three sheets done, scene being built |
 
 ## Optional, not an error
 Finals traced before 27 December 11:04, when the rule for signs inside houses (`src/lumen/signs_inside.py`) and later the newer lamps came. They are delivered and stay valid; a new trace gives nearly the same picture with other vehicles, and in hk_mongkok_day without one sign (同一中醫診所).
@@ -41,13 +40,14 @@ Not planned any more, cameras exist: hk_kwai_chung, sz_lianhuashan, sz_north_sta
 ## One view from the camera to the JPG
 All commands from `/home/user/prd-atlas`. NAME is the name of the view.
 
-1. Building models (only hk_north_point and hk_sha_tin; the sheets marked open above; needs the network, hosts as in docs/landmarks_hk.md):
-   `python3 src/views/view_tiles.py hk_north_point 11-SE-7A` and the same with `11-SE-7D`;
+1. Building models (only hk_north_point and hk_sha_tin; all seven sheets are done, this is only for a new start; needs the network, hosts as in docs/landmarks_hk.md):
+   `python3 src/views/view_tiles.py hk_north_point 11-SE-2C` and the same with `11-SE-7B`, `11-SE-7A`, `11-SE-7D`;
    `python3 src/views/view_tiles.py hk_sha_tin 7-SE-6D`, then `7-SE-6C`, `7-SE-11A`.
-   2.7 GB memory, up to 350 MB of downloads per sheet (deleted afterwards), 10 to 20 min. Stops when less than 6 GB are free. The last line must begin with `VIEWTILE`. A sheet that cannot be loaded may be left out: take it out of `viewtiles` in the camera file; its houses are then drawn from the footprints.
+   2.7 GB memory, up to 350 MB of downloads per sheet (deleted afterwards), 10 to 20 min. Stops when less than 6 GB are free. The last line must begin with `VIEWTILE`. Afterwards `python3 src/views/tools/tiledup.py NAME -w` takes out the footprints that lie inside the models. A sheet that cannot be loaded may be left out: take it out of `viewtiles` in the camera file; its houses are then drawn from the footprints.
 2. Preview, 5 to 8 min: `LT=3 src/views/run.sh -k -r -w 2000 -l both -d 8 -n 16 NAME` -> `out/views/preview/`.
 3. Scene for the final and the checks of signs and boards: `src/views/tools/scene.sh NAME 7680`. 2.8 GB memory, 1.5 to 3 min, 0.25 to 0.8 GB on disk. It lists signs without a wall, boards without a hold, and all names that can be seen with their source.
 4. Final: `LT=3 KEEPTILES=1 src/views/run.sh -k -w 7680 -l both -d 12 -n 24 -o $PWD/data/tmp_views/fin NAME`.
+   One part first, at the scale of the final (its tiles are used by the final): `src/views/tools/crop.sh NAME 7680 day 12 EXPOSURE x,y,w,h` (exposure from the preview's log). What stands in a pixel: `python3 src/views/tools/whatis.py NAME 7680 x,y`.
    2.8 GB memory, 2.9 GB on disk for scene and tiles. With 3 threads: day 5 to 8 min, night 20 to 26 min. It can be stopped and started again; finished tiles are kept.
 5. Look at it at 100 %: `python3 src/views/tools/strips.py data/tmp_views/fin/NAME_day.png 700 1200`, then 1200 1700 and so on down to 3840; the same for the night. The strips stand in `data/tmp_views/check/strips.png`.
 6. In place with JPG and md5: `python3 src/views/tools/place.py NAME`.
@@ -70,6 +70,5 @@ Build the scene again (`src/lumen/build_scene.py` into a new folder, then swap i
 - The horizon: no steps, no bright seams between hills and sky.
 
 Per view
-- sz_luohu: river bank at the lower left without pale patches; two masts on Shun Hing Square; roofs of the port buildings.
-- hk_north_point: the new models stand flush with the neighbouring sheets; no double walls; water and sky as dark as in the Peak night picture.
+- hk_north_point: the new models stand flush with the neighbouring sheets; no double walls; vehicles and lane lines on the deck of the Island Eastern Corridor; water and sky as dark as in the Peak night picture.
 - hk_sha_tin: the same, and the trains on the East Rail and Tuen Ma lines at the places in `train_at`.

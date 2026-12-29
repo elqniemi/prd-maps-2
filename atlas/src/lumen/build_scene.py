@@ -873,6 +873,8 @@ for i in ids:
         if m.any(): obox(np.c_[x,y,zg-2+hh][m],np.c_[np.full(m.sum(),.8 if hw>2 else .35),np.full(m.sum(),min(hw*.45,1.6)),hh[m]],t[j][m][:,0],t[j][m][:,1],cn)
 if deck: add(np.concatenate(deck),8,asp_); add(np.concatenate(side),0,sd) if side else None; add(np.concatenate(sidew),0,pm(hx(0x6f6d63))) if sidew else None; log('decks',nd)
 if DRR:
+    if TDK.u: # roads on the official tiles: only the lines
+        k_=[np.isfinite(TDK.top(*g_[0].T)).mean()>.5 for g_ in DRR]; w_=TDK.lines([g_ for g_,y_ in zip(DRR,k_) if y_]); DRR=[g_ for g_,y_ in zip(DRR,k_) if not y_]; add(w_,0,pm(hx(0xd8d8d2))) if len(w_) else None; log('lines on the roads of the official tiles',len(w_))
     import deckroad; a_,k_,w_=deckroad.draw(DRR,deckfit.Deck(DKM),True); log('carriageway on bridge models',len(DRR),'pieces of road,',len(a_),'faces')
     if len(a_): add(a_,8,asp_); add(k_,0,sd)
     if len(w_): add(w_,0,pm(hx(0xd8d8d2)))

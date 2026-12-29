@@ -16,12 +16,12 @@ State 28 December, 23:12 UTC. Commands run from the project folder. `docs/carto.
 | Sha Tin | 16 PDF, 8 pictures | final |
 | Foshan | 16 PDF, 8 pictures | final |
 | Dongguan | 16 PDF, 8 pictures | final |
-| Extension (`shenzhen-xl`) | 16, 8 | being written |
-| Guangzhou | 16, 8 | open, needs its parked tiles and the new ones |
+| Extension (`shenzhen-xl`) | 16 PDF, 8 pictures | final |
+| Guangzhou | 16 PDF, 8 pictures | final |
 | Harbour (`hk-harbour`) | 16 PDF, 8 pictures | final |
-| Wall | 140 PDF | open; its 8000 px pictures stay as they are |
-| Overview | 14 PDF, 10 pictures | open, needs its parked tiles and the new ones |
-| Viewer | | all city sheets in it; Tuen Mun, Foshan, Dongguan, Macau with their new tiles; Sha Tin, extension, harbour follow; then Guangzhou, wall, overview and the closing steps |
+| Wall | 140 PDF | being written: section 4, then 3, 2, 5, 1; its 8000 px pictures stay as they are |
+| Overview | 14 PDF, 10 pictures | open, needs its stored tiles (`park_overview_*.tar`) and the new ones |
+| Viewer | | all city sheets in it with their new tiles; the wall is running (29 December 01:00); then the overview and the closing steps |
 
 The files that are not final are complete and usable. They only show the older names and the road pieces.
 
@@ -34,10 +34,10 @@ The files that are not final are complete and usable. They only show the older n
 
 ## The wall: names and pictures in one step
 
-One section after the other, 1 to 5. Three hours for all 140 files on one core (estimate), 2.5 GB memory, about 2 GB of disk for the blocks of a section.
+One section after the other, in the order 4, 3, 2, 5, 1. Three hours for all 140 files on one core (estimate), 2.5 GB memory, about 2 GB of disk for the blocks of a section.
 
-1. Old tiles of the section: `python3 src/carto/need.py` writes `data/tmp_carto/need/wall.json`, the list of files that must be in `out/tiles/wall` and `out/tiles/wall_far`. Do not run `take.py` for the wall before its files are swapped: the old tiles are needed for the comparison.
-2. `bash src/carto/joint.sh blocks SECTION 0` (day) and `… 1` (night).
+1. Old tiles of the section: `python3 src/carto/need.py` writes `data/tmp_carto/need/wall.json`, the tiles that must be in `out/tiles/wall` and `out/tiles/wall_far`: of the changed tiles every file, of the night neighbours `basen_C_R.jpg` and the pictures in `net_night` and `net_day` (the light of the ribbons reaches into the next tile). Do not run `take.py` for the wall before its files are swapped: the old tiles are needed for the comparison.
+2. `bash src/carto/joint.sh blocks SECTION 0` (day) and `… 1` (night); with `ABC` or `DEFG` at the end only the blocks of the first or the second file.
 3. For every stored file: `bash src/carto/joint.sh file STORED.pdf OUT.pdf`. Before step 2, `python3 src/carto/madecmp.py SECTION` must end with "absent 0" and "differ 0": the old tiles are complete and are those the stored files were drawn from. "FILE" means written, "NO CHANGE" means the stored file is right as it is, "STOP" means that the stored file did not match exactly; then nothing is written.
 4. `bash src/carto/joint.sh drop SECTION 0` and `… 1`.
 
@@ -49,7 +49,7 @@ All tiles of `park_overview_*.tar` in `out/tiles/overview`, then `python3 src/ca
 
 ## Viewer, at the end
 
-1. For the wall and the overview, with their tiles in place: `src/carto/run.sh viewer/build.py tiles wall wall_far` and `tiles overview`.
+1. Wall: `python3 src/carto/overlay.py data/tmp_carto/joint/overlayV wall_s1 wall_s2 wall_s3 wall_s4 wall_s5 wall_far`, then `CARTO_LAYERS=data/tmp_carto/joint/overlayV/layers.json src/carto/run.sh viewer/build.py tiles wall wall_far` (full path for the file). It uses the new tiles while the old ones are still in place. Overview, after `take.py overview`: `src/carto/run.sh viewer/build.py tiles overview`.
 2. The names have changed on all levels, so all label levels are written again: `src/carto/run.sh viewer/build.py labels all`, then `coarse`, `thin`, `fonts`, `app` in this order. Up to 7 GB memory, about 40 min.
 
 ## Checks

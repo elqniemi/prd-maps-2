@@ -54,6 +54,7 @@ def unwrap(p):
     for k, fl in ((ok, 0), (~ok, 1)):
         if k.any(): d = dict(p); d['v'] = p['v'][f[k]].reshape(-1, 3); d['uv'] = np.clip(q[k], 0, 1).reshape(-1, 2) if not fl else u[f[k]].reshape(-1, 2); d['f'] = np.arange(3*k.sum()).reshape(-1, 3); out.append(d)
     return out
+EXACT = False     # set by src/views/view_tiles.py; the tiles of the maps keep the old estimate
 def convert(slug, dirs, o, out, tmax=7., tmin=3., keep=None, z0=None, page=PAGE, lift=1., even=.7, parts=None, quality=90, maxpages=2, flat=.6, fsig=9., glass=None, gs=.85):
     """o = local origin (PRDTM). returns dict with arrays, ground height (HKPD)"""
     P = parts if parts is not None else load(dirs)
@@ -69,6 +70,8 @@ def convert(slug, dirs, o, out, tmax=7., tmin=3., keep=None, z0=None, page=PAGE,
         for k in ks: p = P[k]; u = p['uv'][p['f']]*size[i]; e1, e2 = u[:, 1]-u[:, 0], u[:, 2]-u[:, 0]; a2 += abs(e1[:, 0]*e2[:, 1]-e1[:, 1]*e2[:, 0]).sum()/2; a3 += p['A'].sum()
         dens[i] = max(.05, math.sqrt(a2/max(a3, 1e-6))); A += size[i][0]*size[i][1]/dens[i]**2*P[ks[0]].get('boost', 1.)**2
     t = float(np.clip(math.sqrt(.80*maxpages*page*page/max(A, 1)), tmin, tmax)); red = {}; dim = {}
+    if EXACT: # no picture takes more room than its own size; without this a few pictures with hardly any used area push the density of all others down
+        w_ = [(size[i][0]*size[i][1], P[ims[i][0]].get('boost', 1.)/dens[i]) for i in ims]; t = max([q for q in np.linspace(tmin, tmax, 60) if sum(a*min(1., (q*b)**2) for a, b in w_) < .80*maxpages*page*page] or [tmin])
     for i in ims:
         k = max(1, int(round(dens[i]/(t*P[ims[i][0]].get('boost', 1.)))))
         while max(size[i])//k > page: k += 1

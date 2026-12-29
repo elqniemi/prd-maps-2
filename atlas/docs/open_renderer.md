@@ -8,7 +8,7 @@ The tool for everything here is `src/renderer/retile.py`. Its lists are in `src/
 
 ## State
 
-As of 28 December 2026, 22:43 UTC: 165 of 765 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
+As of 29 December 2026, 00:54 UTC: 696 of 773 tiles drawn. `cut` = tiles with station openings; tiles of the city sheets without an opening leave no picture there.
 
 | folder | kind | tiles | drawn | of these compared | open groups |
 |---|---|---|---|---|---|
@@ -16,26 +16,30 @@ As of 28 December 2026, 22:43 UTC: 165 of 765 tiles drawn. `cut` = tiles with st
 | foshan | base | 23 | 23 | 23 | none |
 | foshan | cut | 7 | 7 | 4 | none |
 | dongguan | base | 5 | 5 | 5 | none |
-| guangzhou | base | 14 | 0 | 0 | guangzhou_base.0, guangzhou_base.4, guangzhou_base.8, guangzhou_base.12 |
-| guangzhou | cut | 14 | 0 | 0 | guangzhou_cut.0, guangzhou_cut.4, guangzhou_cut.8, guangzhou_cut.12 |
+| guangzhou | base | 17 | 17 | 0 | none |
+| guangzhou | cut | 17 | 17 | 0 | none |
 | shenzhen-xl | base | 9 | 9 | 9 | none |
 | shenzhen-xl | cut | 9 | 9 | 4 | none |
 | shenzhen | base | 53 | 53 | 12 | none |
 | shenzhen | cut | 53 | 53 | 0 | none |
-| wall_s4 | base | 105 | 0 | 0 | wall_s4_base.0 to wall_s4_base.102 (18 groups) |
-| wall_s4 | cut | 51 | 0 | 0 | wall_s4_cut.0 to wall_s4_cut.48 (9 groups) |
-| wall_s3 | base | 102 | 0 | 0 | wall_s3_base.0 to wall_s3_base.96 (17 groups) |
-| wall_s3 | cut | 19 | 0 | 0 | wall_s3_cut.0, wall_s3_cut.6, wall_s3_cut.12, wall_s3_cut.18 |
-| wall_s2 | base | 123 | 0 | 0 | wall_s2_base.0 to wall_s2_base.120 (21 groups) |
-| wall_s2 | cut | 35 | 0 | 0 | wall_s2_cut.0 to wall_s2_cut.30 (6 groups) |
-| wall_s5 | base | 5 | 0 | 0 | wall_s5_base.0 |
-| wall_s1 | base | 30 | 0 | 0 | wall_s1_base.0 to wall_s1_base.24 (5 groups) |
-| wall_far | base | 25 | 0 | 0 | wall_far_base.0 to wall_far_base.24 (5 groups) |
+| wall_s4 | base | 105 | 105 | 0 | none |
+| wall_s4 | cut | 51 | 51 | 0 | none |
+| wall_s3 | base | 103 | 103 | 6 | none |
+| wall_s3 | cut | 20 | 20 | 0 | none |
+| wall_s2 | base | 123 | 123 | 0 | none |
+| wall_s2 | cut | 35 | 35 | 0 | none |
+| wall_s5 | base | 5 | 5 | 0 | none |
+| wall_s1 | base | 30 | 30 | 0 | none |
+| wall_far | base | 25 | 25 | 0 | none |
 | overview | base | 77 | 0 | 0 | overview_base.0 to overview_base.72 (13 groups) |
 
 Green roofs on the city sheets (Tuen Mun, Sha Tin, harbour, extension: 10 base tiles, 3 with openings) are drawn, compared and lie in `data/tmp_renderer/wetland/`, file list in `wetland/table_green_city.json`. The green roofs on the wall and the overview are part of the groups above.
 
 Finished tiles lie in `data/tmp_renderer/newtiles/FOLDER/` until they are copied to `out/tiles/`. `newtiles/table_FOLDER.json` lists the files to take over and, per tile, the boxes in which something may change.
+
+Three Guangzhou tiles without a false house were drawn again as well (`guangzhou_*.piers`: 128_113, 136_114, 146_117), because the stored ones were older than the layer of mapped piers.
+
+Known, not changed: the pier in the lake near x -43556, y 27739 (Guangzhou, tile 132_109) shows only its sides. The layer puts deck heights 1.7 m above the sea; this lake lies at 15.5 m, so the water covers the deck. The remedy would be in `src/renderer/decks.py`: height above the water around the pier. Other lakes above sea level may have the same.
 
 ## What has to come along to another machine
 

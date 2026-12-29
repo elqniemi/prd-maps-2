@@ -19,9 +19,9 @@ def seen():
     T,I,ids=vi.boxes(l.ld(),C,R); G=vi.ground(C,R); T=np.concatenate([T,G])-[0,0,zc]; I=np.r_[I,np.full(len(G),-1)]; z=T@f; k=(z>8).all(1); T,I,z=T[k],I[k],z[k]
     P=np.stack([W/2+q*(T@r)/z,V.get('cy',.5)*H-q*(T@u)/z,1/z],-1); zb=np.zeros((H,W)); ib=np.full((H,W),-2,np.int64); vi.ras(P,I,H,W,zb,ib); a,n=np.unique(ib[ib>=0],return_counts=True); o={}
     for j,x in zip(a,n): o[ids[j]]=o.get(ids[j],0)+int(x)*4
-    return o,C,7680/2/math.tan(math.radians(V['hfov'])/2)
-room(); vis,C,fpx=seen(); sel=json.load(open(F.R+'select.json')); skip={q[1] for L in sel.values() for q in L}; PRJ=F.R+'prio.json'; M=F.models('ind',sh)
-size={i:sum(m[2] for m in L if m[0].lower().endswith('.jpg')) for i,L in M.items()}; px={i:vis.get(i[1:11],0) for i in M if i[0]=='B' and i not in skip}; print(sh,len(M),'models, visible',sum(v>0 for v in px.values()),'area',round(sum(px.values())/1e6,2),'Mpx',flush=True)
+    return o,C,7680/2/math.tan(math.radians(V['hfov'])/2),{str(i)[:10] for i in ids}
+room(); vis,C,fpx,KN=seen(); sel=json.load(open(F.R+'select.json')); skip={q[1] for L in sel.values() for q in L}; PRJ=F.R+'prio.json'; M=F.models('ind',sh)
+size={i:sum(m[2] for m in L if m[0].lower().endswith('.jpg')) for i,L in M.items()}; px={i:vis.get(i[1:11],0) if i[1:11] in KN else 100000 for i in M if i[0]=='B' and i not in skip}; print('models without an outline (taken as visible):',[i for i in px if i[1:11] not in KN]); print(sh,len(M),'models, visible',sum(v>0 for v in px.values()),'area',round(sum(px.values())/1e6,2),'Mpx',flush=True)
 TF.sheet(sh,skip); pk=F.R+f'pack/{sh}.pkl'; assert os.path.exists(pk); u=0; pick=[]
 for i in sorted(px,key=lambda i:-px[i]/(size[i]/1e6+.5)**.35):
     if px[i]<2500 or size[i]>CAP or u+size[i]>LIM: continue
@@ -38,7 +38,7 @@ for i in pick:
 print('photographs loaded',flush=True)
 if os.environ.get('LOAD'): sys.exit()     # LOAD=1: only the downloads (light, waits for the net); the second call builds
 # ---- build in a staging folder; density of the texture pages after this camera
-shutil.rmtree(ST,ignore_errors=True); os.makedirs(ST); os.makedirs('/tmp/prd/lhk',exist_ok=True); l.OUT=tiles.OUT=d.O=ST; l.IDX=ST+'index_hk.json'; json.dump([],open(l.IDX,'w')); tiles.CM[:]=[{i:{vn:v} for i,v in px.items()},(vn,C,fpx)]
+import official; official.EXACT=True; shutil.rmtree(ST,ignore_errors=True); os.makedirs(ST); os.makedirs('/tmp/prd/lhk',exist_ok=True); l.OUT=tiles.OUT=d.O=ST; l.IDX=ST+'index_hk.json'; json.dump([],open(l.IDX,'w')); tiles.CM[:]=[{i:{vn:v} for i,v in px.items()},(vn,C,fpx)]
 tiles.build(sh); e=json.load(open(l.IDX))[0]; J=[x for x in json.load(open(RI)) if x['slug']!=s]; VI=VM+'index_views.json'; JV=[x for x in (json.load(open(VI)) if os.path.exists(VI) else []) if x['slug']!=s]
 g=d.geo(e); n=len(g[0]); q=np.round(np.c_[g[0]*20,g[2]*4]).astype(np.int64); po=np.argsort(~g[3],kind='stable'); _,first=np.unique(q[po],axis=0,return_index=True); k=np.ones(n,bool); k[po[first]]=False; rm=k&(g[1]>.005); lo,hi=g[0].min(0)-.1,g[0].max(0)+.1
 for L,R_ in((J,RO),(JV,VM)):

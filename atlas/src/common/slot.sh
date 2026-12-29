@@ -1,12 +1,12 @@
 #!/bin/bash
 # usage: slot.sh cmd args…   runs cmd in one of the machine-wide slots for heavy jobs.
-# Number of slots: SLOTS, else one for every 2 cores and 7 GB of memory, whichever gives less (4 cores and 16 GB: 2). SLOTS_SHORT: short lanes, else one for every 8 cores.
+# Number of slots: SLOTS, else one for every 2 cores and 7 GB of memory, whichever gives less (4 cores and 16 GB: 2). SLOTS_SHORT: short lanes, else the number in data/locks/short, else one for every 8 cores.
 # SLOT_SHORT=1: extra lane for jobs under ~10 min that others wait for (stopped after 15 min, SLOT_LIMIT=seconds changes that). It also uses the last slot while no heavy job is waiting.
 # data/locks/prio: while this file exists, only commands matching its regular expression (one line) may start in slots 1 and 2.
 # SLOT_MEM (MB, default 3000): expected peak. The job starts only when that much + 700 MB is available; a guard stops it if it grows beyond SLOT_MEM*1.3.
 A=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)/data/locks; mkdir -p $A; M=${SLOT_MEM:-3000}; T=0
 c=$(nproc); g=$(awk '/MemTotal/{print int($2/1048576+.5)}' /proc/meminfo); N=${SLOTS:-$((c/2 < g/7 ? c/2 : g/7))}; [ $N -ge 1 ] || N=1; L=$(seq 1 $N); LANE=12
-[ -n "$SLOT_SHORT" ] && { k=${SLOTS_SHORT:-$((c/8))}; L=s; for i in $(seq 2 $k); do L="$L s$i"; done; T=${SLOT_LIMIT:-900}; LANE=s; }
+[ -n "$SLOT_SHORT" ] && { k=${SLOTS_SHORT:-$(cat $A/short 2>/dev/null || echo $((c/8)))}; L=s; for i in $(seq 2 $k); do L="$L s$i"; done; T=${SLOT_LIMIT:-900}; LANE=s; }
 avail(){ awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 # first come, first served: every waiting job holds a ticket (time.pid); only the oldest living, allowed one of its lane may start.
 Q=$A/queue_$LANE; mkdir -p $Q; K=$Q/$(date +%s%N).$$; echo "$*" >$K; trap 'rm -f "$K"' EXIT

@@ -45,16 +45,22 @@ def sha(f):
     return h.hexdigest()
 def load(q):
     p = f"{D}/dl/{q['n']}"
-    for i in range(6):
+    i = bad = 0; t = p+'.piece'   # pieces of 50 MB: a single long connection may become very slow. Six failures in a row end it
+    while i < 6 and bad < 3:
         s = os.path.getsize(p) if os.path.exists(p) else 0
         if s > q['z']: os.remove(p); s = 0
         if s < q['z']:
             if shutil.disk_usage(R).free < q['z']-s+2e9: sys.exit(f"disk full: {q['n']} needs {q['z']/1e9:.1f} GB and at least as much again to unpack")
-            r = subprocess.run(['curl', '-sS', '--fail', '--location', '--retry', '5', '-C', '-', '-o', p, '-K', '-'], input=f'url = "{q["u"]}"\n', text=True, capture_output=True)
-            if r.returncode: print(q['n'], 'curl', r.returncode, re.sub(r'https?://\S+', '', r.stderr).strip()[:120], flush=True); time.sleep(5*2**i); continue
+            e = min(q['z'], s+50_000_000)
+            r = subprocess.run(['curl', '-sS', '--fail', '--location', '--speed-limit', '20000', '--speed-time', '15', '-r', f'{s}-{e-1}', '-o', t, '-K', '-'], input=f'url = "{q["u"]}"\n', text=True, capture_output=True)
+            if r.returncode or os.path.getsize(t) != e-s:
+                print(q['n'], 'curl', r.returncode, re.sub(r'https?://\S+', '', r.stderr).strip()[:120], flush=True); i += 1; time.sleep(5*2**i); continue
+            with open(t, 'rb') as g, open(p, 'ab') as w: shutil.copyfileobj(g, w, 1 << 22)
+            os.remove(t); i = 0
+            if e < q['z']: continue
         if os.path.getsize(p) == q['z']:
             if sha(p) == q['sha']: return p
-            print(q['n'], 'has another check sum, loading it again', flush=True); os.remove(p)
+            print(q['n'], 'has another check sum, loading it again', flush=True); os.remove(p); bad += 1
     sys.exit(f"{q['n']}: no success. If the link is older than 7 days the file is deleted there")
 def safe(n):
     if n.startswith('/') or '..' in n.split('/'): sys.exit('unexpected path in an archive: '+n)

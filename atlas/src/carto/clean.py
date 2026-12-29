@@ -26,7 +26,7 @@ def script(z, e):
     if z and any(map(_other, z)): z = ' '.join(w for w in z.split(' ') if _HAN.search(w) or not any(map(_other, w))) or None
     return z, None if e and any(_other(c) or _HAN.match(c) for c in e) and (z or any(map(_other, e))) else e
 # misspelt in the source: whole words
-SPELL = dict(p.split('=') for p in '''Guangzhuo=Guangzhou Guandong=Guangdong Dongguang=Dongguan Futien=Futian Pennisula=Peninsula Labortory=Laboratory Shoping=Shopping Telent=Talent Mansio=Mansion Automative=Automotive Buiding=Building Tortise=Tortoise Reservior=Reservoir Govermment=Government Treatrment=Treatment Treatmaent=Treatment Parimary=Primary Seconday=Secondary Enviromental=Environmental Enviornmental=Environmental
+SPELL = dict(p.split('=') for p in '''Guangzhuo=Guangzhou Futien=Futian Pennisula=Peninsula Labortory=Laboratory Shoping=Shopping Telent=Talent Mansio=Mansion Automative=Automotive Buiding=Building Tortise=Tortoise Reservior=Reservoir Govermment=Government Treatrment=Treatment Treatmaent=Treatment Parimary=Primary Seconday=Secondary Enviromental=Environmental Enviornmental=Environmental
  Buidling=Building Builing=Building Builiding=Building Kimited=Limited Limtied=Limited Jobilee=Jubilee Caverdish=Cavendish Cornwal=Cornwall Resiednce=Residence Cheeful=Cheerful Municpal=Municipal Childen=Children Siiting=Sitting
  Stting=Sitting Hennesy=Hennessy Unitied=United Sponsered=Sponsored Buddhish=Buddhist Buddist=Buddhist Nusery=Nursery Emmauel=Emmanuel Misson=Mission Tample=Temple Catholice=Catholic Bapist=Baptist Arberdeen=Aberdeen Pavillion=Pavilion
  Pavillon=Pavilion Vidlet=Violet Magnolla=Magnolia Intergrated=Integrated Masion=Mansion Dormintory=Dormitory Convertion=Convention Adminstration=Administration Administeration=Administration Headquaters=Headquarters Industrlal=Industrial
@@ -38,6 +38,8 @@ SPELL = dict(p.split('=') for p in '''Guangzhuo=Guangzhou Guandong=Guangdong Don
  Inteligent=Intelligent Internation=International Internetional=International Kindegarden=Kindergarten Labotaroties=Laboratories Marítimio=Marítimo Midtwon=Midtown Neibourhood=Neighbourhood Nouth=North Panarama=Panorama
  Pentacostal=Pentecostal Pinapple=Pineapple Plaze=Plaza Praca=Praça Raod=Road Recreatation=Recreation Resevoir=Reservoir Reshersal=Rehearsal Restdential=Residential Roadc=Road Rpad=Road Sideroad=Side_Road Sqaure=Square
  Steet=Street Techology=Technology Tempary=Temporary Traning=Training Universitiy=University Unversity=University Vilage=Village Widsom=Wisdom'''.split())
+PLACED = {'Guandong': ('Guangdong', re.compile('[观觀关關官冠管贯馆莞][东東洞冻栋董动]')), 'Dongguang': ('Dongguan', re.compile('[东東洞冻][光广廣]'))}      # only when the Chinese name does not say that the spelling is right: 观洞水库 is Guandong Reservoir
+_PW = re.compile(r'\b('+'|'.join(PLACED)+r')\b')
 _W = re.compile(r'\b('+'|'.join(SPELL)+r')\b')
 WHOLE = {'Tung chun Court': 'Tung Chun Court', "Raphael's Catholic Cemetery (Cheung Sha Wan)": "St. Raphael's Catholic Cemetery", 'NWFB and Citybus Wong Chuk Hang Depot': 'Citybus Wong Chuk Hang Depot', 'Citybus/NWFB Wong Chuk Hang Depot': 'Citybus Wong Chuk Hang Depot',
          'Union Square towers': 'Union Square', 'Shun Hing Square (Diwang)': 'Shun Hing Square', 'OCT Tower (KPF)': 'OCT Tower', 'Ping An Bank Building (former SDB)': 'Ping An Bank Building',
@@ -55,7 +57,7 @@ def once(t):
 def name(z, e, kind='', reg=0):
     """second name after the corrections; areas of the mainland called 社区 have it without the word for it; reg: 0 mainland, 1 Hong Kong and Macau"""
     N = NAMES[1 if reg else 0]
-    z = z and once(TWICE.get(z, z)); e = e and _STR.sub(r'\1', once(e))
+    z = z and once(TWICE.get(z, z)); e = e and _STR.sub(r'\1', once(e)); e = e and _PW.sub(lambda m: m[1] if z and PLACED[m[1]][1].search(z) else PLACED[m[1]][0], e)
     if z and e and z+'|'+e in N: return z, N[z+'|'+e]
     fix = lambda t: _W.sub(lambda m: SPELL[m[1]].replace('_', ' '), t); e = fix(e) if e else e; z = fix(z) if z else z
     if z and e and z.casefold() == e.casefold(): z, e = (e if z.isupper() else z), None

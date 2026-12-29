@@ -30,7 +30,7 @@ def boost(i):
     if not CM:
         V = '/home/user/prd-atlas/src/views/'; D = json.load(open(V+'default.json')); CM.append(json.load(open(F.R+'visible.json')))
         for n in ('hk_tst_promenade', 'hk_peak', 'hk_west_kowloon'): c = dict(D, **json.load(open(f'{V}cams/{n}.json'))); CM.append((n, ll2xy(c['lon'], c['lat']), 3840/np.tan(np.radians(c['hfov']/2))))
-    q = pos(i); s = CM[0].get(i, {}); return float(np.clip(max([f/max(np.hypot(q[0]-C[0], q[1]-C[1]), 50) for n, C, f in CM[1:] if s.get(n, 0) > 1500]+[3.]), 3, 8)/3)
+    q = pos(i); s = CM[0].get(i, {}); return float(np.clip(max([f/max(np.hypot(q[0]-C[0], q[1]-C[1]), 50) for n, C, f in CM[1:] if s.get(n, 0) > 1500]+[3.]), 3, 16 if official.EXACT else 8)/3)     # view sheets: up to 16, for the houses in front
 def rawpack(f):
     b = open(f, 'rb').read(); return gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b
 def parts(sh):
@@ -58,7 +58,8 @@ def parts(sh):
             elif J and p['uv'] is not None and (im in J or im is None): c, w = head_colours(J[im or fb][0], p['uv'], f, A, n, 1)
             elif J: c, w = head_colours(J[fb][0], np.full((len(v), 2), 2.), f, A, n, 1)
             else: c = np.tile([170., 170, 165], (len(f), 1)); w = c[0]
-            h = pr.get(i, [1, 30])[1]; glass = w[2] >= w[0]-2 and official.lum(w) < .5 and h > 45; c = lift(c, n, w, glass); mt = np.zeros(len(f), 'u1'); mt[abs(n[:, 2]) < .3] = 7 if glass else 6; p['cf'] = c; p['mf'] = mt; st[1] += A.sum(); P.append(p)
+            h = pr.get(i, [1, 30])[1]; glass = w[2] >= w[0]-2 and official.lum(w) < .5 and h > 45; c = lift(c, n, w, glass); mt = np.zeros(len(f), 'u1'); mt[abs(n[:, 2]) < .3] = 7 if glass else 6; mt = mt*0 if official.EXACT and J and im and im.lower().endswith('.png') else mt;     # railings and louvres of photographed buildings (transparent pictures): no windows
+            p['cf'] = c; p['mf'] = mt; st[1] += A.sum(); P.append(p)
     shutil.rmtree(T, ignore_errors=True); return P, ids, st, ph_
 RV = [None]
 def ll_box(sh):
