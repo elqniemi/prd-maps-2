@@ -1,6 +1,6 @@
-# Maps and viewer: what is open
+# Maps and viewer: state, and how to make them again
 
-State 29 December, 02:30 UTC. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
+State 29 December, 03:35 UTC. Nothing is open: every map PDF, every picture of 8000 px and the viewer are final. The rest of this page says how each product is made again after a change. Commands run from the project folder. `docs/carto.md` explains the tools; the scripts named here print their usage without arguments (`overview.sh help`).
 
 The last round put corrected second names (`src/carto/names.json`, `clean.py`) and exchanged tiles (road pieces drawn as houses, green roofs) into every product. The name lists in `data/tmp_carto/sheets/NAME` are final. Do not place them anew.
 
@@ -17,8 +17,8 @@ The last round put corrected second names (`src/carto/names.json`, `clean.py`) a
 | Guangzhou | 16 PDF, 8 pictures | final |
 | Harbour (`hk-harbour`) | 16 PDF, 8 pictures | final |
 | Wall | 140 PDF, 8 pictures | final; the pictures are from before the last round, its changes are too small to be seen in them |
-| Overview | 14 PDF, 10 pictures | @OV@ |
-| Viewer | | @VW@ |
+| Overview | 14 PDF, 10 pictures | final |
+| Viewer | | final: all city sheets, the wall and the overview, names of today on all levels |
 
 ## A city sheet, new
 
@@ -44,10 +44,15 @@ With all tiles of a section at hand the panels can also be drawn new: `python3 s
 
 All tiles of `park_overview_*.tar` in `out/tiles/overview`, then `python3 src/carto/take.py overview` and `bash src/carto/overview.sh`. 3.5 GB memory, 80 min.
 
-## Viewer, at the end
+## Viewer
 
 1. Wall: `python3 src/carto/overlay.py data/tmp_carto/joint/overlayV wall_s1 wall_s2 wall_s3 wall_s4 wall_s5 wall_far`, then `CARTO_LAYERS=data/tmp_carto/joint/overlayV/layers.json src/carto/run.sh viewer/build.py tiles wall wall_far` (full path for the file). It uses the new tiles while the old ones are still in place. Overview, after `take.py overview`: `src/carto/run.sh viewer/build.py tiles overview`.
-2. The names have changed on all levels, so all label levels are written again: `src/carto/run.sh viewer/build.py labels all`, then `coarse`, `thin`, `fonts`, `app` in this order. Up to 7 GB memory, about 40 min.
+2. Then, in this order: `src/carto/run.sh viewer/build.py coarse`, `labels all`, `thin`, `stations`, `fonts`, `app`. Up to 7 GB memory, 40 minutes. A call that was stopped goes on where it was.
+3. Placed names are kept in `data/tmp_carto/viewer/blocks` and are used again unless a height map (`_z.png` in `out/tiles`) is newer than the block. `setup.sh` marks them as new once after unpacking (by hand: `find data/tmp_carto/viewer/blocks -name '*.jsonl' -exec touch {} +`); otherwise all names are placed again, and that needs the height maps of every sheet.
+
+## Working files
+
+`data/tmp_carto` holds, and the tools need: `sheets` (name lists), `oldlists`, `need`, `made` (what each file was made from), `viewer` (placed names, record of the pictures), `py` and `lib` (drawing library, `setup.sh` makes them again). `nb`, `graded`, `joint`, `oldtiles` and `small` appear during work and may be deleted at any time between runs.
 
 ## Checks
 

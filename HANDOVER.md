@@ -1,6 +1,6 @@
 # Handover: working on the maps on another machine
 
-**Download first.** Every stored file is deleted 7 days after its upload. The first ones go on 3 January 2027, 04:23 UTC. The table "What is stored" shows the packages; `fetch.sh LINKS.tsv list` shows everything that your link list holds.
+**Download first.** Every stored file is deleted 7 days after its upload. The first ones go on 4 January 2027, from 12:00 UTC on. The table "What is stored" shows the packages; `fetch.sh LINKS.tsv list` shows everything that your link list holds.
 
 This project draws maps of the Pearl River Delta (Hong Kong, Shenzhen, Guangzhou, Macau and the cities between) with every building, station cut-aways, day and night, and pictures of single places. This file says what is there, how to set it up on another machine and with which commands to make each part again. `RECONSTRUCT.md` explains the whole project and `docs/` every module. All products are for non-commercial use only, see `SOURCES.md`.
 
@@ -40,7 +40,7 @@ python3 src/handover/code.py ~/prd-maps-2        # shows programs that are newer
 |---|---|---|
 | `prd_atlas_assets.zip` | all data and models | everything |
 | `prd_handover_1_code.zip` | programs, documents, the schematic rail map | everything |
-| `prd_handover_2_tiles.zip` | map tiles that are not in the archives below; new tiles that are not yet in the maps | sheets, wall, overview |
+| `prd_handover_2_tiles.zip` | map tiles that are not in the archives below | sheets, wall, overview |
 | `prd_handover_3_state.zip` | prepared inputs of the renderer, final name lists, finished pictures, earlier states | sheets, wall, overview |
 | `prd_handover_4_viewer.zip` | the offline viewer `out/viewer/index.html` | viewer |
 | `prd_handover_5_update.zip` | what changed after the other packages were made | everything, unpacked last |
@@ -53,9 +53,9 @@ Deleted on (UTC, 7 days after the upload):
 
 | what | day |
 |---|---|
-| the first files of all (map tiles, finished PDFs) | from 3 January 2027, 04:23 |
-| packages 4, assets, 2, 3, 1 (in this order) | 4 January 2027, from 21:42 to 22:30 |
-| `prd_handover_5_update.zip`, `prd_atlas_complete.zip` | 7 days after their time in the link list |
+| the first files of all (map tiles, finished PDFs) | from 4 January 2027, 12:00 |
+| packages assets, 2 and 3 | 4 January 2027, from 21:40 |
+| packages 1, 4 and 5, `prd_atlas_complete.zip`, wall, overview | 5 January 2027, at different hours |
 
 The first column of the link list is the time of the upload; seven days later the file is gone.
 
@@ -78,7 +78,7 @@ Small known flaws, left as they are:
 | where | what | how to change it |
 |---|---|---|
 | Guangzhou sheet, pier in a lake (tile 132_109) | only the sides of the pier can be seen, the deck lies under water | `docs/open_renderer.md`, height above the water around the pier in `src/renderer/decks.py` |
-| `hk_mongkok`, `hk_tst_promenade` | the pictures were made before some later rules for signs and lamps | section F, optional |
+| `hk_tst_promenade` | the picture was made before some later rules for signs and lamps | section F, optional |
 | `hk_north_point` by night | some lit windows on photographed walls have ragged edges | the glass is found from the photograph; no remedy known |
 | tiles drawn again on another machine | single pixels can differ slightly from the stored ones (measured on one Shenzhen tile: less than 0.03 % of the pixels by more than 8 of 255) | nothing to do; draw all tiles of a sheet with the same program when it matters |
 | buildings on the mainland | heights and outlines come from a worldwide data set, some are only estimates | better sources in `SOURCES.md`, then `docs/buildings.md` |
@@ -109,7 +109,7 @@ One page only: `src/carto/run.sh sets.py foshan 1 "R 1" A1 panels` writes page A
 
 ### C. The wall, 1:20,000
 Five sections, 140 PDFs. About 3 hours on one core for all files (estimate), 2.5 GB memory; disk for the tiles of a section 3 to 4 GB, plus its PDFs. Two ways:
-- Exchange names and tiles in the stored files: `docs/open_carto.md`, section "The wall". The stored files are needed (`fetch.sh links.tsv pdf`).
+- Exchange names and tiles in the stored files: `docs/open_carto.md`, section "The wall: names and pictures in one step". All 140 files were last written this way. The stored files are needed (`fetch.sh links.tsv pdf`).
 - Write a section new. Simpler, but slower:
 ```
 bash src/handover/fetch.sh links.tsv tiles:wall4 tiles:wallrest      # fetch all five wall groups when in doubt

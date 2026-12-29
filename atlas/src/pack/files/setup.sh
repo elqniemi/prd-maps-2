@@ -16,4 +16,6 @@ if [ ! -x .venv/bin/python3 ]; then      # Python 3.13, the version the packages
   if command -v python3.13 >/dev/null; then python3.13 -m venv .venv; else python3 -m venv .uv; .uv/bin/pip install -q uv; .uv/bin/uv venv --python 3.13 --seed .venv; fi; fi
 . .venv/bin/activate; python3 configure.py; ./atlas.sh packages; JOBS=${JOBS:-$(nproc)} ./atlas.sh build
 if [ -n "$BROWSER" ]; then command -v node >/dev/null || { echo "install Node 22 or newer first (nodejs.org), then run this again"; exit 1; }; (cd metro-map/v2/src && npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium); mkdir -p ~/.local/share/fonts; cp -n metro-map/v2/src/fonts/* ~/.local/share/fonts/ 2>/dev/null || true; fc-cache -f; fi
+V=data/tmp_carto/viewer      # once: the placed names of the viewer count as newer than the unpacked height maps, otherwise all names would be placed again
+if [ -d $V/blocks ] && [ ! -e $V/.placed ]; then find $V/blocks -name '*.jsonl' -exec touch {} +; touch $V/.placed; fi
 show; echo "READY. In every new shell first: . $R/.venv/bin/activate"

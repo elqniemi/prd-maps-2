@@ -148,6 +148,9 @@ Footprints inside models: a sheet lists the footprints it replaces by building n
 Tools for the look at 100 % (`src/views/tools/`): `crop.sh` traces one part of a final from its scene, `whatis.py` names the footprint and the model behind a point, `strips.py` lays a band of a final out in four rows, `fresh.sh` deletes scene and tiles of a view, `place.py` puts the final in place with its JPG.
 
 `accentcol` belongs only to the pictures finished before 28 December. It had been copied into hk_north_point and hk_sha_tin and gave about 330 magenta, blue and turquoise lamps without a source; it was taken out on 29 December and the night of hk_north_point traced again. A new camera must not carry it.
+`accentcol` was taken out of hk_mongkok on 29 December as well.
+`carsout` [[lon, lat, radius]…]: single vehicles of the rule traffic left out (three in the box junction of hk_mongkok that stood across each other). `signsout` [[lon, lat, radius]…]: single signs left out, there two that stood inside a surveyed canopy so that only their stays were seen.
+`pane` [[lon, lat, z]…]: one plain face in a glass front of the official model takes the surface of the pane beside it. `joint` [[lon, lat, radius]…]: closes slivers and bands between the wall strips of near houses (`src/lumen/joints.py`); without it they showed as cords and small plates before the windows. The walls move by a few centimetres at most. Used only in hk_mongkok; other scenes do not change.
 
 Photographs: a building without an outline in the survey list counts as visible (two in 11-SE-2C). The density of the texture pages now counts no picture larger than it is (`official.EXACT`, only for these sheets; the tiles of the maps keep the old estimate). Railings and louvres of photographed buildings, which are transparent pictures in the source, are plain surfaces without windows.
 
